@@ -16,6 +16,7 @@ import {
 } from "./cookies"
 import { countPageEvents } from "./limit"
 import { recordVisit } from "./record"
+import { decideVisitor } from "./visitors"
 
 /**
  * What visitors do on the site's pages, under /api/visits: the pages'
@@ -113,3 +114,28 @@ export const visitRoutes = new Hono<ApiEnvironment>()
             return context.body(null, 204)
         }
     )
+
+    // Whether the site remembers this browser, as the next batch would
+    // decide it (`decideVisitor`, visitors.ts), keeping nothing and setting
+    // no cookie: what a third party's script that may only run for a
+    // remembered visitor, like Meta's pixel, waits for, since a batch's
+    // answer comes seconds after the page loads (frontend/visitors/
+    // README.md, "Meta's pixel"). `{ remembered }`, never cached.
+    .get("/visits/remembered", (context) => {
+        const mode = context.var.visitor_mode
+        const { remembered_id } = decideVisitor(context.var.locate, {
+            mode,
+            visitor: {
+                // As a batch would have it: the cookie's ID, or the new one
+                // it would hold, and none in `never`
+                id:
+                    mode === "never"
+                        ? null
+                        : (keptVisitorId(context) ?? crypto.randomUUID()),
+                consent: keptConsent(context),
+                ip: visitorIp(context),
+                user_agent: visitorUserAgent(context)
+            }
+        })
+        return context.json({ remembered: remembered_id !== null }, 200)
+    })

@@ -46,15 +46,25 @@ export const Route = createFileRoute("/admin")({
 function Admin() {
     const session = useSession()
     const { pathname } = useLocation()
+    // `data-private`, around each of the admin's states: it shows people's
+    // names and the business's own data, so a click here never sends the
+    // text it showed, and Meta's pixel never sees any of it, its login and
+    // loading among it (frontend/visitors/README.md)
     if (session.status === "loading") {
-        return <DashboardLoading />
+        return (
+            <div data-private>
+                <DashboardLoading />
+            </div>
+        )
     } else if (session.status === "logged-out") {
-        return <DashboardLogin heading="Log in to the admin" />
+        return (
+            <div data-private>
+                <DashboardLogin heading="Log in to the admin" />
+            </div>
+        )
     }
     const { user, permissions } = session
     const section = adminSectionAt(pathname)
-    // `data-private`: the admin shows people's names and the business's own
-    // data, so a click here never sends the text it showed
     return (
         <div data-private>
             <DashboardFrame

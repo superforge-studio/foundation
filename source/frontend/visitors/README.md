@@ -12,7 +12,10 @@ JSON, like any call to the app's API. The app's server adds who the
 visitor is and keeps the batch (`backend/visits/`): no other service
 sees it. An ad blocker sees nothing to block: no other site is called,
 and no file, folder or address the browser asks for holds `analytics`,
-`track`, `collect`, `pixel` or `beacon`.
+`track`, `collect`, `pixel` or `beacon`. **Meta's pixel is the one
+exception, off as the template ships**: Meta's own script, which a copy
+turns on by naming its pixel in its settings, for the visitors the site
+remembers and only them ("Meta's pixel", below).
 
 **The script keeps nothing on the device**: no ID, no visit, no answer
 to the banner, and no queue of waiting events, which live in the page's
@@ -170,10 +173,83 @@ server says the visitor is. What has to count even when a page can't send
 it, like a sign-up or a payment, the server records itself (`recordEvents`
 in `backend/visits/record.ts`), in the feature where it happens.
 
+## Meta's pixel
+
+**For a copy that runs ads on Facebook or Instagram**, Meta's pixel tells
+Meta who visited the site, so it can show them the business's ads again
+and count what its ads brought. It's off as the template ships. A copy
+turns it on with its pixel's ID, from Meta's Events Manager, in its own
+settings (`utilities/settings/app.ts`):
+
+```ts
+export const APP_SETTINGS: Partial<Settings> = {
+    meta_pixel_id: "1234567890123456"
+}
+```
+
+Then `startVisitors` starts it beside the script (`meta.ts`, wired to the
+page in `meta-browser.ts`), and Meta's own script
+(`connect.facebook.net/en_US/fbevents.js`) loads on the site's pages:
+
+- **Only for a visitor the site remembers**, as the server would decide
+  their next batch (`visitor_mode`, above): it asks
+  `GET /api/visits/remembered` as the page loads, since a batch's answer
+  comes seconds later, and stays silent until the answer says yes. In
+  `remember` mode that's everyone who hasn't declined; in `ask`, and in
+  `ask-in-eu` where GDPR applies, only whoever accepted the banner,
+  from the moment they do; in `never`, nobody. Declining stops it at
+  once (`fbq("consent", "revoke")`). A bot never loads it, nor does a
+  page whose server didn't answer.
+- **A view of each page**, the landing's once the server's answered, then
+  each one the router resolves, unless only its query or fragment
+  changed, and **the app's conversions**, by Meta's own names, which the
+  app sends with `metaEvent()` (below).
+- **Never what it would collect by itself**: automatic configuration is
+  off (`autoConfig`), so it sends no button's text and nothing the page's
+  markup says, and so is the view it would send on every change of
+  address (`disablePushState`): the views are the router's, and only of
+  the pages Meta may see (below).
+- **Never on a page Meta mustn't see**, since its script sends the
+  page's whole address: a private screen, inside `data-private` (the
+  dashboard), or an address whose query holds more than a campaign's
+  `utm_` tags and the click IDs above, or any of them with an email
+  address in it, or whose fragment doesn't name an element on the page,
+  as a link's token in one never does (`/login#<token>`). A view or an
+  event there isn't sent, and a dashboard landed on never loads Meta's
+  script at all.
+- **Meta's script keeps its own cookies**, `_fbp` and, after a tap from
+  Facebook or Instagram, `_fbc`, for whoever it runs for: the one thing on
+  the device that isn't the server's.
+
+What Meta's pixel collects is the business's to disclose, in its privacy
+policy, as Meta's terms ask. **Turn off Automatic Advanced Matching** in
+Events Manager too: it reads a form's email and phone fields, and Meta
+doesn't say whether `autoConfig` off stops it.
+
+### The app's conversions: `metaEvent()`
+
+```ts
+import { metaEvent, track } from "@/frontend/visitors"
+
+track("call-booked", { form: "consultation" })
+metaEvent("Schedule")
+```
+
+**Beside the app's own event, never in its place**: `track()` and the
+server's `recordEvents` are the site's own record, for every visitor;
+`metaEvent()` tells Meta, for one it runs for, by one of Meta's standard
+names (`META_EVENTS` in `meta.ts`: `Lead` for an email given, `Schedule`
+for a call booked, `Purchase`, and a few more). Its parameters are Meta's
+own, `content_name`, `content_category`, `value` and `currency`, and
+never who someone is: no name, email address or phone number. One sent
+before the server has answered waits for it, in the page's memory, and
+goes once it's yes, or is dropped. It does nothing without a pixel.
+
 ## In this folder
 
-- `index.ts`: what the app calls: `startVisitors`, `track`, and the
-  banner's `askingConsent`, `onAskingChange` and `answerConsent`.
+- `index.ts`: what the app calls: `startVisitors`, `track`, the
+  banner's `askingConsent`, `onAskingChange` and `answerConsent`, and
+  `metaEvent`.
 - `record.ts`: the recorder, which turns what the browser says into
   events and sends them, with the clock and the senders handed to it, so
   its tests run in Node.
@@ -183,7 +259,12 @@ in `backend/visits/record.ts`), in the feature where it happens.
 - `describe.ts`: what an event says about a page, a landing, a click or
   an error, scrubbed.
 - `queue.ts`: the batches, in memory.
-- `tests/`: the recorder, the batches and the scrubbing, in Node.
+- `meta.ts`: Meta's pixel, when it runs and what it may see, with what it
+  asks and loads handed to it, so its tests run in Node; `meta-browser.ts`
+  wires it to the page, the router and `/api/visits/remembered`, and
+  loads Meta's script.
+- `tests/`: the recorder, the batches, the scrubbing and Meta's pixel, in
+  Node.
 
 What a page sends is checked by the same schemas on both sides
 (`utilities/schemas/visits.ts`).

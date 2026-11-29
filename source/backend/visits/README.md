@@ -88,6 +88,18 @@ future. One more than a week old isn't kept.
 that's down fails it (500), and the page sends it again
 (`frontend/visitors/README.md`).
 
+## Whether the site remembers a browser: `GET /api/visits/remembered`
+
+`{ remembered }`: whether the site remembers the browser asking, decided
+exactly as its next batch would be (`decideVisitor`), by the site's mode,
+the `visitor_consent` cookie and the country of its address, never for a
+bot. It keeps nothing, sets no cookie and is never cached. It's for a
+third party's script that may only run for a visitor the site remembers,
+like Meta's pixel (`frontend/visitors/README.md`, "Meta's pixel"), which
+can't wait for a batch's answer, seconds after the page loads, nor read
+the cookies, which no script can. The pages ask it only when the app's
+settings name a pixel.
+
 ## How much one network may send
 
 `/api/visits` is the one route anyone may write through, so each batch is
@@ -253,8 +265,9 @@ goes null).
 
 ## In this folder
 
-- `routes.ts`: `/api/visits`, a page's batch, and `/api/visits/consent`,
-  the banner's answer.
+- `routes.ts`: `/api/visits`, a page's batch, `/api/visits/consent`,
+  the banner's answer, and `/api/visits/remembered`, whether the site
+  remembers the browser asking.
 - `limit.ts`: how much of the pages' events one network may send in a
   day.
 - `cookies.ts`: the `visitor` and `visitor_consent` cookies.

@@ -32,7 +32,7 @@ const LONGEST_LANGUAGE = 35
  * A campaign's parameter in a landing's address: `utm_`, then its name,
  * which as a property is at most 64 characters.
  */
-const CAMPAIGN_PARAMETER = /^utm_[\w-]{1,60}$/
+export const CAMPAIGN_PARAMETER = /^utm_[\w-]{1,60}$/
 
 /** The most campaign parameters a landing keeps, the first in its address. */
 const CAMPAIGN_PARAMETERS = 10
@@ -44,7 +44,7 @@ const CAMPAIGN_PARAMETERS = 10
  * ad's click carries them, and Meta's, which rides on every tap out of
  * Facebook and Instagram, a post's as much as an ad's.
  */
-const CLICK_IDS = [
+export const CLICK_IDS = [
     "gclid",
     "gbraid",
     "wbraid",

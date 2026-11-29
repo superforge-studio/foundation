@@ -150,9 +150,15 @@ function Heading({ title, lead }: { title: string; lead: string }) {
     )
 }
 
+// `data-private`: it shows who's logged in and what Claude asked, so a
+// click here never sends the text it showed, and Meta's pixel never sees it
+// (frontend/visitors/README.md)
 function Frame({ children }: { children: ReactNode }) {
     return (
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 py-6 sm:py-10">
+        <main
+            data-private
+            className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 py-6 sm:py-10"
+        >
             <header>
                 <BusinessMark />
             </header>

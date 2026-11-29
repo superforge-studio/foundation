@@ -35,6 +35,8 @@ const ANYONE: Record<string, string> = {
         "What a page's visitor did, logged in or not, kept as theirs when they are",
     "POST /api/visits/consent":
         "A visitor's answer to the banner, about their own browser",
+    "GET /api/visits/remembered":
+        "Whether the site remembers the visitor's own browser, keeping nothing",
     "POST /api/webhooks/:source":
         "Other services, each delivery checked by its signature (webhooks/)",
     ...APP_ANYONE

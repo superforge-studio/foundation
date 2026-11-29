@@ -41,6 +41,16 @@ export type Settings = {
      */
     visitor_mode: VisitorMode
     /**
+     * The ID of the business's Meta pixel, from Meta's Events Manager
+     * (digits, like `"1234567890123456"`), or null for none, as the
+     * template ships. With one, the site's pages load Meta's script for
+     * the visitors the site remembers (`visitor_mode`, above), and only
+     * them, and tell it each page they view and what the app names with
+     * `metaEvent()` (frontend/visitors/README.md, "Meta's pixel"). It's
+     * public, since every page that loads the pixel shows it.
+     */
+    meta_pixel_id: string | null
+    /**
      * How long a workflow's finished run is kept, with its steps, for
      * reading back what it did, or `"forever"`. A run that finished longer
      * ago is pruned about once an hour (backend/workflows/engine.ts).
@@ -77,6 +87,7 @@ export const TEMPLATE_SETTINGS: Settings = {
     site_description:
         "A website, an API and a database in one codebase, made to be changed with Claude.",
     visitor_mode: "remember",
+    meta_pixel_id: null,
     // For good, since a run and its steps are the record of what the
     // business's background work did. A copy whose runs grow too many for
     // its database sets a duration instead, like `90 * DAY`
