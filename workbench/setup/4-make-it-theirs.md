@@ -36,7 +36,7 @@ these. The answers go into `PRODUCT.md` and
 10. **Whether anyone on the team should see or change less** than the
     owner, like a technician who shouldn't run jobs that change many rows
     at once. As it ships, everyone sees and changes everything the admin
-    has.
+    has, but only the owner changes the team.
 11. **Where is the business based, and do you want visitors asked before
     they're remembered?** The site's pages count what visitors view and
     click, in the app's own database, and the site can remember a
@@ -109,9 +109,10 @@ after the owner step 3 listed:
   someone joins or leaves the team with a change here. Someone who takes
   over another's work, even their mailbox, is listed with a slug of their
   own, never the other's; changing someone's address logs them out
-  everywhere, once, and revokes their API tokens.
+  everywhere, once, and revokes their API tokens and ends Claude's
+  connections as them.
 - **`roles`**: what each role may do, area by area. As it ships, a member
-  may do everything the owner may. If someone should see or change less,
+  may do everything the owner may but change the team. If someone should see or change less,
   give `member` less, or add a role of their own, like `technician`: its
   name in `APP_ROLES` (`source/utilities/permissions/app.ts`), its areas
   here, and someone listed with it (`workbench/writing-code.md`, "The

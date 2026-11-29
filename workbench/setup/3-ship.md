@@ -155,8 +155,8 @@ Open both pages for them. The key never goes in the chat or a file.
 
 ## The first deploy
 
-On a branch, commit what this step changed (the names, the owner,
-`.railway/app.ts`, `project_id`), and follow `commit-and-deploy.md`,
+On a branch, commit what this step changed (the owner in `auth/app.ts`,
+and `.railway/app.ts`), and follow `commit-and-deploy.md`,
 "Pull requests": push, open the PR, watch `check`, and merge it once it
 passes, without asking. Railway deploys the merge once its CI run has
 passed, which takes a few minutes: read its latest lines with `pnpm

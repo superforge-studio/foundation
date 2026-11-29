@@ -123,7 +123,7 @@ jobs:
                   case "$version" in
                       "$next_patch" | "$next_minor" | "$next_major") ;;
                       *)
-                          echo "::error::.superforge/superforge.json says $version, but $BASE is on $base, so this PR's release is $next_patch (a bug fix or a small improvement) or $next_minor (a feature). Every PR is a release (README.md, \"Releases\"): if $BASE has moved, rebase on it and take the version after its."
+                          echo "::error::.superforge/superforge.json says $version, but $BASE is on $base, so this PR's release is $next_patch (a bug fix or a small improvement), $next_minor (a feature) or, only when Superforge says so, $next_major (a change a copy relies on). Every PR is a release (README.md, \"Releases\"): if $BASE has moved, rebase on it and take the version after its."
                           exit 1
                           ;;
                   esac

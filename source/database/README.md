@@ -200,7 +200,9 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
   `pnpm database:upgrade-test [ref]` and CI's `tests` jobs set it: the
   ref's migrations, from git, then `fill`, then this branch's over the
   rows, and the database must end up with exactly the journal's
-  migrations recorded.
+  migrations recorded. It skips a ref whose first migration isn't this
+  branch's, since this branch replaced its migrations, squashed into one,
+  and a database they built takes the branch's by hand.
 - **`storage.ts`**'s `memoryStore()` is the bucket's bytes in memory, for
   `new Storage(memoryStore().store)`: `files` is what was kept, `fail()`
   makes the next put throw, and it signs links that only name what
