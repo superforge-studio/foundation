@@ -1,15 +1,14 @@
 # Changelog
 
 Every release of this template, newest first, a line each. Each release is
-a git tag on the template's `main`, `v` and its version (`v0.9.0`), and its
+a git tag on the template's `main`, `v` and its version (`v1.0.0`), and its
 notes are a file of their own, `.superforge/releases/<version>.md`.
 `.superforge/superforge.json` says which release a copy is on.
 
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
-Until 0.8.0 every release's notes were in this file, under its heading;
-0.9.0 moved each to its own.
 
+- [1.0.0](.superforge/releases/1.0.0.md) (2026-11-28): Foundation's first stable release: the guides say how the template is, with no history and no one-time steps for a 0.x copy, the version rule has a major, which moves for a change a copy relies on, the template's own migrations are one, `0000_initial`, which a copy never takes, and `@superforge/infra` 1.0.0.
 - [0.39.1](.superforge/releases/0.39.1.md) (2026-11-26): the setup offers to drive the owner's own browser for the steps that are theirs on a website, DNS among them, and finds where a domain's DNS is before asking; and Claude confirms the business's name from the portal's prompt rather than asking.
 - [0.39.0](.superforge/releases/0.39.0.md) (2026-11-26): an agent ships what it's asked to change, merge and all: it opens the PR and merges it once `check` passes, without being told to, and only a PR whose merge a revert can't undo (a migration, a change to production's data as it deploys, a Railway resource or a step of the human's) waits for their go.
 - [0.38.0](.superforge/releases/0.38.0.md) (2026-11-26): a visit's `ad_network` is the ad network whose click ID its landing carried, and the docs say so: `google`, `microsoft`, `tiktok` and `linkedin` mean an ad's click, and `meta` only a tap out of Facebook or Instagram, an ad's or a post's; and whether the site remembers a visitor is one function, `decideVisitor`, which `recordVisit` calls, and so does a route that sets the `visitor` cookie before it keeps the events.
