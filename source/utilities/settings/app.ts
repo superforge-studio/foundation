@@ -13,7 +13,8 @@ import type { Settings } from "."
  *   export const APP_SETTINGS: Partial<Settings> = {
  *       site_title: "Acme Plumbing",
  *       site_description: "Plumbers in Olympia, Washington, since 1998.",
- *       visitor_mode: "ask-in-eu"
+ *       visitor_mode: "ask-in-eu",
+ *       privacy_page: "/privacy"
  *   }
  */
 export const APP_SETTINGS: Partial<Settings> = {}

@@ -130,7 +130,10 @@ but plain http on this computer or a dev server (`backend/visits/cookies.ts`).
 
 **The banner** (`components/site/consent-banner.tsx`, drawn by the root
 route on every page, the dashboard's too) shows when the server's latest
-answer to a batch said `ask: true`. Accept and Decline post the answer to
+answer to a batch said `ask: true`. It links the site's privacy policy
+when the app's settings say where it is (`privacy_page`,
+`utilities/settings/`), and the template ships none, so a site that asks
+sets it once it has one. Accept and Decline post the answer to
 `/api/visits/consent` and hide it. Declining clears the `visitor` cookie
 at once; after accepting, the next batch's answer sets it. A batch the
 server answered before it had the answer can't bring the banner back,

@@ -41,6 +41,16 @@ export type Settings = {
      */
     visitor_mode: VisitorMode
     /**
+     * Where the site's privacy policy is: a path on the site, like
+     * `"/privacy"`, or a full address for one kept elsewhere, or `null`
+     * for none. The banner that asks a visitor whether the site may
+     * remember them links it, so they can read what they're agreeing to
+     * before they answer (frontend/components/site/consent-banner.tsx).
+     * A site that asks (`visitor_mode` `"ask"` or `"ask-in-eu"`) should
+     * have one: GDPR has a request for consent say what it's for.
+     */
+    privacy_page: `/${string}` | `https://${string}` | null
+    /**
      * How long a workflow's finished run is kept, with its steps, for
      * reading back what it did, or `"forever"`. A run that finished longer
      * ago is pruned about once an hour (backend/workflows/engine.ts).
@@ -78,6 +88,9 @@ export const TEMPLATE_SETTINGS: Settings = {
     site_description:
         "A website, an API and a database in one codebase, made to be changed with Claude.",
     visitor_mode: "remember",
+    // None, since the template has no privacy policy: the business writes
+    // its own, with whoever advises them, and sets its path
+    privacy_page: null,
     // For good, since a run and its steps are the record of what the
     // business's background work did. A copy whose runs grow too many for
     // its database sets a duration instead, like `90 * DAY`

@@ -181,25 +181,25 @@ app's beside the template's, named `app.ts` (`app-events.ts` for the
 events and queues), which the template's reads. The template made each
 once, and no update changes it:
 
-| The app's own                                                                               | go in                                         | beside the template's                  |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------- |
-| Tables                                                                                      | `source/database/schema/app.ts`               | `schema/foundation.ts`                 |
-| Seeders, and tables that get none                                                           | `source/database/seed/app.ts`                 | `seed/seed.ts`                         |
-| Kinds of file in the bucket                                                                 | `source/database/storage/app.ts`              | `storage/files.ts`                     |
-| Routes, and what they see on `context`                                                      | `source/backend/app.ts`                       | `index.ts`, `context.ts`               |
-| Workflows and runners                                                                       | `source/backend/workflows/app.ts`             | `workflows/index.ts`                   |
-| Jobs                                                                                        | `source/backend/jobs/app.ts`                  | `jobs/index.ts`                        |
-| The team, what each role may do, and whoever else logs in                                   | `source/backend/auth/app.ts`                  | `auth/access.ts`, `auth/others.ts`     |
-| Checks before the app says it's healthy                                                     | `source/backend/health/app.ts`                | `health/routes.ts`                     |
-| Areas of the app, and roles of its own                                                      | `source/utilities/permissions/app.ts`         | `permissions/index.ts`                 |
-| Settings: the site's title, whom it remembers, how long things are kept, Your files' limits | `source/utilities/settings/app.ts`            | `settings/index.ts`                    |
-| Events, and queues                                                                          | `source/backend/workflows/app-events.ts`      | `events.ts`, `queues.ts`               |
-| Services that post it webhooks                                                              | `source/backend/webhooks/app.ts`              | `webhooks/sources.ts`                  |
-| Its Railway project's names, region, domains and variables                                  | `.railway/app.ts`                             | `.railway/railway.ts`                  |
-| The admin's sections, and Settings' parts                                                   | `source/frontend/components/dashboard/app.ts` | `navigation.ts`, `settings/screen.tsx` |
-| Answers of its own, asked before the rest                                                   | `source/app.ts`                               | `source/server.ts`                     |
-| Stand-ins a test gets for the app's own                                                     | `source/backend/tests/support/app.ts`         | `tests/support/api.ts`                 |
-| The upgrade test's samples of its columns                                                   | `source/database/tests/support/app.ts`        | `tests/support/fill.ts`                |
+| The app's own                                                                                                   | go in                                         | beside the template's                  |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------------------------------------- |
+| Tables                                                                                                          | `source/database/schema/app.ts`               | `schema/foundation.ts`                 |
+| Seeders, and tables that get none                                                                               | `source/database/seed/app.ts`                 | `seed/seed.ts`                         |
+| Kinds of file in the bucket                                                                                     | `source/database/storage/app.ts`              | `storage/files.ts`                     |
+| Routes, and what they see on `context`                                                                          | `source/backend/app.ts`                       | `index.ts`, `context.ts`               |
+| Workflows and runners                                                                                           | `source/backend/workflows/app.ts`             | `workflows/index.ts`                   |
+| Jobs                                                                                                            | `source/backend/jobs/app.ts`                  | `jobs/index.ts`                        |
+| The team, what each role may do, and whoever else logs in                                                       | `source/backend/auth/app.ts`                  | `auth/access.ts`, `auth/others.ts`     |
+| Checks before the app says it's healthy                                                                         | `source/backend/health/app.ts`                | `health/routes.ts`                     |
+| Areas of the app, and roles of its own                                                                          | `source/utilities/permissions/app.ts`         | `permissions/index.ts`                 |
+| Settings: the site's title, whom it remembers, its privacy policy, how long things are kept, Your files' limits | `source/utilities/settings/app.ts`            | `settings/index.ts`                    |
+| Events, and queues                                                                                              | `source/backend/workflows/app-events.ts`      | `events.ts`, `queues.ts`               |
+| Services that post it webhooks                                                                                  | `source/backend/webhooks/app.ts`              | `webhooks/sources.ts`                  |
+| Its Railway project's names, region, domains and variables                                                      | `.railway/app.ts`                             | `.railway/railway.ts`                  |
+| The admin's sections, and Settings' parts                                                                       | `source/frontend/components/dashboard/app.ts` | `navigation.ts`, `settings/screen.tsx` |
+| Answers of its own, asked before the rest                                                                       | `source/app.ts`                               | `source/server.ts`                     |
+| Stand-ins a test gets for the app's own                                                                         | `source/backend/tests/support/app.ts`         | `tests/support/api.ts`                 |
+| The upgrade test's samples of its columns                                                                       | `source/database/tests/support/app.ts`        | `tests/support/fill.ts`                |
 
 **Never add the app's own to a file the template owns.** When the
 template has no place for what the app needs, change the template's file
