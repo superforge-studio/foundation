@@ -6,8 +6,8 @@
 #
 # `check` is the gate: it passes once `code` and every shard of `tests`
 # have, which between them run `pnpm check` (workbench/scripts/check.sh), so
-# a branch that passes it on a laptop passes it here, and `release-version`
-# has where it runs. `code` is biome, the
+# a branch that passes it on a laptop passes it here, and, in the template,
+# `release-version` has. `code` is biome, the
 # migration check (the journal and squawk), typecheck, the production build
 # (which runs the prerender) and the smoke test (the build migrated, started
 # and probed as Railway runs it); `tests` is the tests in two shards, on a

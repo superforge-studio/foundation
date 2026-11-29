@@ -7,7 +7,7 @@ import type { Settings } from "."
  * This app's own settings: only those it changes from the template's
  * (./index.ts, `TEMPLATE_SETTINGS`, which says what each does), so a
  * setting a later release adds, or a default it changes, reaches this app
- * without an update ever meeting what's here. START-HERE.md sets the
+ * without an update ever meeting what's here. The owner's setup sets the
  * first, like:
  *
  *   export const APP_SETTINGS: Partial<Settings> = {

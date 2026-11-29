@@ -63,8 +63,8 @@ const { address: RAILWAY_ADDRESS }: AppRailway = APP
  * secret goes in as `preserve()`, which keeps Railway's value.
  *
  * The project's name, the repository, the app's addresses, its region and
- * its own variables are the app's, in ./app.ts, which START-HERE.md fills
- * in before the first apply makes the project
+ * its own variables are the app's, in ./app.ts, which the owner's setup
+ * fills in before the first apply makes the project
  * (workbench/commit-and-deploy.md, "Setting up Railway"). The rest is the
  * template's, which updates change: a copy never edits this file.
  */
@@ -201,8 +201,9 @@ export default defineRailway(() => {
         })
     }
 
-    // `variables` is what the CLI reads to manage them, but the SDK's type
-    // doesn't have it yet (railway 3.17.0), so it's passed as a variable,
+    // `variables` is what the CLI reads to manage them, but the SDK's
+    // `ProjectDefinition` doesn't type it (railway 3.17.0), so it's passed
+    // as a variable,
     // which TypeScript checks without refusing the extra key
     const definition = {
         variables: { managed: true },

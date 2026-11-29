@@ -8,7 +8,8 @@ import { KEEP_TRASH_FOR } from "@/utilities/schemas/files"
 import { DEEPEST, file_columns, findFile, folderPath } from "./find"
 
 // Trash: a folder or a file taken out of sight, with everything in it, and
-// back again, until it's been there 30 days, when it's deleted for good,
+// back again, until it's been there as long as it's kept (`keep_trash_for`,
+// 30 days as the template ships), when it's deleted for good,
 // its bytes from the bucket first. Uploads that never finished go the same
 // way after a day. Railway's buckets have no lifecycle rules, so this does
 // what one would (`emptyExpired`).

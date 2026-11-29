@@ -5,8 +5,8 @@
 
 /*
  * The theme: shadcn's tokens (https://ui.shadcn.com/docs/theming), which
- * every primitive in components/primitives/ is drawn with. START-HERE.md
- * sets them to the business's colors, its fonts and its corner radius
+ * every primitive in components/primitives/ is drawn with. The owner's
+ * setup sets them to the business's colors, its fonts and its corner radius
  * (`--radius`), and DESIGN.md records why. Dark mode follows the device:
  * there's no toggle, so `dark:` utilities (shadcn's included) key off the
  * media query, and the dark tokens are in the media query below.

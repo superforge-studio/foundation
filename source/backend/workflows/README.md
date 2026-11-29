@@ -294,7 +294,7 @@ tables, which are DBOS's to change (`engine.ts`):
   for what's wanted, without inputs, however many quiet runs came since:
   the runs of the workflows that aren't quiet, by name, and the failed
   runs of any; a scan of the newest thousand finds the rest, like a run
-  of a workflow no longer listed. The newest hundred are then loaded with
+  of a workflow `WORKFLOWS` doesn't list. The newest hundred are then loaded with
   their inputs. An older run isn't listed, but still opens by its id.
 - **A failed step's error** is shown without the values a failed query
   was sent (Drizzle puts them after `params:` in its message): DBOS keeps
@@ -334,8 +334,8 @@ template's example: it's `on: ["user-added"]`, which the sync that makes
 someone's row, as the server starts once they're listed or as they first
 log in, queues in its own transaction, named for them so it runs once
 (`backend/users/sync.ts`), and its three steps read them, find the rest
-of the team, and send the notice, which goes to the logs until
-Superforge Infra can send email. `pnpm database:seed` puts real runs of
+of the team, and send the notice, which goes to the logs: the
+app sends no email of its own. `pnpm database:seed` puts real runs of
 it on the queue, for a dev server to run, rather than writing DBOS's
 rows. A copy keeps it, or deletes it with its line in `index.ts` (the
 sync's event then queues nothing).

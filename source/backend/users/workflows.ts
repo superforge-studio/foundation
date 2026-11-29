@@ -15,9 +15,9 @@ const told = z.object({ told: z.number() })
  * Tells the rest of the team that someone new is on it, as the template's
  * example of background work: it's on `user-added`, which the sync that
  * makes their row queues in its own transaction (sync.ts), under an id
- * named for them, so it runs once, from the deploy that lists them. Until
- * Superforge Infra can send email it writes the notice to the logs; then
- * `send-notice` emails it, with an idempotency key of the run's id, so
+ * named for them, so it runs once, from the deploy that lists them. Its
+ * last step, `send-notice`, writes the notice to the logs; a copy that
+ * emails it does so there, with an idempotency key of the run's id, so
  * sending twice sends once. Every step is safe to run again
  * (backend/workflows/README.md).
  */

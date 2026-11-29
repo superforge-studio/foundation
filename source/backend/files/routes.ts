@@ -72,7 +72,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     })
 
     // What's in Trash, which the `empty-trash` workflow empties of what's
-    // been there 30 days, each hour (workflows.ts)
+    // been there as long as it's kept, each hour (workflows.ts)
     .get("/files/trash", permitted("files"), async (context) => {
         const trash = await listTrash(context.var.database)
         return context.json(trash, 200)

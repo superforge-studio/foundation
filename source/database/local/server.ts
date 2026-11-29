@@ -34,7 +34,7 @@ import {
  *   stop            stop it, keeping its data
  *   url             start it, then print the app's database's URL
  *   migrate         start it, then apply the branch's migrations to the app's database
- *   sql "<query>"   start it, then run one query on the app's database, read-only
+ *   sql "<query>"   start it, then run one query on the app's database, read-only by default
  *   reset           delete its data, then start it and migrate: an empty database
  *
  * `pnpm dev` and the tests' global setup start it themselves. It runs in
@@ -60,9 +60,9 @@ const SETTINGS = [
     // Its data is the seed and the tests' copies, all made again in
     // seconds, so it gives up surviving a crash of the machine for speed (a
     // crash may leave it to `pnpm database:reset`). On Linux, as in CI and
-    // a cloud agent, each test's dropped database waited on the disk: the
-    // suite took 35 seconds there with hooks timing out, and 20 without
-    // (2026-10-26). On a Mac it makes no difference.
+    // a cloud agent, each test's dropped database otherwise waits on the
+    // disk, long enough for hooks to time out. On a Mac it makes no
+    // difference.
     "-c fsync=off",
     "-c synchronous_commit=off",
     "-c full_page_writes=off"
@@ -478,8 +478,8 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
     }
 }
 
-// One query on the app's database, in a session that can't write, not even
-// in a CTE, and its rows
+// One query on the app's database, in a session that's read-only by
+// default (a query that turns that off can still write), and its rows
 async function readOnly(query: string) {
     const client = new pg.Client({
         connectionString: localDatabaseUrl(),

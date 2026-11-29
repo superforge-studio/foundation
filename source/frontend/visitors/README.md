@@ -92,7 +92,7 @@ database is down, comes back as a 5xx and is sent again.
 ## Remembering a visitor
 
 **`visitor_mode`, in the app's settings (`source/utilities/settings/`),
-is the owner's choice**, which `START-HERE.md` asks about. The server applies it to
+is the owner's choice**, which the owner's setup asks about. The server applies it to
 every batch, by what the visitor answered and the country of their IP
 address, and decides whether the site remembers them and whether the
 page asks them:
@@ -126,7 +126,7 @@ it.
 
 Both are `HttpOnly`, `SameSite=Lax`, `Path=/`, for 400 days (the longest
 Chrome keeps one) from when they were last set, and `Secure` everywhere
-but plain http on this computer (`backend/visits/cookies.ts`).
+but plain http on this computer or a dev server (`backend/visits/cookies.ts`).
 
 **The banner** (`components/site/consent-banner.tsx`, drawn by the root
 route on every page, the dashboard's too) shows when the server's latest
@@ -137,8 +137,8 @@ server answered before it had the answer can't bring the banner back,
 but one after an answer it didn't keep does, so the visitor is asked
 again.
 
-The answer is the visitor's alone to change for now: a link that lets
-them change their mind would call `answerConsent()` from `index.ts`.
+Nothing on the page lets a visitor change their answer: a link that does
+would call `answerConsent()` from `index.ts`.
 
 ## Naming a click: `data-track`
 

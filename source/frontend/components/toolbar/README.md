@@ -20,7 +20,7 @@ asks the server where a comment would go (`GET /api/comments/board`,
 `backend/comments/board.ts`): the board of the project the server's key
 is for, on Infra, or nowhere, and why. So there's no toolbar on a dev
 server with no test key, whose stand-in only logs a comment, nor with a
-key Infra refuses, like a test key that expired, nor in a build with no
+key Infra refuses, like a revoked test key, nor in a build with no
 secret key, nor while Infra isn't answering. The server asks Infra once
 which project its key is for, and again a minute after a failure. The
 page asks once (`commentBoardQuery`, `queries/comments.ts`), so the
@@ -36,7 +36,7 @@ loaded asks again.
 2. **A click picks the element** instead of doing what it would: a
    link doesn't go, a button doesn't act, and the visitors' script
    doesn't count it (`picker.tsx` stops the press on the window, before
-   the page's own listeners hear it). The toolbar itself works as ever.
+   the page's own listeners hear it). The toolbar's own buttons work as usual.
 3. **The comment box** opens beside it (`composer.tsx`). Clicking
    another element moves the comment there, keeping what's written.
    **Save**, or **⌘↵**, posts it to the app's own `POST /api/comments`

@@ -55,7 +55,7 @@ export type WebhookSource = {
 
 /**
  * A source that signs its webhooks as Standard Webhooks says
- * (standard.ts), as Resend does, and Infra will: checked with the secret
+ * (standard.ts), as Resend does: checked with the secret
  * `secret` reads, from a Railway variable, and identified by its
  * `webhook-id`. Its `events` reads the body.
  */

@@ -30,7 +30,7 @@ export const Route = createRootRouteWithContext<{
             },
             // The business's name and what it does, for a page that sets
             // neither: the app's settings (utilities/settings/), which
-            // START-HERE.md sets
+            // the owner's setup sets
             { title: SETTINGS.site_title },
             { name: "description", content: SETTINGS.site_description }
         ],
