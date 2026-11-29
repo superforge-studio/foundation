@@ -133,7 +133,13 @@ in the same `APP_SETTINGS`:
 
 The banner (`source/frontend/components/site/consent-banner.tsx`) shows
 only in `"ask"` and `"ask-in-eu"`, to a visitor who hasn't answered; put
-its words in the business's voice too.
+its words in the business's voice too. It links the site's privacy policy
+by `privacy_page` in the same `APP_SETTINGS`, its path, like `"/privacy"`,
+or its full address if it's kept elsewhere. A site that asks should have
+one, so the visitor can read what they're agreeing to. The template has
+none: ask the owner where theirs is, and if they have none yet, leave
+`privacy_page` out and tell them the banner will link one once they've
+written it with whoever advises them.
 
 ## PRODUCT.md and DESIGN.md
 
