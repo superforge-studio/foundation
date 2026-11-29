@@ -175,7 +175,7 @@ function registerTools(
         {
             title: "List the app's routes",
             description:
-                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, and the area and level it needs, when it's the business's rather than the person's own. call_api calls one. Routes only a person in a browser may call, and those anyone may call without logging in, aren't listed.",
+                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, and the area and level it needs, when it's the business's rather than the person's own. call_api calls one. Routes only a person in a browser may call, and those with no login check at all, like starting a login, aren't listed.",
             annotations: { readOnlyHint: true, openWorldHint: false }
         },
         async () => {

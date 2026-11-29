@@ -10,8 +10,8 @@ step calls `context.var.infra`, never a bare `fetch` to Infra
 (`workbench/writing-code.md`, "A call to an outside service"), and the
 rest of the app imports what it needs of the package from `index.ts`
 here. A change to how Infra is called is a new version of the package,
-which the app takes by bumping its dependency. For now Infra does three
-things for the app: login for its people; keeping its comments, what its
+which the app takes by bumping its dependency. Infra does three things
+for the app: login for its people; keeping its comments, what its
 people said about it from the toolbar; and logging Claude in to its MCP. The app's analytics isn't Infra's: its visits and
 events are rows in its own database (`backend/visits/README.md`).
 
@@ -54,8 +54,8 @@ What the wrapper answers, and what the routes under `/api/auth` make of it:
 | 401 (a key it refused), anything else, or nothing | `unavailable`, logged                  | 503                         |
 
 A refusal is Infra's own `error`, `{ reason, message, … }`, in the same
-shape as this app's API answers. `/api/auth/start` still answers the
-address as `email`, so the login form reads it as before. A `retry_after`
+shape as this app's API answers. `/api/auth/start` answers the address as
+`email`, the name its body takes it by. A `retry_after`
 of a minute or less is "check your inbox", which the login form says.
 
 **Every refusal says why in words**: Infra's `message`, which says what
@@ -119,7 +119,7 @@ context.var.infra.fileComment({
 | ------------------------------------------------- | ----------------------------- | ------------------------- |
 | 201 `{ comment: { id, created_at } }`             | `ok`, with `id`, `created_at` | 201, the same             |
 | 400 `invalid`, the `issues` that failed           | `invalid`, `issues`, logged   | 502 `refused`: a bug here |
-| 413 `too-large`                                   | `too-large`, `limit`, logged  | The same                  |
+| 413 `too-large`                                   | `too-large`, `limit`, logged  | 502 `refused`             |
 | 401 (a key it refused), anything else, or nothing | `unavailable`, logged         | 503 `unavailable`         |
 
 Infra keeps a test key's comments too, marked as a test's, since they're

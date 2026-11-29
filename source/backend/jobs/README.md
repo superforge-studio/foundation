@@ -16,7 +16,7 @@ Claude to send.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `GET /api/jobs`        | Every job: its name, what it does, and what it takes, as JSON Schema                                        |
 | `POST /api/jobs/:name` | `{ input }`: the dry run, which answers `{ dry_run: true, plan: { summary, changes } }` and changes nothing |
-| `POST /api/jobs/:name` | `{ input, dry_run: false }`: starts it, 202 with `{ run_id }`                                               |
+| `POST /api/jobs/:name` | `{ input, dry_run: false }`: starts it, 202 with `{ dry_run: false, run_id }`                               |
 
 A request is a dry run unless it says `dry_run: false`. Only a role that
 may read the `jobs` area lists them, and only one that may write it plans
@@ -24,7 +24,7 @@ or starts one (`permitted("jobs")`). Claude calls them through the MCP's
 `call_api` as the person who let it in, and since both are `POST`s, it
 needs to have been allowed to act, and their role to write jobs. A run
 is a workflow's run like any other, listed at `GET /api/workflows/runs`
-and read at `GET /api/workflows/runs/:run_id`.
+and read at `GET /api/workflows/runs/:id`.
 
 ## Writing one
 

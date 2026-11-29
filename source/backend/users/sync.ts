@@ -168,8 +168,8 @@ export async function syncTeam(
             }
         }
 
-        // Every deactivated person's, those from before among them, which
-        // a login meanwhile can't outlive
+        // Every deactivated person's, however long ago, so none outlives
+        // the sync, even one a login made meanwhile
         const gone = await transaction
             .select({ id: users.id })
             .from(users)

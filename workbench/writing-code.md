@@ -138,7 +138,7 @@ matters:
     <feature>/      one folder per feature, like health/, account/ and
                     users/
       routes.ts     Hono: check the input, call an operation, answer
-      check.ts      its operations, a file per verb (create.ts, find.ts)
+      <verb>.ts     its operations, a file per verb, like create.ts and find.ts
       workflows.ts  its workflows, if it has background work
       tests/
   ```
@@ -147,7 +147,7 @@ matters:
   own Postgres ([Local development](#local-development)). Server-only: used
   by `backend/`, never by `frontend/`.
 - **`utilities/`** — what both sides share. Nothing here may import from
-  the other three. It has three folders, and a file that fits none of them
+  the other three. It has four folders, and a file that fits none of them
   sits at the top, named for what it's about, like `webhooks.ts`:
   - **`primitives/`**, what knows nothing of the app, and could be copied
     into another one unchanged: `durations.ts`'s `MINUTE` and `WEEK`. Nothing here imports even from the rest of `utilities/`.
@@ -155,6 +155,13 @@ matters:
     feature, so a form and the route it posts to check with the same one:
     `failures.ts`, the shape every failure takes. A schema only one side
     uses stays on that side.
+  - **`permissions/`**, what someone on the team may do: the areas of the
+    app, the template's in `index.ts` and this app's own in `app.ts`, the
+    roles' levels in each, and `allows()`, the check both sides make
+    ("The team and what each role may do").
+  - **`settings/`**, what a business decides about its app, which the code
+    reads from `SETTINGS`: the template's defaults in `index.ts`, with this
+    app's own over them in `app.ts`.
 
 `source/server.ts` and `source/node.ts` sit above them all. TanStack's
 `router.tsx` and generated `routeTree.gen.ts` live in `frontend/`
@@ -329,7 +336,7 @@ in `ACCESS`, `source/backend/auth/app.ts`, the app's own, each with a slug
 that never changes, a first name, a last name, the address they log in
 with and their role, an `owner` or a `member` (`TEAM_ROLES`), a member
 when it's left out. `auth/access.ts`, the template's, has what a team
-member is and the checks on the list. They're the only users there are, and nobody else logs in: an
+member is and the checks on the list. As the template ships, they're the only users there are, and nobody else logs in: an
 address the list doesn't have is refused before Infra is asked to email
 it. It's code, not a Railway variable or a screen, so a dev server logs in
 the way production does, and the team only changes with a commit.
@@ -563,7 +570,7 @@ writes the migration that changes the check when it changes.
     makes and migrates it, nothing of ours writes to it, and Drizzle Kit
     leaves it alone (`schemaFilter` in `drizzle.config.ts`).
 
-  `auth` and `internal` are declared in `schema/foundation.ts` and made by the first
+  `auth` and `internal` are declared in `schema/namespaces.ts` and made by the first
   migration. The upgrade test's sample rows fill all three of ours
   (`SCHEMAS` in `tests/support/fill.ts`).
 
@@ -1141,20 +1148,21 @@ owns the rule.
 A directory's `README.md` owns its deep context. Read it before changing
 anything there, and keep it current in the same change:
 
-| Working on                                     | Read                                           |
-| ---------------------------------------------- | ---------------------------------------------- |
-| Logging in, the team, and who may do what      | `source/backend/auth/README.md`                |
-| Your files, and what's in the bucket           | `source/backend/files/README.md`               |
-| The database's folder, part by part            | `source/database/README.md`                    |
-| Background work, schedules, events, runners    | `source/backend/workflows/README.md`           |
-| A change to many rows, started on purpose      | `source/backend/jobs/README.md`                |
-| Another service posting to the app             | `source/backend/webhooks/README.md`            |
-| The site's analytics                           | `source/backend/visits/README.md`              |
-| What the pages' script records                 | `source/frontend/visitors/README.md`           |
-| Claude connecting to the app                   | `source/backend/mcp/README.md`                 |
-| Calling Superforge Infra, and login through it | `source/backend/infra/README.md`               |
-| The toolbar and its comments                   | `source/frontend/components/toolbar/README.md` |
-| The Railway project                            | `.railway/README.md`                           |
+| Working on                                     | Read                                             |
+| ---------------------------------------------- | ------------------------------------------------ |
+| Logging in, the team, and who may do what      | `source/backend/auth/README.md`                  |
+| Your files, and what's in the bucket           | `source/backend/files/README.md`                 |
+| The database's folder, part by part            | `source/database/README.md`                      |
+| Background work, schedules, events, runners    | `source/backend/workflows/README.md`             |
+| A change to many rows, started on purpose      | `source/backend/jobs/README.md`                  |
+| Another service posting to the app             | `source/backend/webhooks/README.md`              |
+| The site's analytics                           | `source/backend/visits/README.md`                |
+| What the pages' script records                 | `source/frontend/visitors/README.md`             |
+| Claude connecting to the app                   | `source/backend/mcp/README.md`                   |
+| Calling Superforge Infra, and login through it | `source/backend/infra/README.md`                 |
+| The toolbar and its comments                   | `source/frontend/components/toolbar/README.md`   |
+| The admin's frame, and a screen in it          | `source/frontend/components/dashboard/README.md` |
+| The Railway project                            | `.railway/README.md`                             |
 
 A feature the app adds gets a README of its own when its context can't be
 read from its code, and a line under "This app's own" in `CLAUDE.md`,
@@ -1185,8 +1193,7 @@ When changing existing code and nobody mentioned backward compatibility:
 The one exception is **a published URL**. A page's address may be linked
 from emails, ads, other sites and search results, so renaming a slug or
 moving a route needs a redirect from the old path, once the site is
-live. (The template itself redirects nothing of its own before 1.0: a
-copy's live pages are its own.)
+live.
 
 ## Keeping this current
 

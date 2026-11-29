@@ -9,11 +9,15 @@ This codebase started as a copy of one of Superforge's templates, and
 `.superforge/superforge.json` says which one, and which release it's on:
 
 ```json
-{ "version": "0.1.0", "template": "foundation", "project_id": null }
+{
+    "version": "1.0.0",
+    "template": "foundation",
+    "project_id": null
+}
 ```
 
 The template is public, at `github.com/superforge-studio/<template>`, and
-each release is a tag there (`v0.1.0`), with its notes in a file of their
+each release is a tag there (`v1.0.0`), with its notes in a file of their
 own. An update takes what changed in the template between this codebase's
 release and a later one, applies it here on a branch, and opens a PR.
 There's no script and no account to log in to.
@@ -28,21 +32,15 @@ has made too. The template's own diff is only what changed upstream, and
 - **The tags** are the list of releases: `v` and the version, on the
   template's `main`. A release is out once it's tagged.
 - **Each release's notes** are `.superforge/releases/<version>.md` in the
-  template, headed with its version and day (`# 0.9.0 (2026-11-22)`).
+  template, headed with its version and day (`# 1.1.0 (2026-12-01)`).
   Read only the ones after this codebase's version, from the template's
   latest tag, which has every release's file (step 3).
 - **`CHANGELOG.md`**, in the template, is their index: a line per
   release, newest first.
 
-Both are the template's alone: a copy made since 0.37.0 has neither, and
-an update never brings them (`.superforge/template-only`). A copy made
-before it may still have its own `.superforge/releases/` and
-`CHANGELOG.md`, from its updates: delete them, since the notes are read
-from the template's tags, and this codebase's own history is its git log.
-
-Until 0.8.0, every release's notes were sections of `CHANGELOG.md`. 0.9.0
-moved each into its own file, so a tag before `v0.9.0` has no
-`.superforge/releases/`: read those releases' notes from a later tag.
+Both are the template's alone: a copy has neither, and an update never
+brings them (`.superforge/template-only`). The notes are read from the
+template's tags, and this codebase's own history is its git log.
 
 ## Whether a newer release is out
 
@@ -94,13 +92,14 @@ the latest before it applies any of them. Each release says:
   output that shows the change is there, for a copy that took some of it
   by hand.
 
-A version is `major.minor.patch`. A patch release (`0.1.1`) fixes a bug or
-makes a small improvement; a minor release (`0.2.0`) adds a feature or
-changes something, and its notes flag a change to how something already
-there works. The major moves only when Superforge says so: it stays `0`
-until `1.0.0`, and after it, a release that breaks what a copy relies on
-is a major (`2.0.0`). Every PR to the template is a release, so each tag
-is one PR's change.
+A version is `major.minor.patch`. A patch release (`1.0.1`) fixes a bug or
+makes a small improvement; a minor release (`1.1.0`) adds a feature or
+changes how something works in a way a copy takes with no changes of its
+own, and its notes flag a change to how something already there works; a
+major release (`2.0.0`) changes something a copy relies on, moves only
+when Superforge says so, and its notes say each change a copy makes of its
+own. Every PR to the template is a release, so each tag is one PR's
+change.
 
 ## What an update leaves out
 
@@ -154,15 +153,15 @@ there are none, it's up to date: say so, and stop.
 ## 3. Read the notes, and tell the owner
 
 Read each release after this codebase's from its own file, at the latest
-tag. Here, with `v0.10.0` the latest and this codebase on `0.8.0`:
+tag. Here, with `v1.2.0` the latest and this codebase on `1.0.0`:
 
 ```bash
-git show template/tags/v0.10.0:.superforge/releases/0.9.0.md
-git show template/tags/v0.10.0:.superforge/releases/0.10.0.md
+git show template/tags/v1.2.0:.superforge/releases/1.1.0.md
+git show template/tags/v1.2.0:.superforge/releases/1.2.0.md
 ```
 
 **Then follow the latest tag's procedure, not this file**: read it with
-`git show template/tags/v0.10.0:workbench/updating.md`, and follow that one
+`git show template/tags/v1.2.0:workbench/updating.md`, and follow that one
 from step 4 on, since this file is the release this codebase is updating
 from, and a later release may have fixed a step. The update brings it
 here too.
@@ -179,14 +178,14 @@ Don't start an update they haven't agreed to.
 On a branch for the update:
 
 ```bash
-git switch -c template-v0.2.0
+git switch -c template-v1.2.0
 ```
 
 Then each release in turn, from this codebase's to the next one, and so on
-to the latest (here, `v0.1.0` to `v0.2.0`):
+to the latest (here, `v1.0.0` to `v1.1.0`, then `v1.1.0` to `v1.2.0`):
 
 ```bash
-from=template/tags/v0.1.0 to=template/tags/v0.2.0
+from=template/tags/v1.0.0 to=template/tags/v1.1.0
 git diff --binary --no-color "$from" "$to" -- . \
     ':(exclude)pnpm-lock.yaml' \
     ':(exclude)source/database/migrations' \
@@ -196,13 +195,7 @@ git diff --binary --no-color "$from" "$to" -- . \
     git apply --3way
 ```
 
-The last line is the release's list of what a copy never keeps. A
-release before `v0.37.0` has none (`git show` says the path doesn't
-exist): in its place, exclude what was the template's alone then,
-`':(exclude)source/frontend/components/welcome'`,
-`':(exclude)source/frontend/queries/health.ts'`,
-`':(exclude)SECURITY.md'`, `':(exclude)START-HERE.md'`,
-`':(exclude)CHANGELOG.md'` and `':(exclude).superforge/releases'`.
+The last line is the release's list of what a copy never keeps.
 
 A release at a time keeps each conflict small, with the notes for what
 it's resolving beside it. What `git apply` says:
@@ -224,18 +217,19 @@ it's resolving beside it. What `git apply` says:
   the release's version, keeping anything the owner added to it on
   purpose; a starting point keeps the owner's, with the release's change
   worked in only where it still fits. When it isn't clear what the owner
-  meant, ask them. Then `git add` the file. A conflict in `README.md`'s
-  "This template" section, which a copy has removed, stays removed.
+  meant, ask them. Then `git add` the file.
 
-Three files have a rule of their own, since every copy has changed them:
+Four files have a rule of their own, since every copy has changed them:
 
 - **`.superforge/superforge.json`**: the release's `version`, this
-  codebase's `project_id`, and `template` as it is. Since `0.22.0`,
-  `version` is the file's first line and `project_id` its last (null until
-  the app is on Infra), so an update moves the version without meeting the
-  ID. The update that brings `0.22.0` conflicts on it once, from the old
-  layout, where `project_id` was added after `version`: write it as the
-  release has it, with this codebase's ID, or null if it has none.
+  codebase's `project_id`, and `template` as it is. `version` is the
+  file's first line and `project_id` its last (null until the app is on
+  Infra), so an update moves the version without meeting the ID.
+- **`README.md`**: its title and the paragraph under it are this
+  codebase's, and the blocks a copy removed (between
+  `<!-- template-only -->` lines, "This template" among them) stay
+  removed. The rest takes the release's, keeping what the owner added on
+  purpose.
 - **`CLAUDE.md`**: its first section, "First: is this codebase someone's
   yet?", stays removed, like `README.md`'s "This template", and "Who
   you're working with" keeps this codebase's words. The rules and
@@ -243,15 +237,12 @@ Three files have a rule of their own, since every copy has changed them:
   purpose. The Project Architecture list is the template's: its bullets
   take the release's wording, and what this codebase says of its own
   areas goes under "This app's own", at the list's end, which no release
-  changes. A copy from before `0.22.0` has its own areas written into the
-  template's bullets: on the update that brings `0.22.0`, take the
-  release's bullets and move each of this codebase's own into "This app's
-  own", once, so the next update meets none of them.
+  changes.
 - **`package.json`**: every dependency the template lists takes the
   release's version, whatever this codebase had (a Dependabot bump
   included), since the release's code is what was tested with it; the
   dependencies this codebase added of its own stay, and so do its `name`
-  and the font it chose (`workbench/setup/4-make-it-theirs.md`). Then `pnpm install`.
+  and the font it chose (the package `styles.css` imports). Then `pnpm install`.
 
 Then, before the next release:
 
@@ -280,7 +271,7 @@ Then, before the next release:
    when the update began, so everything in it is the release's:
 
    ```bash
-   git add -A && git commit -m "Template v0.2.0"
+   git add -A && git commit -m "Template v1.1.0"
    ```
 
 **A release flagged Deploy ends this update here**, after its commit:
@@ -296,8 +287,8 @@ pnpm format && pnpm check
 `pnpm check` runs the upgrade test, which applies the update's migrations
 over `main`'s on a database with rows in it. Then run `pnpm dev` and look
 at whatever the notes say changed. Push the branch and open the PR
-(`commit-and-deploy.md`, "Pull requests"), titled like `template: v0.1.0
-to v0.2.0`, and say in its body, for each release: what it brings, in a
+(`commit-and-deploy.md`, "Pull requests"), titled like `template: v1.0.0
+to v1.2.0`, and say in its body, for each release: what it brings, in a
 line or two, how each conflict was resolved, and every flag, with the
 secret to set before the merge, the Railway change, and the owner's steps.
 Merging it deploys it, as with any PR, and it merges as any PR does: once

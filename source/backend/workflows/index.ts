@@ -19,7 +19,7 @@ export const WORKFLOWS: Workflow[] = [
     tellTeamOfNewMember,
     // Each hour, the webhooks older than they're kept (backend/webhooks/)
     pruneWebhookDeliveries,
-    // Each hour, what's been in Trash 30 days (backend/files/)
+    // Each hour, what's been in Trash as long as it's kept (backend/files/)
     emptyTrash,
     // Each job's, which makes its change (backend/jobs/)
     ...JOBS.map((job) => job.workflow),

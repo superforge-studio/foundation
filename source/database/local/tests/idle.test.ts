@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import { afterLooking, IDLE_FOR } from "../idle"
 
 // What the idle watch decides after each look (idle.ts). The watch itself,
-// which runs beside the server, was tried by hand against a real one: this
-// checkout's is shared by every test, so it's never idle.
+// which runs beside the server, isn't tested here: this checkout's server
+// is shared by every test, so it's never idle.
 
 const MINUTE = 60 * 1000
 const now = Date.parse("2026-11-04T12:00:00Z")

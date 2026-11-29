@@ -19,7 +19,7 @@ path-limited, and check `git status --short` first so you don't sweep up
 someone else's uncommitted work:
 
 ```bash
-git commit -F - -- source/frontend/routes/index.tsx README.md
+git commit -m "<what it does>" -- source/frontend/routes/index.tsx README.md
 ```
 
 Merging a PR is shipping it (below), so a ruleset on `main` keeps a broken
@@ -60,11 +60,16 @@ the ruleset: CI runs and Railway deploys the same without it.
 - **The smoke test** (`workbench/scripts/smoke-test.mjs`, the end of
   `code`) does with the build what a deploy does, on a new database of its
   own: `pnpm database:migrate` from empty, `pnpm start`, then
-  `/api/health`, every prerendered page, a hashed asset and a missing page,
-  each with the status and cache header `source/node.ts` promises, and
-  last, that the server launched its workflows. So a start that crashes, a
-  migration that won't apply from empty, a broken cache header or
-  workflows that never start fail the PR, not the deploy.
+  `/api/health`, every prerendered page, a hashed asset, `/api`, the admin
+  and a missing page, each with the status and cache header
+  `source/node.ts` promises, a POST to a page refused 405, every answer's
+  security headers, and each page's credit to the template; then that the
+  server launched its workflows, that login answers 503 with no secret
+  key rather than showing a code, and last, that its traces reach a
+  collector. So a start that crashes, a migration that won't apply from
+  empty, a broken cache header, workflows that never start, a build that
+  would show login codes or tracing that sees nothing fail the PR, not
+  the deploy.
 - **`check`** is the gate: it passes once `code` and every shard of `tests`
   have. A failure shows on the PR and on the commit. Read why with
   `gh run list --limit 5` and `gh run view <id> --log-failed`. The `main`
@@ -100,8 +105,8 @@ the ruleset: CI runs and Railway deploys the same without it.
   either.
 
 **The workflow holds itself to a few rules**: its token can only read the
-code (`permissions`), but `release-tag`'s, which may push its tag, each job stops after 15 minutes rather than GitHub's
-six hours, and a new push to a PR's branch cancels the run on the push
+code (`permissions`), but for `release-tag`'s, which may push its tag;
+each job stops within 15 minutes rather than GitHub's six hours; and a new push to a PR's branch cancels the run on the push
 before it (`concurrency`), while pushes to `main` each run to the end, in
 order. It reads Node's version from `engines` in `package.json`, as
 Railway does, so the two can't drift.
@@ -114,8 +119,7 @@ Each passes `check` before it can merge, like any PR. A copy has no
 dependencies, as tested, and an update takes the release's version of
 every one (`workbench/updating.md`). It gets security fixes as soon as
 there's one instead, once Dependabot's alerts and security updates are on
-(Settings → Code security), which its setup turns on
-(`workbench/setup/3-ship.md`).
+(Settings → Code security), which its setup turns on.
 
 **Railway deploys each push to `main`** through its GitHub connection,
 once that push's whole CI run has passed (Wait for CI: `checkSuites` in
@@ -145,7 +149,8 @@ point-in-time recovery bucket, and the `Storage` bucket for the app's
 files. Railway doesn't read it as it deploys. `railway config plan` shows
 what applying it would change, and `railway config apply` changes it; CI
 applies it on each push (above), with the `RAILWAY_TOKEN` secret.
-**Change Railway in this file, not the dashboard.** Each push's apply puts
+**Change Railway in `.railway/`, not the dashboard**: the app's own in
+`app.ts`. Each push's apply puts
 back any setting the file says otherwise, and the file owns every service variable: one set only in
 the dashboard is a deletion the apply refuses, which fails the push and
 skips its deploy. A secret goes in as `preserve()`, which keeps the value
@@ -171,12 +176,14 @@ code with it.
 
 ## Setting up Railway
 
-Once per copy of this codebase, before its first deploy, in this order,
-which a new copy's setup follows (`workbench/setup/3-ship.md`). Agents
-don't create tokens or keys, change repository settings (but for the
-`main` ruleset, from its file, and Dependabot's alerts and security fixes,
-step 4) or touch DNS: the steps marked **(the human)** are the owner's,
-and an agent says what's needed, opens the page, and waits.
+Once per copy of this codebase, before its first deploy, in this order.
+The steps marked **(the human)** are the owner's: an agent says what's
+needed and why, and either opens the page and waits, or, if they'd rather,
+does it in their own browser with them logged in, while they type every
+password, code and key themselves. An agent makes no token or key but a
+test key (step 5), and changes no repository setting but the `main`
+ruleset, from its file, and Dependabot's alerts and security fixes
+(step 4).
 
 **What you'll need**, before step 1:
 
@@ -219,7 +226,8 @@ and an agent says what's needed, opens the page, and waits.
 
    The first apply makes the service and its Postgres, with point-in-time
    recovery on (`writing-code.md`, "Restoring production"). Railway may make
-   the database in its default region whatever `REGION` says, and leave
+   the database in its default region whatever `region` in
+   `.railway/app.ts` says, and leave
    Wait for CI off on the new service: run `railway config plan`, and if it
    shows either, `railway config apply --yes --confirm-destructive` once
    more (moving an empty database loses nothing). Then check that recovery
@@ -272,7 +280,8 @@ and an agent says what's needed, opens the page, and waits.
    3. For development, a test key (`sf_test_…`) as `INFRA_TEST_KEY` in the
       checkout's `.env` (`.env.example`), which the MCP's
       `create_test_key` makes. Optional: without one, a dev server logs in
-      through a stand-in.
+      through a stand-in. A test key stops working once it goes its idle
+      limit without a call: make a new one the same way.
 6. Merge to `main`. Railway deploys it once its CI run has passed. Then
    add the service's Railway address to the project with the MCP's
    `add_domain`: Infra asks the app there to prove it's the project's,

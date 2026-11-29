@@ -1,5 +1,5 @@
 // Whom the site remembers between visits: the owner's choice, which
-// START-HERE.md sets, `visitor_mode` in utilities/settings/app.ts. The
+// the owner's setup sets, `visitor_mode` in utilities/settings/app.ts. The
 // server applies it to every batch of the pages' events (backend/visits/),
 // by each visitor's answer and where they are, and tells the page whether
 // to ask (backend/visits/README.md).

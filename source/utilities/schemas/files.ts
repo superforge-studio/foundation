@@ -23,7 +23,7 @@ export const LARGEST_FILE_WORDS = `${Math.round(LARGEST_FILE / (1024 * 1024))} M
 /** How long a file stays in Trash before it's deleted for good. */
 export const KEEP_TRASH_FOR = SETTINGS.keep_trash_for
 
-/** How long a link from "Copy a link" works. */
+/** How long a link to send works (`POST /api/files/:file_id/link`). */
 export const LINKS_LAST_FOR = SETTINGS.links_last_for
 
 /**

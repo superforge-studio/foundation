@@ -64,7 +64,8 @@ export type Settings = {
     /**
      * Your files' limits (backend/files/): the largest file anyone
      * uploads, in bytes, how long something stays in Trash before it's
-     * deleted for good, and how long a link from "Copy a link" works.
+     * deleted for good, and how long a link to send works
+     * (`POST /api/files/:file_id/link`).
      */
     largest_file: number
     keep_trash_for: number
@@ -98,7 +99,8 @@ export const TEMPLATE_SETTINGS: Settings = {
     keep_webhook_deliveries_for: 30 * DAY,
     largest_file: 100 * 1024 * 1024,
     keep_trash_for: 30 * DAY,
-    // A week at most: the longest a link from the bucket can be signed for
+    // A week; the bucket signs a link for 90 days at most
+    // (`LONGEST_PRESIGN_SECONDS`, database/storage/index.ts)
     links_last_for: 7 * DAY
 }
 

@@ -11,7 +11,7 @@ export { TEAM_ROLES, type TeamRole }
 /**
  * The template's: what the team and its roles are, and the checks on them.
  * Who's on it, and what each role may do, are this app's own, in ./app.ts
- * (`ACCESS`), which START-HERE.md fills in. They're code rather than
+ * (`ACCESS`), which the owner's setup fills in. They're code rather than
  * Railway variables or rows someone adds on a screen, so a dev server logs
  * in the way production does, and the team only changes with a commit.
  * Every route sees them on `context.var.access`, and a test can hand its

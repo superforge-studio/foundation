@@ -16,8 +16,8 @@ the work:
 1. **The source**, by the path's last part, from `APP_SOURCES` (`app.ts`),
    which the API hands every route as `context.var.webhook_sources`. One
    that isn't listed is 404 `not-found`, and nothing is kept, but it's
-   logged as a miss (`backend/misses/`), as a warning when it's signed
-   like a webhook: a sender given the wrong address shows up in
+   logged as a miss (`backend/misses/`), as a warning, with whether it's
+   signed like a webhook: a sender given the wrong address shows up in
    `railway logs --filter "looks meant for the app"`.
 2. **Kept as it came, first**: a row in `internal.webhook_deliveries`, with
    its headers (all but `authorization`, `cookie` and
@@ -91,9 +91,10 @@ export const stripe: WebhookSource = {
    `<source>-<what happened>` (`stripe-checkout-completed`), carrying the
    IDs a workflow needs to read the rest from the service.
 2. **Its signature.** A source that signs as Standard Webhooks says, as
-   Resend does (through Svix) and Infra will, is
+   Resend does (through Svix), is
    `standardWebhooksSource({ name, secret, events })`, which checks it
-   with `standard.ts` and takes `webhook-id` as the delivery's ID. Any
+   with `standard.ts` and takes `webhook-id` (or Svix's `svix-id`) as the
+   delivery's ID. Any
    other checks the sender's own way (Stripe's `Stripe-Signature`,
    HighLevel's), always with `timingSafeEqual`, and against the body's
    bytes as they came (`delivery.bytes`), never one parsed and written
@@ -125,7 +126,9 @@ it queued (`/api/workflows/runs`). Its outcome is one of
 server stopped while handling: the sender, which heard nothing, sends it
 again.
 
-To find one a sender says it sent:
+To find one a sender says it sent, in production in the Postgres service's
+Data tab on Railway (`workbench/writing-code.md`, "By hand"), or in a dev
+server's own rows:
 
 ```bash
 pnpm database:sql "select received_at, outcome, problem, events from internal.webhook_deliveries where source = 'stripe' order by received_at desc limit 20"

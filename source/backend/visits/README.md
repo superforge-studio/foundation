@@ -12,7 +12,9 @@ and anything that reads them queries two tables.
 | `analytics_events`                | An event a row: a page's `view`, `leave`, `click`, `error` or its own, and the server's |
 | `visitor-salt/today.json`, a file | Today's salt, in the Storage bucket, which counts visitors who aren't remembered        |
 
-There's no screen over them yet. To look, ask the database:
+No screen shows them as the template ships. To look, ask the database:
+production's in the Postgres service's Data tab on Railway
+(`workbench/writing-code.md`, "By hand"), and a dev server's like this:
 
 ```bash
 pnpm database:sql "select country, count(*) as visits from analytics_visits where started_at > now() - interval '30 days' group by country order by visits desc"

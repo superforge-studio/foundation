@@ -102,7 +102,7 @@ scripts in `package.json` and one command of its own:
 | `pnpm preview`                               | The build, with `DATABASE_URL` from `server.ts url`                                        |
 | `pnpm test`                                  | Starts it in vitest's global setup, and makes the tests' databases beside `app`            |
 | `pnpm database:seed`                         | `server.ts migrate`, then the seed                                                         |
-| `pnpm database:sql "<query>"`                | `server.ts sql`: one query on `app`, in a session that can't write                         |
+| `pnpm database:sql "<query>"`                | `server.ts sql`: one query on `app`, in a session that's read-only by default              |
 | `pnpm database:reset`                        | `server.ts reset`: stops it, deletes `.postgres/`, and migrates a new one                  |
 | `pnpm database:stop`                         | `server.ts stop`                                                                           |
 | `node source/database/local/server.ts start` | Starts it and nothing else, and prints what went wrong when it can't                       |
@@ -164,7 +164,7 @@ every call it takes.
 - **`bucket.ts`** is Railway's bucket through its S3 API, each request
   signed with the `STORAGE_*` variables Railway sets and made up to three
   times when it fails for a reason that may pass. The variables are read
-  the first time a file is touched (`bucketConfiguration`), so a build
+  the first time a file is touched (`bucketConfiguration`, `index.ts`), so a build
   missing them still answers, and what touches a file throws, naming each
   one that's missing or wrong.
 - **`folder.ts`** is a dev server's: each key a path under `.storage/`
@@ -200,7 +200,10 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
   `pnpm database:upgrade-test [ref]` and CI's `tests` jobs set it: the
   ref's migrations, from git, then `fill`, then this branch's over the
   rows, and the database must end up with exactly the journal's
-  migrations recorded.
+  migrations recorded. It skips a ref whose first migration isn't this
+  branch's: a branch that squashes its migrations into one has nothing
+  to upgrade from, and a database built on the old ones takes the new by
+  hand.
 - **`storage.ts`**'s `memoryStore()` is the bucket's bytes in memory, for
   `new Storage(memoryStore().store)`: `files` is what was kept, `fail()`
   makes the next put throw, and it signs links that only name what

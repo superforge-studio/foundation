@@ -67,9 +67,8 @@ When you do see the 401, go straight to the site's own markdown:
   every parameter, type and default, which is better than the rendered page.
 - Cloudflare's `index.md`, or any `llms.txt` the site advertises.
 
-Reach for these first on a known-supporting site even when Jina is working;
-the point above about not hunting for them applies to sites you'd have to
-guess about, not to ones you already know serve markdown.
+Reach for these first on a known-supporting site, even when Jina is
+working.
 
 ## The trap: HTTP 200 with the content missing
 

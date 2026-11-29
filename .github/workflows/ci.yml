@@ -6,8 +6,8 @@
 #
 # `check` is the gate: it passes once `code` and every shard of `tests`
 # have, which between them run `pnpm check` (workbench/scripts/check.sh), so
-# a branch that passes it on a laptop passes it here, and `release-version`
-# has where it runs. `code` is biome, the
+# a branch that passes it on a laptop passes it here, and, in the template,
+# `release-version` has. `code` is biome, the
 # migration check (the journal and squawk), typecheck, the production build
 # (which runs the prerender) and the smoke test (the build migrated, started
 # and probed as Railway runs it); `tests` is the tests in two shards, on a
@@ -123,7 +123,7 @@ jobs:
                   case "$version" in
                       "$next_patch" | "$next_minor" | "$next_major") ;;
                       *)
-                          echo "::error::.superforge/superforge.json says $version, but $BASE is on $base, so this PR's release is $next_patch (a bug fix or a small improvement) or $next_minor (a feature). Every PR is a release (README.md, \"Releases\"): if $BASE has moved, rebase on it and take the version after its."
+                          echo "::error::.superforge/superforge.json says $version, but $BASE is on $base, so this PR's release is $next_patch (a bug fix or a small improvement), $next_minor (a feature) or, only when Superforge says so, $next_major (a change a copy relies on). Every PR is a release (README.md, \"Releases\"): if $BASE has moved, rebase on it and take the version after its."
                           exit 1
                           ;;
                   esac

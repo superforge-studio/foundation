@@ -20,9 +20,6 @@ import { HOUR, WEEK } from "@/utilities/primitives/durations"
 // | -------------------- | ----------------------- | -------- | --------- |
 // | `dbip-country-lite`  | Country, as it ships    | 4 MB     | 9 MB      |
 // | `dbip-city-lite`     | Country, region, city   | 60 MB    | 120 MB    |
-//
-// (Country Lite read on 2026-11-21. City Lite's are Superforge Infra's,
-// which ran it.)
 
 const unzip = promisify(gunzip)
 

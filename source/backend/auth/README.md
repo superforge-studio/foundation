@@ -15,14 +15,14 @@ carried out.
 `routes.ts`, under `/api/auth`. Anyone may call all four, since they're
 how someone comes to be logged in:
 
-| Route                   | Who may call it                               | What it answers                                                                       |
-| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /api/auth/session` | Anyone (`maybeLoggedIn`)                      | `{ user, permissions }`, each null for a visitor, with whatever `OTHERS.session` adds |
-| `POST /api/auth/start`  | Anyone, with `{ email }`                      | `{ email, with_link, expires_at, development }` once the email is out, or a refusal   |
-| `POST /api/auth/verify` | Anyone, with `{ email, code }` or `{ token }` | `{ user, permissions }` and the `session` cookie, or a refusal                        |
-| `POST /api/auth/logout` | Anyone, with no body                          | `{ logged_out: true }`, with this browser's session ended and its cookie cleared      |
+| Route                   | Who may call it                               | What it answers                                                                               |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GET /api/auth/session` | Anyone (`maybeLoggedIn`)                      | `{ user, permissions, scopes }`, each null for a visitor, with whatever `OTHERS.session` adds |
+| `POST /api/auth/start`  | Anyone, with `{ email }`                      | `{ email, with_link, expires_at, development }` once the email is out, or a refusal           |
+| `POST /api/auth/verify` | Anyone, with `{ email, code }` or `{ token }` | `{ user, permissions }` and the `session` cookie, or a refusal                                |
+| `POST /api/auth/logout` | Anyone, with no body                          | `{ logged_out: true }`, with this browser's session ended and its cookie cleared              |
 
-The last three are in `ANYONE` (`backend/tests/routes.test.ts`), with why
+All four are in `ANYONE` (`backend/tests/routes.test.ts`), with why
 each may be. The pages call them through `frontend/queries/auth.ts`, whose
 `useSession()` is how a screen knows who's logged in.
 
@@ -42,7 +42,7 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
 3. **The email.** `context.var.infra.startLogin`, with the address, the
    visitor's IP address (`visitorIp`, from Railway's `X-Real-IP`), which
    Infra's limits count by, and `link_to`, this request's own origin with
-   `/login`. Infra emails a code, six digits today, and a link to
+   `/login`. Infra emails a six-digit code and a link to
    `/login#<token>` when that origin is one of the project's domains, or
    localhost. The route answers the address as Infra keeps it, whether
    the email holds a link, and when the two stop working.
@@ -130,7 +130,7 @@ What ends one:
 ## The team, in code and in `users`
 
 `app.ts`, the app's own, holds the list, `ACCESS`, with each role's grant,
-which START-HERE.md fills in, apart from the template's code so an update
+which the owner's setup fills in, apart from the template's code so an update
 never meets it. `access.ts`, the template's, has its shape and what reads
 it: `listedByEmail` (by address, trimmed and lowercased, as
 `addressOf` gives a listed person's), `listedBySlug`, `listedAs` (a row,
@@ -380,7 +380,7 @@ its dry run.
   `TeamMember`.
 - `logged-in.ts`: the cookie and the four checks.
 - `app.ts`: the app's own: `ACCESS`, the team and what each role may do,
-  which START-HERE.md sets, and `OTHERS`, whoever else logs in.
+  which the owner's setup sets, and `OTHERS`, whoever else logs in.
 - `access.ts`: the template's: what the team and a role are, and the
   checks on the list (`listedAs`, `problemsWith`, …). A role's name, and a
   role of the app's own, are in `utilities/permissions/` (`ROLE_NAMES`,

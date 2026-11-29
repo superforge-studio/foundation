@@ -3,7 +3,7 @@ import { NO_ONE_ELSE } from "./others"
 
 // This app's own: who logs in, and what each of them may do. It's here,
 // apart from the template's code (./access.ts), so an update from the
-// template never meets it. START-HERE.md fills it in.
+// template never meets it. The owner's setup fills it in.
 
 /**
  * The team, the owner first, and what each role on it may do. The people

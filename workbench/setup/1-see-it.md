@@ -40,8 +40,8 @@ node --version
 pnpm --version
 ```
 
-Node has to be 22.18 or later in 22 (`engines` in `package.json`; `pnpm
-dev` runs TypeScript files with Node itself, which an earlier 22 can't),
+Node has to be 22.18 or later in 22 (`pnpm dev` runs TypeScript files
+with Node itself, which an earlier 22 can't),
 and pnpm the version `packageManager` names. Neither needs an admin
 password or Homebrew:
 
@@ -66,7 +66,8 @@ bash workbench/scripts/strip-template.sh
 ```
 
 It deletes what `.superforge/template-only` lists as the template's own
-(its release notes, `SECURITY.md`, Dependabot's version updates), the
+(its release notes, `CHANGELOG.md`, `SECURITY.md`, Dependabot's version
+updates), the
 template's sections of `README.md`, then the list and itself. So a copy
 with no `.superforge/template-only` is stripped already: skip this.
 

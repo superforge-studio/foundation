@@ -14,7 +14,7 @@ export const email_address = z
 
 /**
  * A login email's code, forgiving the spaces a pasted code can carry
- * (`123 456`): digits, six as Infra sends them today, taken from 4 to 12
+ * (`123 456`): digits, six as Infra sends them, taken from 4 to 12
  * so Infra, which checks it, is the one to say no.
  */
 export const login_code = z
@@ -24,7 +24,7 @@ export const login_code = z
 
 /**
  * A login link's token: what follows `#` in the link the email holds
- * (`/login#<token>`), base64url, 43 characters as Infra makes them today,
+ * (`/login#<token>`), base64url, 43 characters as Infra makes them,
  * taken from 20 to 200 so Infra, which checks it, is the one to say no.
  */
 export const login_token = z.string().regex(/^[\w-]{20,200}$/)

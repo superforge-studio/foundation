@@ -5,7 +5,7 @@ import { commentTarget } from "./element"
 // Picking the element a comment is on, as a browser's inspector does: while
 // it's on, the element under the pointer is outlined, and a click picks it
 // rather than doing what it would. The toolbar itself, marked
-// `data-toolbar`, works as ever.
+// `data-toolbar`, works as usual.
 
 // What a press on the page would set off: each is stopped before the
 // page's own listeners hear it, a link's navigation and a button's action

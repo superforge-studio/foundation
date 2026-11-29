@@ -5,85 +5,8 @@
         {
             "idx": 0,
             "version": "7",
-            "when": 1794783947122,
-            "tag": "0000_schemas",
-            "breakpoints": true
-        },
-        {
-            "idx": 1,
-            "version": "7",
-            "when": 1794800086967,
-            "tag": "0001_users-and-sessions",
-            "breakpoints": true
-        },
-        {
-            "idx": 2,
-            "version": "7",
-            "when": 1794866223789,
-            "tag": "0002_roles-names-and-browsers",
-            "breakpoints": true
-        },
-        {
-            "idx": 3,
-            "version": "7",
-            "when": 1795285816200,
-            "tag": "0003_analytics",
-            "breakpoints": true
-        },
-        {
-            "idx": 4,
-            "version": "7",
-            "when": 1795415632497,
-            "tag": "0004_webhook-deliveries",
-            "breakpoints": true
-        },
-        {
-            "idx": 5,
-            "version": "7",
-            "when": 1795417696399,
-            "tag": "0005_users-logged-in-at",
-            "breakpoints": true
-        },
-        {
-            "idx": 6,
-            "version": "7",
-            "when": 1795453799925,
-            "tag": "0006_api-tokens",
-            "breakpoints": true
-        },
-        {
-            "idx": 7,
-            "version": "7",
-            "when": 1795456132960,
-            "tag": "0007_analytics-visits-ip-address",
-            "breakpoints": true
-        },
-        {
-            "idx": 8,
-            "version": "7",
-            "when": 1795457465082,
-            "tag": "0008_the-team",
-            "breakpoints": true
-        },
-        {
-            "idx": 9,
-            "version": "7",
-            "when": 1795461145278,
-            "tag": "0009_files-rate-limits-and-no-role",
-            "breakpoints": true
-        },
-        {
-            "idx": 10,
-            "version": "7",
-            "when": 1795565627627,
-            "tag": "0010_cleanup-checks-and-file-sizes",
-            "breakpoints": true
-        },
-        {
-            "idx": 11,
-            "version": "7",
-            "when": 1795588564731,
-            "tag": "0011_users-email-among-the-active",
+            "when": 1795917255154,
+            "tag": "0000_initial",
             "breakpoints": true
         }
     ]

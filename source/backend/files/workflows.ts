@@ -7,8 +7,8 @@ import { emptyExpired } from "./trash"
 const emptied = z.object({ deleted: z.number() })
 
 /**
- * Each hour, at a quarter past, deletes for good what's been in Trash 30
- * days, and the uploads never finished in a day (trash.ts's
+ * Each hour, at a quarter past, deletes for good what's been in Trash as
+ * long as it's kept (`keep_trash_for`, the app's settings), and the uploads never finished in a day (trash.ts's
  * `emptyExpired`), on a schedule rather than when someone looks, so it
  * holds whether anyone does, and a `GET` never deletes anything. Quiet,
  * since it's worth reading only when it fails.
@@ -18,7 +18,7 @@ export const emptyTrash = defineWorkflow({
     input: scheduled_input,
     schedule: "15 * * * *",
     quiet: true,
-    title: () => "Empty Trash of what's been there 30 days",
+    title: () => "Empty Trash of what's run out",
     run: async (_scheduled, context) =>
         emptied.parse(
             await context.step("delete", async () => ({

@@ -107,8 +107,7 @@ away or publish it, or anything made from it, as a template, starter kit
 or boilerplate. Keep the line in your pages' source that credits
 Superforge. The full terms are in [LICENSE](LICENSE), and what came from
 others, under its own licenses, is in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Releases before 0.33.0
-were published under the MIT license.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 <!-- template-only -->
 
 ## This template
@@ -119,7 +118,9 @@ its download, and takes out what only the template has as its setup
 starts (`workbench/scripts/strip-template.sh`, from
 `.superforge/template-only`): this section, the paragraphs under the
 title, the release notes and `CHANGELOG.md`, `SECURITY.md` and
-Dependabot's version updates.
+Dependabot's version updates. Its releases before 0.33.0 were published
+under the MIT license, and stay under it; every release since is under
+[LICENSE](LICENSE).
 
 **Found a problem?** A bug or a wrong step in the template is an issue on
 its repository. A security vulnerability is reported privately, never in
@@ -128,18 +129,18 @@ an issue: [SECURITY.md](SECURITY.md) says how.
 **Releases: every PR to this template is a release of its own, and
 bumps the version in that same PR.** It puts its notes in a file of their
 own, `.superforge/releases/<version>.md`, headed with the next version and
-the day (`# 0.3.0 (2026-12-01)`) and written as `workbench/updating.md`'s
+the day (`# 1.1.0 (2026-12-01)`) and written as `workbench/updating.md`'s
 "How a release is written" says, adds a line for it at the top of
 `CHANGELOG.md`'s list, and sets `version` in
 `.superforge/superforge.json` to match. A version is
 `major.minor.patch`, and which number moves follows from what the PR does:
-a **patch** (`0.2.1`) fixes a bug or makes a small improvement, changing
-nothing a copy relies on; a **minor** (`0.3.0`) adds a feature, or changes
-how something works; and the **major** moves only when Superforge says
-so, never on an agent's own judgment: it stays `0` until Superforge calls
-`1.0.0`, after which a change that breaks what a copy relies on moves it
-(`2.0.0`). A PR that does more than one takes the larger, and when in
-doubt it's a minor. Asked for a version the rule doesn't give, say which
+a **patch** (`1.0.1`) fixes a bug or makes a small improvement, changing
+nothing a copy relies on; a **minor** (`1.1.0`) adds a feature, or changes
+how something works in a way a copy takes with no changes of its own; and
+a **major** (`2.0.0`) changes something a copy relies on, so a copy has
+changes of its own to make, and moves only when Superforge says so, never
+on an agent's own judgment. A PR that does more than one takes the
+larger, and when in doubt it's a minor. Asked for a version the rule doesn't give, say which
 it gives, and why, before the PR opens. Even a PR a copy has nothing to
 take from, like a change to this section or a typo in the notes, is a
 patch, its notes saying so. CI's `release-version` checks each PR's
@@ -152,15 +153,6 @@ copy has to deploy before another, like a
 table its code stops reading before the table is dropped, goes in two PRs,
 so two releases, each deployed before the next. A version without its
 notes file, headed with it, and its line in `CHANGELOG.md` isn't tagged:
-the job fails and says why. If CI ever misses a release, tag the commit that
-set the version by hand:
-
-```bash
-git switch main && git pull
-git tag -a v0.2.0 -m "v0.2.0" "$(git log --first-parent -n 1 --format=%H -- .superforge/superforge.json)"
-git push origin v0.2.0
-```
-
-A copy made from `main` between releases already has some of the next
-one, which its update merges cleanly.
+the job fails and says why: fix that, then run the job again on the
+release's push (`gh run rerun <id> --failed`).
 <!-- /template-only -->

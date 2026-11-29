@@ -32,6 +32,7 @@ const TEMPLATES = new Map([
         }
     ],
     [
+        // Superforge's other template, built on this one
         "premium-template",
         {
             name: "Superforge Skylevel",

@@ -79,7 +79,7 @@ never handles a token.
   it only as far as the person's role does (403 `not-permitted`, saying
   the area and level it needed). `list_routes` leaves out the routes the
   role can't reach, the ones only a browser may call (`inBrowser`) and the
-  ones anyone may call without logging in, like starting a login, and says
+  ones with no login check at all, like starting a login, and says
   the area and level of each one it lists. `call_api` refuses anything but
   a `GET` itself for a connection that may only read, before the API
   would, so a read-only connection can't reach a route anyone may call.
