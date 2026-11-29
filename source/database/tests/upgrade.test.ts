@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import pg from "pg"
@@ -27,11 +27,26 @@ import { databaseUrl, onServer, quoted } from "./support/server"
 
 const base = process.env.UPGRADE_FROM
 const FOLDER = "source/database/migrations"
+const JOURNAL = `${FOLDER}/meta/_journal.json`
+
+// What drizzle-kit writes in the journal, as far as this reads it
+const journal_file = z.looseObject({
+    entries: z.array(z.looseObject({ tag: z.string() }))
+})
+
+// A base whose first migration isn't the branch's has migrations the
+// branch replaced, squashed into one: a database they built takes the
+// branch's by hand, never by migrating, so there's no upgrade to test, and
+// the test shows as skipped
+const replaced =
+    base !== undefined &&
+    firstMigrationAt(base) !== undefined &&
+    firstMigrationAt(base) !== firstMigration(readFileSync(JOURNAL, "utf8"))
 
 // Two branches' migrations from empty, ours and DBOS's, with rows between:
 // a few seconds, so it gets more than vitest's 5, which a busy machine can
 // go past
-describe.runIf(base !== undefined)(
+describe.runIf(base !== undefined && !replaced)(
     `upgrading from ${base}`,
     {
         timeout: 30_000
@@ -103,6 +118,28 @@ function migrationsAt(ref: string) {
         writeFileSync(path, execFileSync("git", ["show", `${ref}:${file}`]))
     }
     return copy
+}
+
+// The first migration in the journal `ref` has, or undefined when it has
+// none
+function firstMigrationAt(ref: string) {
+    const listed = execFileSync(
+        "git",
+        ["ls-tree", "--name-only", ref, "--", JOURNAL],
+        { encoding: "utf8" }
+    )
+    return listed.trim() === ""
+        ? undefined
+        : firstMigration(
+              execFileSync("git", ["show", `${ref}:${JOURNAL}`], {
+                  encoding: "utf8"
+              })
+          )
+}
+
+// The first migration a journal lists
+function firstMigration(journal: string) {
+    return journal_file.parse(JSON.parse(journal)).entries[0]?.tag
 }
 
 // How many tables the database has in the schemas `fill()` fills
