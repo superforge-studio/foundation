@@ -590,7 +590,10 @@ change ships as a migration:
    `pnpm check`, checks the journal's order and lints every migration with
    squawk (below). `pnpm database:upgrade-test` applies it over
    `origin/main`'s migrations, on a database with sample rows in every
-   table, as CI's `tests` jobs do on the PR.
+   table, as `pnpm check` does, and CI's `tests` jobs on the PR. A copy
+   that isn't on GitHub yet has no `origin/main`, so both upgrade from
+   its `main` instead, and skip the upgrade test, saying so, before `main`
+   has a commit.
 4. Commit the schema change and the migration together.
 5. On merge, Railway runs `pnpm database:migrate`
    (`source/database/migrate.ts`) before the new version starts: every

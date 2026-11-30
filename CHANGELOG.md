@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.1.1](.superforge/releases/1.1.1.md) (2026-11-30): `pnpm check` passes in a copy that isn't on GitHub yet: with no `origin/main`, the upgrade test goes from the copy's own `main`, and before `main` has a commit it's skipped, saying so; CI, which sets `UPGRADE_FROM`, runs as it did.
 - [1.1.0](.superforge/releases/1.1.0.md) (2026-11-29): the banner that asks a visitor whether the site may remember them links the site's privacy policy, by a new setting, `privacy_page`, a path like `/privacy` or a full address, null as the template ships, which leaves the banner as it was.
 - [1.0.0](.superforge/releases/1.0.0.md) (2026-11-28): Foundation's first stable release: the guides say how the template is, with no history and no one-time steps for a 0.x copy, the version rule has a major, which moves for a change a copy relies on, the template's own migrations are one, `0000_initial`, which a copy never takes, and `@superforge/infra` 1.0.0.
 - [0.39.1](.superforge/releases/0.39.1.md) (2026-11-26): the setup offers to drive the owner's own browser for the steps that are theirs on a website, DNS among them, and finds where a domain's DNS is before asking; and Claude confirms the business's name from the portal's prompt rather than asking.

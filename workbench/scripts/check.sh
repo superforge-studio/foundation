@@ -20,7 +20,11 @@
 #
 # The upgrade test upgrades from origin/main, or UPGRADE_FROM (CI's is the
 # PR's base). It's fetched first, so it's what GitHub has now; offline, it's
-# what was fetched last.
+# what was fetched last. A copy that isn't on GitHub yet, with no
+# origin/main, upgrades from its own main, and before main has a commit (a
+# download isn't a git repository until its setup's step 3), the upgrade
+# test is skipped. Either says so. A UPGRADE_FROM that's set is used as it
+# is, never replaced.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -43,11 +47,11 @@ step() {
 }
 
 # Fetches a branch on origin (`origin/main`) or a commit, unless the
-# `pnpm check` that started this part already has. A shallow clone, like
-# CI's, fetches just that commit. A whole one fetches it all, since --depth
-# would make it shallow.
+# `pnpm check` that started this part already has, or there's no origin to
+# fetch from yet. A shallow clone, like CI's, fetches just that commit. A
+# whole one fetches it all, since --depth would make it shallow.
 fetch() {
-    if [ -n "${CHECK_FETCHED:-}" ]; then
+    if [ -n "${CHECK_FETCHED:-}" ] || ! git remote get-url origin >/dev/null 2>&1; then
         return
     fi
     local depth=""
@@ -79,13 +83,33 @@ code() {
 
 tests() {
     local shard=$1
+    local name="Tests${shard:+ (shard $shard)}"
     fetch "$upgrade_from"
-    step "Tests${shard:+ (shard $shard)}, the upgrade test over $upgrade_from"
-    # A shard can be left with no test files once there are fewer files than
-    # shards, which isn't a failure
+    if [ -n "${UPGRADE_FROM:-}" ] || has_commit origin/main; then
+        step "$name, the upgrade test over $upgrade_from"
+        UPGRADE_FROM=$upgrade_from run_tests "$shard"
+    elif has_commit main; then
+        step "$name, the upgrade test over main"
+        echo "There's no origin/main, as in a copy that isn't on GitHub yet, so the upgrade test goes from main"
+        UPGRADE_FROM=main run_tests "$shard"
+    else
+        step "$name, without the upgrade test"
+        echo "There's no origin/main or main with a commit yet, so there's nothing to upgrade from, and the upgrade test is skipped"
+        unset UPGRADE_FROM
+        run_tests "$shard"
+    fi
+}
+
+# Whether a ref names a commit: never outside a git repository
+has_commit() {
+    git rev-parse --verify --quiet "$1^{commit}" >/dev/null 2>&1
+}
+
+# The tests, or one shard of them. A shard can be left with no test files
+# once there are fewer files than shards, which isn't a failure
+run_tests() {
     # shellcheck disable=SC2086
-    UPGRADE_FROM=$upgrade_from pnpm exec vitest run \
-        ${shard:+--shard="$shard" --passWithNoTests}
+    pnpm exec vitest run ${1:+--shard="$1" --passWithNoTests}
 }
 
 if [ "$part" != all ]; then
