@@ -197,7 +197,9 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
   a migration that existing rows break ("Migrations" has how).
   `fill.test.ts` holds it to the checks a copy's tables may have.
 - **`upgrade.test.ts`** runs only when `UPGRADE_FROM` names a ref, as
-  `pnpm database:upgrade-test [ref]` and CI's `tests` jobs set it: the
+  `pnpm database:upgrade-test [ref]`, `pnpm check` and CI's `tests` jobs
+  set it (`origin/main` by default, or `main` in a copy that isn't on
+  GitHub yet, and none before `main` has a commit): the
   ref's migrations, from git, then `fill`, then this branch's over the
   rows, and the database must end up with exactly the journal's
   migrations recorded. It skips a ref whose first migration isn't this
