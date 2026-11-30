@@ -124,7 +124,8 @@ there's one instead, once Dependabot's alerts and security updates are on
 **Railway deploys each push to `main`** through its GitHub connection,
 once that push's whole CI run has passed (Wait for CI: `checkSuites` in
 `.railway/railway.ts`), so its configuration is applied before its code
-deploys, and a push whose `check` or apply fails doesn't deploy. It builds
+deploys, and a push whose `check` or apply fails doesn't deploy, even once
+a re-run passes (below). It builds
 with `pnpm build` (Railpack, on Node 22 from `engines` in `package.json`),
 then runs `pnpm database:migrate` before the new deployment starts, while
 the one before still serves (`source/database/migrate.ts`): every pending
@@ -160,7 +161,8 @@ The apply refuses any destructive change (deleting a service, a volume or a
 variable), since CI runs it without `--confirm-destructive`. When a PR means
 one, the human applies it by hand once the PR merges, with `railway config
 apply --confirm-destructive` in a checkout linked with `railway link`, then
-re-runs the failed job so the push deploys.
+re-runs the failed job, which finds nothing left to change, and once it
+passes deploys the push (below), since the re-run alone doesn't.
 
 **A project token can't turn tracing on or off** (Railway's `railway
 trace` docs), so a change to the service's `tracing` in the file is made
@@ -169,10 +171,28 @@ with a login before the PR merges, `railway trace enable --service app`
 apply then finds nothing to change. The first apply, run by hand ("Setting
 up Railway", step 3), turns it on with the rest.
 
-**There is no manual deploy.** Production's code only changes by merging a
-PR, so every deploy has passed `check` first. The one other way a version
-goes out is a variable changing in Railway, which redeploys the running
-code with it.
+**A push whose run fails never deploys, even once a re-run passes.**
+Railway skips its deployment as soon as the run fails (Railway's docs,
+"Wait for CI"), and the service's deployments list keeps it as `SKIPPED`,
+which can't be redeployed. So when a push to `main` fails for a reason
+that isn't its change, like a flaky test or a download that failed for a
+moment, re-run what failed (`gh run rerun <id> --failed`): when that's
+`railway-apply`, the re-run applies the push's configuration. Then, once
+the run has passed, the human deploys it from Railway's dashboard: ⌘K
+(Ctrl+K off a Mac) in the project, then Deploy Latest Commit for the `app`
+service. That deploys `main`'s latest commit, so if another push has come
+since, its run has to have passed too. Or leave it for the next merge,
+whose deploy brings this push's code with its own, and if a later push
+has deployed already, it's out. `railway redeploy` and the Railway MCP's
+`redeploy` don't do it: they deploy the last deployment again, the commit
+before.
+
+**Production runs only what's merged.** Its code only changes by merging a
+PR, so every deploy has passed `check` first: there's no `railway up` from
+a checkout, and Deploy Latest Commit, above, deploys only what a merge put
+on `main`, once its run has passed. The one other way a version goes out
+is a variable changing in Railway, which redeploys the running code with
+it.
 
 ## Setting up Railway
 
@@ -306,8 +326,10 @@ ruleset, from its file, and Dependabot's alerts and security fixes
    come last. **Once it's set, keep it set**: a push that skips deploys its
    code without applying its configuration. **If the token is revoked or
    expires, `railway-apply` fails on every push, so Railway deploys
-   nothing** (Wait for CI): set a new one, then re-run the failed job (`gh
-   run rerun <id> --failed`) and the push deploys.
+   nothing** (Wait for CI): set a new one, re-run the latest push's failed
+   job (`gh run rerun <id> --failed`), and once it passes, deploy that push
+   ("CI and deploys", "A push whose run fails"), since the re-run alone
+   deploys nothing.
 
 Nothing for cloud agents: an agent needs no credential to develop, test or
 run `pnpm check`, since `pnpm dev` and the tests run against the checkout's
