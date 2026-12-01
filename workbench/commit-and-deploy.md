@@ -114,15 +114,24 @@ Railway does, so the two can't drift.
 **Dependabot**, in the template, opens a PR a month for what's out of date
 (`.github/dependabot.yml`): one for GitHub's actions, one for every
 dependency's minor and patch releases, and one each for a major release.
-Each passes `check` before it can merge, like any PR. A copy has no
+Each passes `check` before it can merge, like any PR. It rebases one only
+when asked, with `@dependabot rebase` in a comment on the PR
+(`rebase-strategy: disabled`), never as a merge puts it in conflict: each
+of Dependabot's runs is a GitHub Actions run on `main`'s latest commit,
+which Railway waits for as it does CI's (below), so a rebase of its own
+that failed would skip that merge's deploy. Ask for one once `main`'s
+latest push has deployed, for the same reason. A copy has no
 `dependabot.yml`, since each of the template's releases brings its
 dependencies, as tested, and an update takes the release's version of
 every one (`workbench/updating.md`). It gets security fixes as soon as
 there's one instead, once Dependabot's alerts and security updates are on
-(Settings → Code security), which its setup turns on.
+(Settings → Code security), which its setup turns on. A security fix's PR
+rebases by itself, with no `dependabot.yml` to say otherwise, so one of
+its runs can skip a deploy too (below).
 
 **Railway deploys each push to `main`** through its GitHub connection,
-once that push's whole CI run has passed (Wait for CI: `checkSuites` in
+once every GitHub Actions run on its commit has passed, CI's whole run and
+any other, like Dependabot's (Wait for CI: `checkSuites` in
 `.railway/railway.ts`), so its configuration is applied before its code
 deploys, and a push whose `check` or apply fails doesn't deploy, even once
 a re-run passes (below). It builds
@@ -186,6 +195,29 @@ whose deploy brings this push's code with its own, and if a later push
 has deployed already, it's out. `railway redeploy` and the Railway MCP's
 `redeploy` don't do it: they deploy the last deployment again, the commit
 before.
+
+**A push whose CI passed can still be skipped**, when another run on its
+commit failed: Railway waits for every GitHub Actions run on a commit, not
+only CI's, and skips the deploy as soon as one fails (Railway's docs,
+"Wait for CI"). Dependabot's work runs there too, each run on `main`'s
+latest commit as it starts, named `Dependabot Updates`, its event
+`dynamic`: when it looks for updates (a security fix, in any copy; in the
+template, its monthly updates and the push that changes
+`.github/dependabot.yml`) and when it rebases a PR. One that fails, often
+over a dependency's newest release, which it can't find yet, skips that
+commit's deploy if it's still waiting. So when a push's CI passed but its
+deployment is `SKIPPED`, list every run on its commit, here `main`'s
+latest, or another by its full SHA:
+
+```bash
+git fetch && gh run list --commit "$(git rev-parse origin/main)"
+```
+
+A failed `Dependabot Updates` run says nothing about the push's code, so
+there's nothing to fix, and re-running it wouldn't bring the deploy back
+(above). The human deploys the push from Railway's dashboard, as above
+(⌘K, then Deploy Latest Commit for the `app` service), or it goes out with
+the next merge. A failed run of CI's own is the paragraph above.
 
 **Production runs only what's merged.** Its code only changes by merging a
 PR, so every deploy has passed `check` first: there's no `railway up` from

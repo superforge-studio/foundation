@@ -5,6 +5,13 @@
 # comes as soon as there is one, once Dependabot security updates are on in
 # the repository's settings (Settings → Code security).
 #
+# It rebases a pull request only when asked, with `@dependabot rebase` in a
+# comment on it (`rebase-strategy`), never as a merge puts it in conflict:
+# each of its runs is a GitHub Actions run on `main`'s latest commit, which
+# Railway waits for as it does CI's, so a rebase of its own that failed
+# would skip that merge's deploy (workbench/commit-and-deploy.md, "CI and
+# deploys").
+#
 # `@superforge/infra` is never offered: the app's code speaks one release
 # of it, so it moves only with the template's code that speaks the next.
 version: 2
@@ -13,6 +20,7 @@ updates:
       directory: /
       schedule:
           interval: monthly
+      rebase-strategy: disabled
       groups:
           actions:
               patterns: ["*"]
@@ -21,6 +29,7 @@ updates:
       directory: /
       schedule:
           interval: monthly
+      rebase-strategy: disabled
       ignore:
           - dependency-name: "@superforge/infra"
       groups:
