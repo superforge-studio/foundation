@@ -103,8 +103,9 @@ export default defineRailway(() => {
     const storage = bucket("Storage", { region: REGION.bucket })
 
     // The app: one Node server (source/node.ts), which deploys each push to
-    // `main` once its CI passes (`checkSuites`). Named for what it is, so a
-    // copy keeps the name; the project and the repository are the app's.
+    // `main` once every GitHub Actions run on its commit passes, its CI and
+    // any other, like Dependabot's (`checkSuites`). Named for what it is, so
+    // a copy keeps the name; the project and the repository are the app's.
     const app = service("app", {
         source: github(APP.repository, {
             branch: "main",

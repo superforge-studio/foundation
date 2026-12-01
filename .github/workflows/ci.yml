@@ -1,8 +1,9 @@
 # Checks every pull request and every push to main, and applies the Railway
 # project's configuration. Railway deploys each push to main itself, once this
-# whole workflow has passed on it (`checkSuites` in .railway/railway.ts), so
-# a push's configuration is applied before its code deploys, and a push
-# whose check or apply fails doesn't deploy, even once a re-run passes
+# whole workflow has passed on it, and every other GitHub Actions run on its
+# commit, like Dependabot's (`checkSuites` in .railway/railway.ts), so a
+# push's configuration is applied before its code deploys, and a push whose
+# check or apply fails doesn't deploy, even once a re-run passes
 # (workbench/commit-and-deploy.md, "CI and deploys").
 #
 # `check` is the gate: it passes once `code` and every shard of `tests`
