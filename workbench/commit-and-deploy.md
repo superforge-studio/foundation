@@ -458,6 +458,9 @@ Push the branch and open the PR with `gh pr create`:
   `api: book a call`, `database: customers`.
 - **Put anything the human has to do around the merge in the body**: a
   secret to set, a DNS record, a destructive apply to run.
+- **Say which kind its migration is, and why**, when it has one: one that
+  merges once `check` passes, or one that waits for the human's go
+  (below), naming the statements that decide it.
 - **Call out a changed URL**: a renamed page breaks links to it unless it
   redirects.
 - **Watch `check`** with `gh pr checks --watch`, and fix anything it finds.
@@ -471,11 +474,27 @@ Push the branch and open the PR with `gh pr create`:
 it can't undo.** Open it and watch `check` as always, then say what it's
 waiting on and why, and merge once they say so:
 
-- **A migration**: anything new or changed in
-  `source/database/migrations/`. The deploy runs it on production's data
-  before the new code starts, and reverting the PR doesn't run it
-  backward: a dropped column stays dropped, and a rewritten value stays
-  rewritten.
+- **A destructive migration**: one that loses data, rewrites values
+  already there, or breaks the code on `main` before it. The deploy runs
+  it on production's data before the new code starts, and reverting the
+  PR doesn't run it backward: a dropped column stays dropped, a rewritten
+  value stays rewritten, and the reverted code meets a schema it can't
+  use, so production stays broken. Decide by reading the SQL in
+  `source/database/migrations/`, the generated and any written by hand,
+  a statement at a time:
+  - **Waits**: dropping or renaming a table or a column, changing a
+    column's type, adding `NOT NULL` to a column already there without a
+    default, and any `UPDATE`, `DELETE` or `TRUNCATE`.
+  - **Merges once `check` passes**: a new table, a new column that's
+    nullable or has a default, a new index, a new constraint or foreign
+    key. None loses or rewrites what's there, production's database has
+    point-in-time recovery (`workbench/writing-code.md`, "Restoring
+    production"), and `check`'s upgrade test applies the migration over
+    sample rows in every table, so it's as safe to merge as code.
+
+  One statement that waits makes the whole migration wait, and a
+  statement neither list names waits if it fails any of the three tests
+  above, or when in doubt.
 - **Anything else that changes production's data as it deploys**, like a
   shorter retention, whose runner deletes what's past it within the hour,
   or code that rewrites existing rows as it starts.
@@ -487,8 +506,8 @@ waiting on and why, and merge once they say so:
   it's done, the deploy fails or production breaks.
 
 Everything else merges once `check` passes: a fix, a feature, a page and
-its copy, a dependency, CI, the guides, or a change to one of Railway's
-settings.
+its copy, a migration that only adds, a dependency, CI, the guides, or a
+change to one of Railway's settings.
 
 ## Variables and secrets
 

@@ -584,7 +584,10 @@ change ships as a migration:
    an empty one to write by hand). drizzle-kit diffs the schema into a new
    SQL file under `source/database/migrations/`, and its snapshot under
    `meta/`, which `pnpm format` then formats. **Read the SQL** — it is
-   exactly what will run against production.
+   exactly what will run against production, and it decides whether the
+   PR waits for the human's go: one that only adds merges once `check`
+   passes, and one that drops, renames, retypes or rewrites what's there
+   waits (`workbench/commit-and-deploy.md`, "Pull requests").
 3. `pnpm dev` applies it to the checkout's database as it starts, and the
    tests apply every migration from empty. `pnpm database:check`, part of
    `pnpm check`, checks the journal's order and lints every migration with
