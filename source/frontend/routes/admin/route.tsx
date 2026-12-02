@@ -20,9 +20,10 @@ import { allows } from "@/utilities/permissions"
 /**
  * The admin, behind login, for the team listed in code
  * (backend/auth/app.ts), the only people who log in: a sidebar down the
- * left (a bar across the top on a phone) with the sections someone's role
+ * left (tabs along the bottom on a phone) with the sections someone's role
  * may read, and the screen beside it, each with its own address so Back,
- * refresh and a shared link keep it. It opens on the Overview (index.tsx).
+ * refresh and a shared link keep it. It opens on the Overview (index.tsx),
+ * or the app's own section marked `home` (components/dashboard/app.ts).
  * Who's logged in, at the sidebar's foot, opens their account here
  * (account.tsx), and the gear beside them opens Settings (settings.tsx),
  * for a role that may read a part of it, the team as the template ships.

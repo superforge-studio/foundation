@@ -7,15 +7,19 @@ import { LoginForm } from "@/frontend/components/site/login-form"
 // was opened, never sending anyone elsewhere, so logging in lands them
 // where they meant to go.
 
-/** The dashboard while it finds out who's logged in: its shape, not a spinner. */
+/**
+ * The dashboard while it finds out who's logged in: its shape, not a
+ * spinner, the sidebar on a computer and the tabs along a phone's bottom.
+ */
 export function DashboardLoading() {
     return (
         <div aria-hidden className="flex h-dvh flex-col md:flex-row">
-            <div className="h-24 shrink-0 border-b bg-sidebar md:h-auto md:w-60 md:border-r md:border-b-0" />
+            <div className="hidden w-60 shrink-0 border-r bg-sidebar md:block" />
             <div className="flex flex-1 flex-col gap-4 p-8">
                 <div className="h-8 w-1/2 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
                 <div className="h-48 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
             </div>
+            <div className="h-14 shrink-0 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden" />
         </div>
     )
 }
