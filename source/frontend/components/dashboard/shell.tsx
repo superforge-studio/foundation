@@ -1,19 +1,27 @@
-import { Link, type LinkProps } from "@tanstack/react-router"
+import { Link, type LinkProps, useLocation } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, type LucideIcon, Settings } from "lucide-react"
 import type { ReactNode } from "react"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
+import {
+    PhoneTabs,
+    phoneTabs,
+    useHidePhoneTabs,
+    usePhoneTabsHidden
+} from "./phone"
 
 // The dashboard's frame: on a computer, a sidebar down the left with its
 // sections and, at its foot, who's logged in, which opens their account,
 // with a gear beside them, for a role that may read some part of Settings,
-// which opens it; and the screen beside it. On a phone, a bar across the
-// top with the same two, and the sections under it. A list screen splits
-// its part in two, a list and what's chosen from it, side by side, as a
-// mail client lays them out (`Panes`); on a phone the list and the detail
-// are a screen each. The admin's sections are in ./navigation.ts, and
-// README.md, beside this file, has how a screen is built in it.
+// which opens it; and the screen beside it. On a phone, the screen alone,
+// with tabs along the bottom, the sections marked for a phone and More,
+// a sheet with every section, the account and the gear (./phone.tsx). A
+// list screen splits its part in two, a list and what's chosen from it,
+// side by side, as a mail client lays them out (`Panes`); on a phone the
+// list and the detail are a screen each, the detail without the tabs. The
+// admin's sections are in ./navigation.ts, and README.md, beside this
+// file, has how a screen is built in it.
 
 /** Classes the dashboard's text buttons and headings share. */
 export const textButton =
@@ -42,6 +50,15 @@ export type Section = {
     // Current only at its own address, not under it too: the one a
     // dashboard opens on, whose address the others start with
     exact?: boolean
+    // One of the few the team opens on a phone: below 768 pixels the
+    // frame draws the sections marked so, the first four in the sidebar's
+    // order, as tabs along the bottom, and every section under More. With
+    // none marked, the tabs are the first three (`phoneTabs`)
+    phone?: true
+    // Where the admin opens, in the Overview's place: one of the app's own
+    // sections, the first marked so (`homeOf`). The Overview leaves the
+    // sidebar, since /admin is no longer it
+    home?: true
 }
 
 /**
@@ -59,6 +76,23 @@ export function shownTo(navigation: Navigation, permissions: Permissions) {
             )
         }))
         .filter(({ sections }) => sections.length > 0)
+}
+
+/**
+ * The address of the section a dashboard opens on in its home's place:
+ * the first marked `home`, or undefined for none.
+ */
+export function homeOf<Marked extends { to: string; home?: true }>(
+    navigation: readonly { group?: string; sections: readonly Marked[] }[]
+): Marked["to"] | undefined {
+    for (const { sections } of navigation) {
+        for (const section of sections) {
+            if (section.home === true) {
+                return section.to
+            }
+        }
+    }
+    return undefined
 }
 
 /**
@@ -93,109 +127,129 @@ export function DashboardFrame({
     children: ReactNode
 }) {
     const navigation = shownTo(every_group, permissions)
-    // Every section, in the sidebar's order, for a phone's single row
-    const sections = navigation.flatMap((group) => group.sections)
+    const pathname = useLocation({ select: (location) => location.pathname })
+    // What a screen has said hides a phone's tabs (`useHidePhoneTabs`)
+    const phone = usePhoneTabsHidden()
+    // Who's logged in and the gear, at the sidebar's foot and under More
+    const foot = (onFollow?: () => void) => (
+        <>
+            <AccountLink person={person} to={account} onFollow={onFollow} />
+            {settings && <SettingsLink onFollow={onFollow} />}
+        </>
+    )
     return (
-        <div className="flex h-dvh min-h-[32rem] flex-col md:flex-row">
-            {/* A computer's sidebar */}
-            <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
-                <div className="flex h-14 shrink-0 items-center border-b px-4">
-                    <BusinessMark />
-                </div>
-                <nav
-                    aria-label="Dashboard"
-                    className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-2 pt-4"
-                >
-                    {navigation.map(({ group, sections: grouped }) => (
-                        <div
-                            key={group ?? grouped[0]?.to}
-                            className="flex flex-col gap-0.5"
-                        >
-                            {group !== undefined && (
-                                <h2 className="px-2.5 pb-1 font-medium text-muted-foreground text-xs">
-                                    {group}
-                                </h2>
-                            )}
-                            {grouped.map((section) => (
-                                <Link
-                                    key={section.to}
-                                    to={section.to}
-                                    activeOptions={{
-                                        exact: section.exact ?? false
-                                    }}
-                                    className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
-                                >
-                                    <section.icon
-                                        aria-hidden
-                                        className="size-4 shrink-0"
-                                    />
-                                    {section.name}
-                                </Link>
-                            ))}
-                        </div>
-                    ))}
-                </nav>
-                <div className="mt-auto flex items-center gap-1 border-t p-2">
-                    <AccountLink person={person} to={account} />
-                    {settings && <SettingsLink />}
-                </div>
-            </aside>
-
-            {/* A phone's bar, and the sections under it */}
-            <header className="shrink-0 border-b bg-sidebar md:hidden">
-                <div className="flex h-14 items-center gap-4 px-4">
-                    <BusinessMark className="shrink-0" />
-                    <div className="ml-auto flex items-center gap-1">
-                        {settings && <SettingsLink />}
-                        <AccountLink person={person} to={account} compact />
+        <phone.Provider value={phone.setHiding}>
+            <div className="flex h-dvh min-h-[32rem] flex-col md:flex-row">
+                {/* A computer's sidebar */}
+                <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+                    <div className="flex h-14 shrink-0 items-center border-b px-4">
+                        <BusinessMark />
                     </div>
-                </div>
-                <nav
-                    aria-label="Dashboard"
-                    className="flex gap-1 overflow-x-auto px-3 pb-2"
+                    <nav
+                        aria-label="Dashboard"
+                        className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 pt-4"
+                    >
+                        <SectionGroups navigation={navigation} />
+                    </nav>
+                    <div className="mt-auto flex items-center gap-1 border-t p-2">
+                        {foot()}
+                    </div>
+                </aside>
+
+                <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    {children}
+                </main>
+
+                {/* A phone's tabs, unless a screen has the bottom edge */}
+                {!phone.hidden && (
+                    <PhoneTabs
+                        tabs={phoneTabs(navigation)}
+                        pathname={pathname}
+                        sections={(close) => (
+                            <SectionGroups
+                                navigation={navigation}
+                                onFollow={close}
+                                roomy
+                            />
+                        )}
+                        foot={foot}
+                    />
+                )}
+            </div>
+        </phone.Provider>
+    )
+}
+
+// A dashboard's sections in their groups, each group under its name: the
+// sidebar's, and, `roomy`, rows a finger can tap, under a phone's More,
+// where following one calls `onFollow`
+function SectionGroups({
+    navigation,
+    roomy = false,
+    onFollow
+}: {
+    navigation: Navigation
+    roomy?: boolean
+    onFollow?: () => void
+}) {
+    return (
+        <div className="flex flex-col gap-5">
+            {navigation.map(({ group, sections }) => (
+                <div
+                    key={group ?? sections[0]?.to}
+                    className="flex flex-col gap-0.5"
                 >
+                    {group !== undefined && (
+                        <h2 className="px-2.5 pb-1 font-medium text-muted-foreground text-xs">
+                            {group}
+                        </h2>
+                    )}
                     {sections.map((section) => (
                         <Link
                             key={section.to}
                             to={section.to}
                             activeOptions={{ exact: section.exact ?? false }}
-                            className="shrink-0 rounded-md px-3 py-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-primary aria-[current=page]:font-medium aria-[current=page]:text-primary-foreground"
+                            onClick={onFollow}
+                            className={cn(
+                                "flex items-center gap-2.5 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+                                roomy
+                                    ? "min-h-11 aria-[current=page]:bg-muted"
+                                    : "py-1.5 aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
+                            )}
                         >
+                            <section.icon
+                                aria-hidden
+                                className="size-4 shrink-0"
+                            />
                             {section.name}
                         </Link>
                     ))}
-                </nav>
-            </header>
-
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-                {children}
-            </main>
+                </div>
+            ))}
         </div>
     )
 }
 
 // Who's logged in, which opens their account: their initials, their name
-// and the line under it, like their role, or only the initials on a phone.
-// Its current look is a section's in the sidebar.
+// and the line under it, like their role. Its current look is a section's
+// in the sidebar. Following it calls `onFollow`, which closes a phone's
+// More
 function AccountLink({
     person,
     to,
-    compact = false
+    onFollow
 }: {
     person: FramePerson
     to: NonNullable<LinkProps["to"]>
-    compact?: boolean
+    onFollow?: () => void
 }) {
     const name = person.name ?? person.email ?? "Your account"
     return (
         <Link
             to={to}
             activeOptions={{ exact: true }}
-            aria-label={compact ? "Your account" : undefined}
-            className={cn(
-                "flex min-w-0 items-center gap-2.5 rounded-md text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border",
-                compact ? "p-1" : "flex-1 p-1.5"
-            )}
+            onClick={onFollow}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
         >
             <span
                 aria-hidden
@@ -203,29 +257,28 @@ function AccountLink({
             >
                 {initials(person)}
             </span>
-            {!compact && (
-                <span className="flex min-w-0 flex-col leading-tight">
-                    <span className="truncate font-medium">{name}</span>
-                    {person.about !== null && (
-                        <span className="truncate text-muted-foreground text-xs">
-                            {person.about}
-                        </span>
-                    )}
-                </span>
-            )}
+            <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate font-medium">{name}</span>
+                {person.about !== null && (
+                    <span className="truncate text-muted-foreground text-xs">
+                        {person.about}
+                    </span>
+                )}
+            </span>
         </Link>
     )
 }
 
 // The gear beside who's logged in, which opens Settings, drawn as a
-// section of the sidebar is while it's open
-function SettingsLink() {
+// section of the sidebar is while it's open: a finger's size on a phone
+function SettingsLink({ onFollow }: { onFollow?: () => void }) {
     return (
         <Link
             to="/admin/settings"
             aria-label="Settings"
             title="Settings"
-            className="flex size-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
+            onClick={onFollow}
+            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border md:size-10"
         >
             <Settings aria-hidden className="size-4" />
         </Link>
@@ -250,7 +303,9 @@ export function initials(person: {
 /**
  * The two panes of a list screen: the list, and the detail of what's
  * chosen. On a phone, only one shows: the list until something is chosen,
- * then its detail, with the way back (`BackToList`).
+ * then its detail, with the way back (`BackToList`), and without the tabs,
+ * so a detail with a bar of its own, like a reply box, sits on the bottom
+ * edge.
  */
 export function Panes({
     list,
@@ -261,6 +316,7 @@ export function Panes({
     detail: ReactNode
     chosen: boolean
 }) {
+    useHidePhoneTabs(chosen)
     return (
         <div className="flex min-h-0 flex-1">
             <div
@@ -346,7 +402,7 @@ export function AdminNotFound() {
                     to="/admin"
                     className="w-fit text-sm underline underline-offset-4"
                 >
-                    Back to the Overview
+                    Back to the admin
                 </Link>
             </div>
         </SinglePane>

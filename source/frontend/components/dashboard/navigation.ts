@@ -1,20 +1,15 @@
 import { LayoutDashboard } from "lucide-react"
 import type { Area } from "@/utilities/permissions"
 import { APP_NAVIGATION } from "./app"
-import type { Navigation } from "./shell"
+import { homeOf, type Navigation } from "./shell"
 
 // The admin's sections, which its sidebar moves between. They're apart
 // from the frame (./shell.tsx), which everything in this folder draws
 // with, so a screen or a part of Settings that imports the frame never
 // imports this app's own sections back through it (./app.ts).
 
-/**
- * The admin's sections: the Overview, where /admin opens
- * (routes/admin/index.tsx), then this app's own, in their groups
- * (./app.ts). Settings and the account aren't sections: they're the gear
- * and the name at the sidebar's foot.
- */
-export const ADMIN_NAVIGATION: Navigation = [
+// The template's one section, in a group of its own with no name
+const OVERVIEW: Navigation = [
     {
         sections: [
             {
@@ -24,7 +19,27 @@ export const ADMIN_NAVIGATION: Navigation = [
                 exact: true
             }
         ]
-    },
+    }
+]
+
+/**
+ * Where /admin opens when it isn't the Overview: the first of this app's
+ * own sections marked `home` (./app.ts), by its address, which
+ * routes/admin/index.tsx sends /admin to. Undefined, as the template
+ * ships: the admin opens on the Overview.
+ */
+export const ADMIN_HOME = homeOf(APP_NAVIGATION)
+
+/**
+ * The admin's sections: the Overview, where /admin opens
+ * (routes/admin/index.tsx), then this app's own, in their groups
+ * (./app.ts). An app that opens the admin on a section of its own
+ * (`ADMIN_HOME`) has no Overview, since /admin is no longer it. Settings
+ * and the account aren't sections: they're the gear and the name at the
+ * sidebar's foot.
+ */
+export const ADMIN_NAVIGATION: Navigation = [
+    ...(ADMIN_HOME === undefined ? OVERVIEW : []),
     ...APP_NAVIGATION
 ]
 

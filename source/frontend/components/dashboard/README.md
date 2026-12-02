@@ -18,24 +18,49 @@ by a screen. A screen is what goes in its `<main>`.
 - **On a computer** (768 pixels and wider), a sidebar 15rem wide: the
   business's mark, the sections in their groups, each group under its
   name, and at its foot who's logged in, with the gear beside them.
-- **On a phone**, a bar across the top with the mark, the gear and who's
-  logged in, as their initials alone, and under it every section in one
-  row that scrolls sideways, without the groups.
+- **On a phone** (narrower than 768 pixels), no bar across the top, since
+  every screen draws its own heading, and tabs along the bottom
+  (`phone.tsx`): the sections marked `phone`, the first four in the
+  sidebar's order, each its icon over its name, then **More**, a sheet
+  with the business's mark, every section in its groups, and who's
+  logged in with the gear. More looks current when the address is none
+  of the tabs'. **When no section someone sees is marked**, the tabs are
+  the first three, so every dashboard has some on a phone (`phoneTabs`).
+  The open Galaxy Fold, about 880 pixels wide, has the sidebar.
+- **A screen can have a phone's bottom edge**: `useHidePhoneTabs(true)`
+  (`phone.tsx`) hides the tabs while it's drawn, as `Panes` does for its
+  detail, so a bar of the screen's own, like a reply box under a
+  conversation, sits on the edge. It pads itself for
+  `env(safe-area-inset-bottom)`, as the tabs do.
 - **Who's logged in** is their initials, their name and their role
   (`roleName`, `words.ts`), and opens `/admin/account`. **The gear**
   opens `/admin/settings`, for a role that may read some part of it
-  (`settingsShownTo`, `settings/screen.tsx`).
+  (`settingsShownTo`, `settings/screen.tsx`). On a phone, both are under
+  More.
 - **The frame is the window's height and never scrolls.** A screen
   scrolls itself, so its outermost element is `min-h-0 flex-1
   overflow-y-auto`, or `Panes`, whose two halves each scroll.
 
 **The sections** are a `Navigation`: groups, each with its sections, each
 section its address (`to`), its `name`, its `icon` from `lucide-react`,
-and its `area`.
+its `area`, and two marks: `phone: true` for one of a phone's tabs, and
+`home: true` for the one the admin opens on.
 
 - **`ADMIN_NAVIGATION`** (`navigation.ts`) is the Overview, in a group of its
   own with no name, then this app's own groups, `APP_NAVIGATION`
   (`app.ts`): none, as the template ships.
+- **Where `/admin` opens** is the Overview, unless one of the app's own
+  sections in `APP_NAVIGATION` says `home: true`, the first if several
+  do: then `routes/admin/index.tsx` sends `/admin` to it (`ADMIN_HOME`,
+  `navigation.ts`), in the history's place, so Back skips it, and the
+  Overview leaves the sidebar, since nothing reaches it any more. Mark a
+  section everyone on the team may read, or one with no `area`: a role
+  that can't opens the admin on `NotPermitted`.
+- **`phone: true`** marks the few sections the team opens on a phone,
+  four at most: past four, a marked section is only under More. Mark
+  what's used standing up, between jobs, and leave what's read at a desk
+  to More. Keep a tab's name short: on the narrowest phones, five tabs
+  leave each about 70 pixels, and a longer name is cut short.
 - **A section's `area`** is the permission area its routes name
   (`utilities/permissions/`). `shownTo` leaves a section out of the
   sidebar for a role that can't read its area, and a group with none
@@ -49,8 +74,8 @@ and its `area`.
 ## The template's screens
 
 - **The Overview**, `/admin` (`routes/admin/index.tsx`, `overview.tsx`),
-  where the admin opens, for everyone on the team: it says the dashboard
-  is the business's to build, and how. It writes the prompt for a section
+  where the admin opens unless a section is marked `home`, for everyone
+  on the team: it says the dashboard is the business's to build, and how. It writes the prompt for a section
   of the business's own from what it keeps track of, and suggests
   sections for what the app already has with no screen yet, the team's
   files and the workflows' runs, each gone once a section in the sidebar
@@ -132,10 +157,13 @@ them where they meant to go.
 6. **Its place in the sidebar**: a group in `APP_NAVIGATION` (`app.ts`),
    or a line in one, with the same `area` its routes name. That one line
    hides it from a role that can't read the area, and draws
-   `NotPermitted` if they open it anyway.
+   `NotPermitted` if they open it anyway. With `phone: true`, it's one of
+   a phone's tabs, four at most across the app; and with `home: true`,
+   the admin opens on it, for a team whose day starts there.
 7. **Look at it**: `pnpm dev`, with `pnpm database:seed` for rows to show,
    at a phone's width and a computer's, in light and dark
    (`workbench/designing.md`), logged in as the owner and as the member.
+   On a phone, the tabs, More, and a detail with the tabs hidden.
 
 ## A list beside the one chosen
 
@@ -148,7 +176,8 @@ the right.
   shared link keep it.
 - **`Panes`** (`shell.tsx`) takes `list`, `detail` and `chosen`. On a
   computer both show, the list 22rem wide. On a phone one shows: the list,
-  until `chosen` is true, then the detail, with `BackToList` at its top.
+  until `chosen` is true, then the detail, with `BackToList` at its top
+  and without the tabs along the bottom (`useHidePhoneTabs`).
 - **Two things are called chosen.** What the right side draws is the one
   the address names, or the list's first, so on a computer that side is
   never empty. What `Panes` is told is whether the address names one, so
@@ -163,16 +192,17 @@ the right.
 
 ## The shared pieces
 
-| File              | What it's for                                                                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `SinglePane`, `ListLoading`, `CouldNotLoad`, and the classes `textButton` and `sectionHeading` |
-| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, and `adminSectionAt`, the section an address is in                                                       |
-| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                         |
-| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                  |
-| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                  |
-| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                  |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                           |
-| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                            |
+| File              | What it's for                                                                                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `SinglePane`, `ListLoading`, `CouldNotLoad`, and the classes `textButton` and `sectionHeading` |
+| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                       |
+| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                   |
+| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                   |
+| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                            |
+| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                            |
+| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                            |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                     |
+| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                      |
 
 - **`words.ts`** is where a screen gets its words, never a
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`
