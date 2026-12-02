@@ -46,8 +46,35 @@ export type RunStep = {
     completed_at: string | null
 }
 
-/** A run with what it returned and its steps, for its own page. */
+/** A run with what it returned and every step it has finished. */
 export type RunWithSteps = Run & { output: string | null; steps: RunStep[] }
+
+/** A step as the API answers it, with its place among the run's steps. */
+export type ShownStep = RunStep & {
+    // Its place among the run's steps, from 0: `number` is DBOS's count,
+    // which can skip what it keeps that isn't a step
+    index: number
+}
+
+/**
+ * A run as its own page asks for it (`GET /api/workflows/runs/:id`): its
+ * first few steps, its last ones and every one that failed, with how many
+ * it has in all, since a run can take thousands of steps, as an import
+ * does, a step a record. The rest are a page at a time
+ * (`GET /api/workflows/runs/:id/steps`, `stepsBefore`).
+ */
+export type ShownRun = Run & {
+    output: string | null
+    step_count: number
+    steps: ShownStep[]
+}
+
+// How many of a run's first steps, and of its last, its page is sent
+export const FIRST_STEPS = 3
+export const LAST_STEPS = 20
+
+// The most steps one page of a run's steps has
+export const MOST_STEPS = 200
 
 /** What DBOS's statuses mean, in a run's words. */
 export function runStatus(status: string): RunStatus {
@@ -113,6 +140,46 @@ export function runWithStepsOf(
         ...runOf(status, workflows),
         output: asJson(status.output),
         steps: steps.map(stepOf)
+    }
+}
+
+/**
+ * `run` as its own page is sent it: its first `FIRST_STEPS` steps, its
+ * last `LAST_STEPS` and every one that failed, in order, each with its
+ * place among them, and how many it has. A run with no more than those
+ * has them all.
+ */
+export function shownRun(run: RunWithSteps): ShownRun {
+    const { steps, ...rest } = run
+    const last = steps.length - LAST_STEPS
+    return {
+        ...rest,
+        step_count: steps.length,
+        steps: steps.flatMap((step, index) =>
+            index < FIRST_STEPS || index >= last || step.status === "failed"
+                ? [{ ...step, index }]
+                : []
+        )
+    }
+}
+
+/**
+ * A page of `steps`: the `limit` just before the one at `before` (from the
+ * last when it's null), in order, and where the page before them starts,
+ * null once it's reached the first.
+ */
+export function stepsBefore(
+    steps: RunStep[],
+    before: number | null,
+    limit: number
+): { steps: ShownStep[]; next_before: number | null } {
+    const end = Math.min(before ?? steps.length, steps.length)
+    const start = Math.max(0, end - limit)
+    return {
+        steps: steps
+            .slice(start, end)
+            .map((step, offset) => ({ ...step, index: start + offset })),
+        next_before: start > 0 ? start : null
     }
 }
 

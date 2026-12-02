@@ -3,9 +3,17 @@ import { z } from "zod"
 import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { failure, validated } from "../failures"
+import { MOST_STEPS, shownRun, stepsBefore } from "./runs"
 
 // A run's id in a path: whatever DBOS was given, or made
 const run_path = z.object({ id: z.string().min(1).max(200) })
+
+// A page of a run's steps: the ones before the step at `before`, by its
+// place among them (the last ones without it), at most `limit`
+const steps_query = z.object({
+    before: z.coerce.number().int().min(0).optional(),
+    limit: z.coerce.number().int().min(1).max(MOST_STEPS).default(50)
+})
 
 /**
  * The workflows' runs, under /api/workflows, for whoever's role may
@@ -31,7 +39,29 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
             if (run === null) {
                 return failure(context, 404, "not-found", "No such run")
             } else {
-                return context.json({ run }, 200)
+                return context.json({ run: shownRun(run) }, 200)
+            }
+        }
+    )
+
+    // A page of a run's steps, for the ones its page leaves out
+    .get(
+        "/workflows/runs/:id/steps",
+        permitted("workflows"),
+        validated("param", run_path),
+        validated("query", steps_query),
+        async (context) => {
+            const run = await context.var.workflows.run(
+                context.req.valid("param").id
+            )
+            if (run === null) {
+                return failure(context, 404, "not-found", "No such run")
+            } else {
+                const { before, limit } = context.req.valid("query")
+                return context.json(
+                    stepsBefore(run.steps, before ?? null, limit),
+                    200
+                )
             }
         }
     )

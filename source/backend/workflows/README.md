@@ -303,6 +303,17 @@ tables, which are DBOS's to change (`engine.ts`):
   finished, through `listWorkflowSteps`. DBOS records a step once it has
   returned, so a run that's working shows the steps before the one it's
   on.
+- **A run's page leaves out its middle**: a run can take thousands of
+  steps, as an import does, a step a record, so `GET
+  /api/workflows/runs/:id` answers its first three steps, its last twenty
+  and every one that failed (`shownRun`, `runs.ts`), each with `index`,
+  its place among the run's steps, and `step_count`, how many it has. The
+  rest are a page at a time, `GET /api/workflows/runs/:id/steps`, the
+  `limit` (50, at most 200) before the one at `before`, the last ones
+  without it, with `next_before`, where the page before starts, null at
+  the first (`stepsBefore`). The server still reads every step from DBOS,
+  which has no page of them, so a screen that asks again while a long run
+  works asks less often.
 - **`retry(id)`**, a failed or canceled run again, under the same id,
   through `rewindWorkflow`: from the step it failed at, or just after the
   last it finished, so the steps before keep what they returned and don't
