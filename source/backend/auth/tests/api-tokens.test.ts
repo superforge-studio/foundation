@@ -126,12 +126,22 @@ describe("making one", () => {
         const lasting = await makeToken(setup, cookie)
         expect(lasting.api_token.expires_at).toBeNull()
 
+        const before = Date.now()
         const { api_token } = await makeToken(setup, cookie, {
             expires_in_days: 30
         })
+        const after = Date.now()
+        const made = new Date(api_token.created_at).getTime()
         const expires_at = new Date(api_token.expires_at ?? 0).getTime()
-        expect(expires_at - Date.now()).toBeGreaterThan(29 * DAY)
-        expect(expires_at - Date.now()).toBeLessThanOrEqual(30 * DAY)
+        // 30 days to the millisecond after it was made, both by the
+        // database's clock
+        expect(expires_at - made).toBe(30 * DAY)
+        // And made while it was asked for. Postgres keeps a moment to the
+        // nearest millisecond (database/columns.ts), so one made in the
+        // second half of a millisecond is kept as the next, 1 ms past this
+        // clock's
+        expect(made).toBeGreaterThanOrEqual(before)
+        expect(made).toBeLessThanOrEqual(after + 1)
     })
 
     test("keeps each scope once, in order", async () => {
