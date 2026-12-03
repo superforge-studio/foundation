@@ -56,8 +56,17 @@ again:
 - **Spacing.** Tight inside a group, generous between groups, more space
   above a heading than below it.
 - **Depth.** A shadow has an offset and a soft blur.
+- **Nothing jumps.** Layout shift is the first thing to design out, before
+  any of the rest. What's on screen stays where it is while something
+  loads, refreshes or changes: a new range, filter or tab redraws only
+  the parts that change, keeping the last result in place (dimmed, with
+  `aria-busy`) until the next is in, never swapping the page for a
+  skeleton; a first load's skeleton is the size of what's coming; and
+  room is kept for what appears later (an image's `width` and `height`, a
+  badge, an error line).
 - **States.** Hover, keyboard focus (a visible ring), disabled, loading,
-  error and empty, wherever each can happen.
+  error and empty, wherever each can happen. A ring or a shadow isn't cut
+  off by the scroll box it's in: the box leaves it room.
 - **What the browser draws.** Text selection, focus rings, link underline
   offset and numbers in tables (`tabular-nums`) use the theme, not the
   browser's defaults.
