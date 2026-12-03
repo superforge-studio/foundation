@@ -59,17 +59,19 @@ the ruleset: CI runs and Railway deploys the same without it.
   the deploy would skip.
 - **The smoke test** (`workbench/scripts/smoke-test.mjs`, the end of
   `code`) does with the build what a deploy does, on a new database of its
-  own: `pnpm database:migrate` from empty, `pnpm start`, then
+  own: `pnpm database:migrate` from empty, the server started as
+  `.railway/railway.ts` starts it, then
   `/api/health`, every prerendered page, a hashed asset, `/api`, the admin
   and a missing page, each with the status and cache header
   `source/node.ts` promises, a POST to a page refused 405, every answer's
   security headers, and each page's credit to the template; then that the
   server launched its workflows, that login answers 503 with no secret
-  key rather than showing a code, and last, that its traces reach a
-  collector. So a start that crashes, a migration that won't apply from
+  key rather than showing a code, and last, that it stops as Railway stops
+  it, SIGTERM to that one process, sending its traces to a collector and
+  exiting 0. So a start that crashes, a migration that won't apply from
   empty, a broken cache header, workflows that never start, a build that
-  would show login codes or tracing that sees nothing fail the PR, not
-  the deploy.
+  would show login codes, tracing that sees nothing or a server that
+  can't stop cleanly fail the PR, not the deploy.
 - **`check`** is the gate: it passes once `code` and every shard of `tests`
   have. A failure shows on the PR and on the commit. Read why with
   `gh run list --limit 5` and `gh run view <id> --log-failed`. The `main`
@@ -140,8 +142,10 @@ then runs `pnpm database:migrate` before the new deployment starts, while
 the one before still serves (`source/database/migrate.ts`): every pending
 migration in one transaction, with a 10-second lock timeout, then DBOS's
 own, in its `dbos` schema. One that fails rolls back, and Railway stops the
-deploy with the current version still serving. Then it starts `pnpm start`
-(`source/node.ts`), and moves traffic to the new deployment only once
+deploy with the current version still serving. Then it starts the server
+(`source/node.ts`) with `package.json`'s `start` command, run itself rather
+than through `pnpm start`, so the server is the container's first process
+and gets Railway's SIGTERM (`.railway/railway.ts`), and moves traffic to the new deployment only once
 `/api/health` answers, which needs the database, so one that doesn't start
 never serves. Meanwhile its workflows wait at the gate the old one holds
 (`source/backend/workflows/README.md`). The old one gets SIGTERM, stops its

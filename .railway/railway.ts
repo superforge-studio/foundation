@@ -116,7 +116,15 @@ export default defineRailway(() => {
             buildEnvironment: "V3",
             buildCommand: "pnpm build"
         },
-        start: "pnpm start",
+        // package.json's `start`, run by Railway itself, never through
+        // `pnpm start`: Railway sends SIGTERM to the container's first
+        // process alone, and pnpm runs a script in a shell, Debian's dash,
+        // which dies on the signal rather than passing it on, so the server
+        // was killed before it could stop (source/node.ts). Run this way, the
+        // server is that first process, and the signal reaches it. The smoke
+        // test starts the server with this line, and checks it's
+        // package.json's (workbench/scripts/smoke-test.mjs).
+        start: "node --disable-warning=ExperimentalWarning --import ./source/tracing.ts source/node.ts",
         // The database's pending migrations, in one transaction, before the
         // new deployment starts, while the one before still serves
         // (source/database/migrate.ts). One that fails rolls back and stops
@@ -128,12 +136,13 @@ export default defineRailway(() => {
         // `drainingSeconds` later: long enough for source/node.ts to stop
         // the workflows, finish the requests in flight and send its last
         // spans, which it gives up on a little before. A server that
-        // crashes starts again, up to ten times in a row.
+        // crashes starts again, up to ten times in a row: Railway's default
+        // restart policy, left unwritten, since Railway keeps a default as
+        // none, so writing it out made every apply set it again, and
+        // redeploy the push it had just deployed.
         deploy: {
             preDeployTimeoutSeconds: 300,
-            drainingSeconds: 30,
-            restartPolicyType: "ON_FAILURE",
-            restartPolicyMaxRetries: 10
+            drainingSeconds: 30
         },
         // Traffic moves to a new deployment only once the server reaches
         // the database
