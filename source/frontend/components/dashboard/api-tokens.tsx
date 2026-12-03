@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { cn } from "cn"
 import { Check, Copy, KeyRound } from "lucide-react"
 import { type SubmitEvent, useId, useState } from "react"
 import { Button } from "@/frontend/components/primitives/button"
@@ -21,8 +22,9 @@ import {
     type ApiTokenLifetime,
     api_token_name
 } from "@/utilities/schemas/api-tokens"
+import { card, EmptyCard, Section, Skeleton } from "./layout"
 import { useNow } from "./marks"
-import { sectionHeading, textButton } from "./shell"
+import { textButton } from "./shell"
 import { day, moment, since } from "./words"
 
 // One of the business's own's API tokens, on their account page: for a
@@ -59,17 +61,18 @@ export function ApiTokens() {
     )
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className={sectionHeading}>API tokens</h2>
-                <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+        <Section
+            title="API tokens"
+            note={
+                <>
                     For a script, a scheduled job or another app to call this
                     app's API as you. It sends the token in an{" "}
                     <code className="font-mono text-xs">Authorization</code>{" "}
                     header, and can do what you can, or only read. It can't make
                     tokens, or log anyone in or out.
-                </p>
-            </div>
+                </>
+            }
+        >
             {made !== null && (
                 <NewToken
                     name={made.name}
@@ -79,7 +82,7 @@ export function ApiTokens() {
             )}
             <TokenList />
             <MakeTokenForm onMade={setMade} />
-        </section>
+        </Section>
     )
 }
 
@@ -110,7 +113,7 @@ function NewToken({
     }
 
     return (
-        <div className="flex flex-col gap-3 rounded-lg border bg-muted/40 p-4">
+        <div className={cn(card, "flex flex-col gap-3 bg-muted/40 p-4 sm:p-5")}>
             <div className="flex flex-col gap-1">
                 <Label htmlFor={`${ids}-token`}>{name}</Label>
                 <p className="text-pretty text-muted-foreground text-sm">
@@ -161,12 +164,7 @@ function TokenList() {
     const list = tokens.data ?? []
 
     if (tokens.isPending) {
-        return (
-            <div
-                aria-hidden
-                className="h-16 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-            />
-        )
+        return <Skeleton className="h-16" />
     } else if (tokens.isError) {
         return (
             <p role="alert" className="text-destructive text-sm">
@@ -174,14 +172,10 @@ function TokenList() {
             </p>
         )
     } else if (list.length === 0) {
-        return (
-            <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground text-sm">
-                You haven't made a token yet.
-            </p>
-        )
+        return <EmptyCard>You haven't made a token yet.</EmptyCard>
     } else {
         return (
-            <ul className="flex flex-col divide-y rounded-lg border">
+            <ul className={cn(card, "flex flex-col divide-y")}>
                 {list.map((token) => (
                     <TokenRow key={token.id} token={token} />
                 ))}
@@ -330,7 +324,7 @@ function MakeTokenForm({
         <form
             noValidate
             onSubmit={submit}
-            className="flex flex-col gap-4 rounded-lg border p-4"
+            className={cn(card, "flex flex-col gap-4 p-4 sm:p-5")}
         >
             <h3 className="font-medium text-sm">Make a token</h3>
             <div className="flex flex-col gap-2">

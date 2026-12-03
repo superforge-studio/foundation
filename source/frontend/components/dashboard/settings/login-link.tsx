@@ -11,9 +11,10 @@ import { TeamCause } from "@/frontend/components/site/login-form"
 import { failureOf } from "@/frontend/queries/failures"
 import { makeLoginLink, type Person } from "@/frontend/queries/users"
 import type { ApiFailure } from "@/utilities/schemas/failures"
+import { sectionHeading } from "../layout"
 import { ADMIN_NAVIGATION } from "../navigation"
 import { CopyPrompt } from "../prompt"
-import { sectionHeading, shownTo, textButton } from "../shell"
+import { shownTo, textButton } from "../shell"
 import { moment } from "../words"
 
 // A login link for someone on the team, to text them, so they're logged in

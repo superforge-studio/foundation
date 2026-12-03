@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { AccountPanel } from "@/frontend/components/dashboard/account"
-import { SinglePane } from "@/frontend/components/dashboard/shell"
+import { Screen, ScreenHeader } from "@/frontend/components/dashboard/layout"
 import { useSession } from "@/frontend/queries/auth"
 
 /** Someone's own account, whatever their role: one screen of the admin. */
@@ -17,16 +17,12 @@ function Account() {
     }
     const { user, permissions } = session
     return (
-        <SinglePane>
-            <header className="flex flex-col gap-2">
-                <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                    Your account
-                </h1>
-                <p className="text-pretty text-muted-foreground">
-                    Logged in as {user.email}.
-                </p>
-            </header>
+        <Screen>
+            <ScreenHeader
+                title="Your account"
+                description={`Logged in as ${user.email}.`}
+            />
             <AccountPanel key={user.id} user={user} permissions={permissions} />
-        </SinglePane>
+        </Screen>
     )
 }

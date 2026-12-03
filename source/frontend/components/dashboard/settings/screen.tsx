@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 import { useSession } from "@/frontend/queries/auth"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { APP_SETTINGS_PARTS } from "../app"
+import { Screen, ScreenHeader } from "../layout"
 import { NotPermitted } from "../shell"
 import { Team } from "./team"
 
@@ -48,22 +49,14 @@ export function SettingsScreen() {
         return <NotPermitted name="Settings" />
     }
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-6 sm:px-8 sm:py-8">
-                <header className="flex flex-col gap-1">
-                    <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                        Settings
-                    </h1>
-                    <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                        What the app runs on, as its code sets it. A change here
-                        is a prompt for Claude Code, and a pull request you
-                        merge.
-                    </p>
-                </header>
-                {parts.map(({ key, Part }) => (
-                    <Part key={key} />
-                ))}
-            </div>
-        </div>
+        <Screen>
+            <ScreenHeader
+                title="Settings"
+                description="What the app runs on, as its code sets it. A change here is a prompt for Claude Code, and a pull request you merge."
+            />
+            {parts.map(({ key, Part }) => (
+                <Part key={key} />
+            ))}
+        </Screen>
     )
 }

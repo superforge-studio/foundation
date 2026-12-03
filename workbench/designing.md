@@ -16,6 +16,11 @@ done.
   describes. Never invent testimonials, ratings, customer counts, prices,
   awards or claims. Where real content is missing, leave a plain
   placeholder and tell the owner what's needed.
+- **The admin's screens are laid out by its pieces**: a screen, its
+  header, its sections and the card they draw on are
+  `source/frontend/components/dashboard/layout.tsx`'s, so every screen
+  has one width, padding, spacing and surface (its README, "A screen's
+  layout").
 - **Fonts are real.** Use the fonts DESIGN.md names, installed from
   Fontsource, never a system font (Arial, Helvetica, the device's default)
   as the display face.
