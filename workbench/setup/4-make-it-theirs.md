@@ -79,7 +79,15 @@ habits that make a site look generated, and the checks every page passes.
   `public/favicon.svg` with the mark (an SVG with a `<title>`), and put
   the logo in `source/frontend/components/site/business-mark.tsx` in
   place of the favicon: the login page's, the admin's and the not-found
-  page's.
+  page's. Then make the app's icons from the mark, for a phone's Home
+  Screen and an installed app (`source/utilities/manifest.ts`): the mark
+  centered on white, as the manifest's background is, at about two
+  thirds of the square's width, saved as `public/icon-512.png` (512 pixels across),
+  `public/icon-192.png` (192) and `public/apple-touch-icon.png` (180),
+  with nothing transparent, since an iPhone fills that with black. On a
+  Mac, `qlmanage -t -s 512 -o . icon.svg` draws an SVG at 512, and
+  `sips -z 192 192 icon.svg.png --out public/icon-192.png` makes the
+  smaller ones.
 
 ## The home page, and who logs in
 

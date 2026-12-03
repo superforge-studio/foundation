@@ -7,6 +7,7 @@ import {
 import { useHydrated } from "@tanstack/react-router"
 import type { InferResponseType } from "hono/client"
 import { client } from "@/backend/client"
+import { turnOffPush } from "@/frontend/notifications/push"
 import type { Permissions } from "@/utilities/permissions"
 import type { LoginProof } from "@/utilities/schemas/auth"
 import { FailedRequest, readFailure } from "./failures"
@@ -137,10 +138,22 @@ export const verifyLogin = mutationOptions({
     }
 })
 
-/** Logging out, which forgets everything this browser held for the user. */
+// How long logging out waits for notifications to go off, at most
+const TURNING_OFF_MS = 3_000
+
+/**
+ * Logging out, which forgets everything this browser held for the user:
+ * notifications go off in it first, while the session can still say
+ * which browser is theirs, so no one gets them in a browser they've left
+ * (frontend/notifications/), never holding the logout up for long.
+ */
 export const logOut = mutationOptions({
     mutationKey: ["auth", "logout"],
     mutationFn: async () => {
+        await Promise.race([
+            turnOffPush(),
+            new Promise((resolve) => setTimeout(resolve, TURNING_OFF_MS))
+        ])
         const response = await client.api.auth.logout.$post()
         if (response.ok) {
             return null

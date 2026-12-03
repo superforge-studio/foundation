@@ -13,6 +13,7 @@ import type { Permissions } from "@/utilities/permissions"
 import { ApiTokens } from "./api-tokens"
 import { Connections } from "./connections"
 import { RoleMark, useNow } from "./marks"
+import { Notifications } from "./notifications"
 import { AreaLevels } from "./permissions"
 import { CopyPrompt } from "./prompt"
 import { sectionHeading, textButton } from "./shell"
@@ -21,8 +22,9 @@ import { describeBrowser, isHandheld, moment, ROLE_NAMES, since } from "./words"
 // Someone's own account, whatever their role, which their name at the
 // sidebar's foot opens: who they're listed as, with nothing to change
 // here, what their role lets them do, the browsers they're logged in on,
-// with logging out of the others, where they've let Claude in
-// (connections.tsx), and their API tokens (api-tokens.tsx).
+// with logging out of the others, notifications in this browser
+// (notifications.tsx), where they've let Claude in (connections.tsx), and
+// their API tokens (api-tokens.tsx).
 
 export function AccountPanel({
     user,
@@ -36,6 +38,7 @@ export function AccountPanel({
             <ListedDetails user={user} />
             <WhatYouCanDo user={user} permissions={permissions} />
             <Sessions />
+            <Notifications />
             <Connections />
             <ApiTokens />
         </div>

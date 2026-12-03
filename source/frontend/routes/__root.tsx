@@ -11,6 +11,7 @@ import { ConsentBanner } from "@/frontend/components/site/consent-banner"
 import { Toolbar } from "@/frontend/components/toolbar/toolbar"
 import appCss from "@/frontend/styles.css?url"
 import { startVisitors } from "@/frontend/visitors"
+import { APPLE_TOUCH_ICON, MANIFEST_PATH } from "@/utilities/manifest"
 import { SETTINGS } from "@/utilities/settings"
 import { GENERATOR } from "@/utilities/template"
 
@@ -32,11 +33,19 @@ export const Route = createRootRouteWithContext<{
             // neither: the app's settings (utilities/settings/), which
             // the owner's setup sets
             { title: SETTINGS.site_title },
-            { name: "description", content: SETTINGS.site_description }
+            { name: "description", content: SETTINGS.site_description },
+            // Installable (utilities/manifest.ts): what an iPhone's Home
+            // Screen reads, which the manifest says to everything else,
+            // opening the app full screen under its name
+            { name: "mobile-web-app-capable", content: "yes" },
+            { name: "apple-mobile-web-app-capable", content: "yes" },
+            { name: "apple-mobile-web-app-title", content: SETTINGS.site_title }
         ],
         links: [
             { rel: "stylesheet", href: appCss },
-            { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" }
+            { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+            { rel: "manifest", href: MANIFEST_PATH },
+            { rel: "apple-touch-icon", href: APPLE_TOUCH_ICON }
         ]
     }),
     shellComponent: RootDocument,

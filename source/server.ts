@@ -6,6 +6,7 @@ import { mcp } from "./backend/mcp"
 import { logFailure, logMiss } from "./backend/misses/log"
 import { syncAppTeam } from "./backend/users/sync"
 import { startWorkflows } from "./backend/workflows/engine"
+import { appManifest, MANIFEST_PATH } from "./utilities/manifest"
 import { MCP_PATH } from "./utilities/schemas/agents"
 import { nameRequest } from "./utilities/tracing"
 
@@ -32,7 +33,8 @@ if (import.meta.env.DEV) {
 // Vite's dev server. So this sees /api, whatever the app answers itself
 // (./app.ts), the app's own MCP (/admin/mcp, backend/mcp/) and where Claude
 // logs in to it (/.well-known/oauth-* and /oauth/*,
-// backend/agents/oauth.ts), and anything that isn't a page (a 404).
+// backend/agents/oauth.ts), the web app manifest (/manifest.webmanifest,
+// utilities/manifest.ts), and anything that isn't a page (a 404).
 const answer = createServerEntry({
     async fetch(request) {
         const url = new URL(request.url)
@@ -53,6 +55,8 @@ const answer = createServerEntry({
             return oauth.fetch(request)
         } else if (request.method !== "GET" && request.method !== "HEAD") {
             return refuseForPage(request)
+        } else if (pathname === MANIFEST_PATH) {
+            return manifest(request)
         } else {
             const route = pageRoute(pathname)
             if (route !== null) {
@@ -76,6 +80,20 @@ function pageRoute(pathname: string) {
     } else {
         return appPageRoute(pathname)
     }
+}
+
+// The web app manifest, which makes the app installable, named as the
+// app's settings name the site (utilities/manifest.ts). Kept as the
+// build's files are, other than pages: a browser asks again each time, and
+// the edge holds it an hour (source/node.ts, `cacheControl`)
+function manifest(request: Request) {
+    nameRequest(request.method, MANIFEST_PATH)
+    return new Response(JSON.stringify(appManifest()), {
+        headers: {
+            "Content-Type": "application/manifest+json",
+            "Cache-Control": "public, max-age=0, s-maxage=3600"
+        }
+    })
 }
 
 // A page is only ever fetched: Start would draw it for a POST too, and

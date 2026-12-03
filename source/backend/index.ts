@@ -17,6 +17,8 @@ import { fileRoutes } from "./files/routes"
 import { healthRoutes } from "./health/routes"
 import { appInfra, appInfraUsing } from "./infra"
 import { jobRoutes } from "./jobs/routes"
+import { pushRoutes } from "./push/routes"
+import { sendWebPush } from "./push/send"
 import { userRoutes } from "./users/routes"
 import { appLocate } from "./visits/location"
 import { visitRoutes } from "./visits/routes"
@@ -49,8 +51,9 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // can log in on `context.var.access`, whom the site remembers
             // on `context.var.visitor_mode`, what places a visitor on
             // `context.var.locate`, the services that post the app
-            // webhooks on `context.var.webhook_sources`, and whatever this
-            // app adds of its own (./app.ts). Nothing under /api is kept in
+            // webhooks on `context.var.webhook_sources`, what sends a
+            // notification to a browser on `context.var.push`, and whatever
+            // this app adds of its own (./app.ts). Nothing under /api is kept in
             // Railway's cache (source/node.ts), so each request reaches the
             // server.
             .use(withVariables(variables))
@@ -103,6 +106,10 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
 
             // The logged-in person's own account, under /account
             .route("/", accountRoutes)
+
+            // Notifications on and off in the logged-in person's browser,
+            // and a test one, under /push (push/)
+            .route("/", pushRoutes)
 
             // What visitors do on the pages, which the pages' script posts
             // under /visits, kept in the app's own database
@@ -223,8 +230,9 @@ function fromThisHost(origin: string, context: Context) {
  * workflows and Infra, and which Infra that is, with who can log in as
  * auth/app.ts lists them, whom the site remembers as the app's settings
  * say (utilities/settings/), visitors placed by the database Railway names
- * (visits/location.ts), the webhook sources webhooks/app.ts lists, and this
- * app's own (./app.ts). Whatever else the server answers with the same
+ * (visits/location.ts), the webhook sources webhooks/app.ts lists,
+ * notifications sent through each browser's push service (push/send.ts),
+ * and this app's own (./app.ts). Whatever else the server answers with the same
  * things takes this too.
  */
 export function serverVariables(): ApiEnvironment["Variables"] {
@@ -238,6 +246,7 @@ export function serverVariables(): ApiEnvironment["Variables"] {
         visitor_mode: SETTINGS.visitor_mode,
         locate: appLocate(),
         webhook_sources: APP_SOURCES,
+        push: sendWebPush,
         ...appVariables()
     }
 }

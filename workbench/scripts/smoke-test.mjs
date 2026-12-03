@@ -155,6 +155,18 @@ try {
     // browser to fill in, and never kept by the CDN
     await expectAnswer(base, "/admin", 200, "no-store")
     await expectAnswer(base, "/no-page-here", 404, "no-store")
+    // Installable, with the team's notifications: the manifest, from the
+    // app's settings (source/utilities/manifest.ts), its icons, and the
+    // service worker, which no cache keeps (public/service-worker.js)
+    await expectManifest(base)
+    await expectAnswer(base, "/service-worker.js", 200, "no-cache")
+    for (const icon of [
+        "/icon-192.png",
+        "/icon-512.png",
+        "/apple-touch-icon.png"
+    ]) {
+        await expectAnswer(base, icon, 200, "s-maxage=")
+    }
     // Superforge's credit, in a prerendered page's source and in one drawn
     // on request (source/utilities/template.ts)
     await expectCredit(base, "/")
@@ -393,6 +405,29 @@ async function expectPostRefused(base, path) {
         problems.push(`POST ${path} answered ${response.status}, not 405`)
     } else {
         console.info(`  ✓ POST ${path} 405`)
+    }
+}
+
+// The web app manifest, named, opening on the admin, with its icons,
+// which the edge keeps an hour
+async function expectManifest(base) {
+    const response = await fetch(`${base}/manifest.webmanifest`)
+    const type = response.headers.get("content-type") ?? ""
+    const manifest = response.ok ? await response.json() : null
+    if (!type.startsWith("application/manifest+json")) {
+        problems.push(
+            `/manifest.webmanifest answered ${response.status} as "${type}", not a manifest`
+        )
+    } else if (
+        typeof manifest?.name !== "string" ||
+        manifest.start_url !== "/admin" ||
+        manifest.icons?.length !== 2
+    ) {
+        problems.push(
+            "/manifest.webmanifest has no name, doesn't open on the admin, or hasn't its two icons"
+        )
+    } else {
+        await expectAnswer(base, "/manifest.webmanifest", 200, "s-maxage=")
     }
 }
 

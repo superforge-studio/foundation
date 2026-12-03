@@ -384,6 +384,52 @@ export const webhook_deliveries = internal.table(
     ]
 )
 
+// The server's own key pairs for Web Push (backend/push/keys.ts), by what
+// each is for: `vapid`, the pair that signs every notification the app
+// sends, so a browser's push service takes them only from this app. Made
+// the first time it's needed, by whichever server asks first: each inserts
+// one, keeping whatever's there (`on conflict do nothing`), and reads back
+// the one kept, so every server and every deploy sign with the same pair,
+// with nothing to set on Railway. The private half never leaves the server.
+export const push_keys = internal.table("push_keys", {
+    name: text().primaryKey(),
+    // Both halves of a P-256 pair in URL-safe base64, as browsers take the
+    // public half and the web-push package the private
+    public_key: text().notNull(),
+    private_key: text().notNull(),
+    created_at: timestamp().notNull().defaultNow()
+})
+
+// Each browser one of the team turned notifications on in
+// (backend/push/): where its push service takes pushes for it, a URL only
+// it and the service know, and the keys a notification is encrypted for,
+// so the service carries it without reading it. A browser is one person's
+// at a time: turned on by someone else, it's theirs. It lasts as long as
+// the session it was turned on in (`session_hash`, `cascade`), so however
+// that ends, logged out of there or from another browser's account page,
+// someone else logging in there, or its person taken off the team, the
+// browser gets no more. Deleted too when it's turned off, when its push
+// service says it's gone, and with its person (`cascade`).
+export const push_subscriptions = internal.table(
+    "push_subscriptions",
+    {
+        endpoint: text().primaryKey(),
+        user_id: uuid()
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        session_hash: text()
+            .notNull()
+            .references(() => sessions.token_hash, { onDelete: "cascade" }),
+        p256dh: text().notNull(),
+        auth: text().notNull(),
+        created_at: timestamp().notNull().defaultNow()
+    },
+    (table) => [
+        index("push_subscriptions_user_id_index").on(table.user_id),
+        index("push_subscriptions_session_hash_index").on(table.session_hash)
+    ]
+)
+
 // How often each network has done something that's limited, like sending a
 // form (backend/rate-limits/): a count over a window, by what's limited
 // (`bucket`) and a hash of who did it (`key`), never their address itself.

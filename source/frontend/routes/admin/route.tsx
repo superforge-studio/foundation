@@ -7,6 +7,7 @@ import {
     ADMIN_NAVIGATION,
     adminSectionAt
 } from "@/frontend/components/dashboard/navigation"
+import { NotificationsPrompt } from "@/frontend/components/dashboard/notifications-prompt"
 import { settingsShownTo } from "@/frontend/components/dashboard/settings/screen"
 import {
     AdminNotFound,
@@ -14,8 +15,9 @@ import {
     NotPermitted
 } from "@/frontend/components/dashboard/shell"
 import { roleName } from "@/frontend/components/dashboard/words"
-import { useSession } from "@/frontend/queries/auth"
-import { allows } from "@/utilities/permissions"
+import { useAppNotifications } from "@/frontend/notifications"
+import { type SessionUser, useSession } from "@/frontend/queries/auth"
+import { allows, type Permissions } from "@/utilities/permissions"
 
 /**
  * The admin, behind login, for the team listed in code
@@ -52,7 +54,28 @@ function Admin() {
     } else if (session.status === "logged-out") {
         return <DashboardLogin heading="Log in to the admin" />
     }
-    const { user, permissions } = session
+    return (
+        <LoggedIn
+            user={session.user}
+            permissions={session.permissions}
+            pathname={pathname}
+        />
+    )
+}
+
+// The admin, for whoever's logged in, with its side of notifications
+// (frontend/notifications/): the service worker registered, this browser
+// kept as theirs, and asking once, if the app's settings say to
+function LoggedIn({
+    user,
+    permissions,
+    pathname
+}: {
+    user: SessionUser
+    permissions: Permissions
+    pathname: string
+}) {
+    useAppNotifications()
     const section = adminSectionAt(pathname)
     // `data-private`: the admin shows people's names and the business's own
     // data, so a click here never sends the text it showed
@@ -76,6 +99,7 @@ function Admin() {
                     <NotPermitted name={section.name} />
                 )}
             </DashboardFrame>
+            <NotificationsPrompt />
         </div>
     )
 }

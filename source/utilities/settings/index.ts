@@ -51,6 +51,15 @@ export type Settings = {
      */
     privacy_page: `/${string}` | `https://${string}` | null
     /**
+     * Whether the admin asks someone, once on each device, a moment after
+     * they log in, to turn on notifications (frontend/notifications/). Off
+     * as the template ships, since it sends none of its own: an app whose
+     * workflows tell people things (`notify`, backend/push/README.md) turns
+     * it on. Notifications are always on and off from the account page,
+     * whatever this says.
+     */
+    ask_for_notifications: boolean
+    /**
      * How long a workflow's finished run is kept, with its steps, for
      * reading back what it did, or `"forever"`. A run that finished longer
      * ago is pruned about once an hour (backend/workflows/engine.ts).
@@ -91,6 +100,8 @@ export const TEMPLATE_SETTINGS: Settings = {
     // None, since the template has no privacy policy: the business writes
     // its own, with whoever advises them, and sets its path
     privacy_page: null,
+    // Off, since nothing the template does sends a notification
+    ask_for_notifications: false,
     // For good, since a run and its steps are the record of what the
     // business's background work did. A copy whose runs grow too many for
     // its database sets a duration instead, like `90 * DAY`
