@@ -275,7 +275,8 @@ describe("using one", () => {
             ["POST", "/api/account/tokens"],
             ["DELETE", `/api/account/tokens/${api_token.id}`],
             ["GET", "/api/account/sessions"],
-            ["GET", "/api/account/connections"]
+            ["GET", "/api/account/connections"],
+            ["POST", "/api/users/ada/login-links"]
         ] as const) {
             const refused = await withToken(setup, token, path, {
                 method,

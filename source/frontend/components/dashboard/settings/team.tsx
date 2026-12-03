@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
-import { Plus } from "lucide-react"
+import { Link2, Plus } from "lucide-react"
 import { useId, useState } from "react"
 import type { TeamRole } from "@/backend/auth/access"
 import { Button } from "@/frontend/components/primitives/button"
@@ -8,18 +8,21 @@ import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
 import { type Person, usersQuery } from "@/frontend/queries/users"
-import { allows } from "@/utilities/permissions"
+import { allows, covers } from "@/utilities/permissions"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
 import { CopyPrompt, Step } from "../prompt"
 import { CouldNotLoad, initials, sectionHeading, textButton } from "../shell"
 import { ROLE_NAMES, since } from "../words"
+import { LoginLink } from "./login-link"
 
 // Settings' Team: who logs in to the admin, as the app's code lists them
 // (backend/auth/app.ts), each with their role and when they last logged
 // in, everyone it once listed, taken off, and what each role may do. Nobody
 // is added or changed here: Add someone writes the prompt that has Claude
 // Code list them, in a pull request, for a role that may change the team.
+// That role may also make someone a login link to text them (./login-link.tsx),
+// when their role does no more than its own.
 
 // Every role there is, in ROLE_NAMES's order, the owner's first.
 // Object.keys can only say its keys are strings, but they're ROLE_NAMES's
@@ -32,10 +35,18 @@ export function Team() {
     const session = useSession()
     const users = useQuery(usersQuery)
     const [adding, setAdding] = useState(false)
+    // Whose login link is being made, by their user's ID: one at a time
+    const [linking, setLinking] = useState<string | null>(null)
     if (session.status !== "logged-in") {
         return null
     }
     const may_add = allows(session.permissions, "team", "write")
+    // A link for someone on the list whose role does no more than this
+    // one's, as the API allows (backend/users/routes.ts)
+    const mayLink = (person: Person) =>
+        may_add &&
+        person.permissions !== null &&
+        covers(session.permissions, person.permissions)
     const people = [...(users.data ?? [])].sort(
         (a, b) =>
             rank(a) - rank(b) ||
@@ -90,6 +101,18 @@ export function Team() {
                             person={person}
                             you={person.id === session.user.id}
                             now={now}
+                            linking={linking === person.id}
+                            onLink={
+                                mayLink(person)
+                                    ? () =>
+                                          setLinking(
+                                              linking === person.id
+                                                  ? null
+                                                  : person.id
+                                          )
+                                    : undefined
+                            }
+                            onLinked={() => setLinking(null)}
                         />
                     ))}
                 </ul>
@@ -134,11 +157,19 @@ function rank(person: Person) {
 function TeamRow({
     person,
     you,
-    now
+    now,
+    linking,
+    onLink,
+    onLinked
 }: {
     person: Person
     you: boolean
     now: Date
+    // Whether their login link is being made, under the row
+    linking: boolean
+    // Opens or closes it, for someone the viewer may make one for
+    onLink: (() => void) | undefined
+    onLinked: () => void
 }) {
     const off = person.role === null
     const browsers =
@@ -183,9 +214,26 @@ function TeamRow({
                 </span>
             </span>
             <RoleMark role={person.role} />
-            <span className="w-full text-pretty text-muted-foreground text-sm tabular-nums sm:w-56">
-                {when}
+            <span className="flex w-full flex-col items-start gap-1 sm:w-56">
+                <span className="text-pretty text-muted-foreground text-sm tabular-nums">
+                    {when}
+                </span>
+                {onLink !== undefined && (
+                    <button
+                        type="button"
+                        className={cn(
+                            textButton,
+                            "inline-flex items-center gap-1.5"
+                        )}
+                        aria-expanded={linking}
+                        onClick={onLink}
+                    >
+                        <Link2 aria-hidden className="size-3.5" />
+                        Login link
+                    </button>
+                )}
             </span>
+            {linking && <LoginLink person={person} onClose={onLinked} />}
         </li>
     )
 }

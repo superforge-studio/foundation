@@ -53,7 +53,9 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    link's token, which the page takes from the link's fragment and posts
    only once the visitor presses "Finish logging in". So the token stays
    out of addresses and logs, and a mail scanner that opens the link
-   spends nothing. Infra answers whose address it was.
+   spends nothing. Infra answers whose address it was. That press is the
+   only one: the page then lands on the admin, or the page a login link
+   says (`?to=`, [A login link for someone](#a-login-link-for-someone)).
 5. **The row and the session**, in one transaction (`logIn`, `login.ts`):
    the person's row is made to follow the list (`keepListed`, below),
    `logged_in_at` is set, and `startSession` ends the session this browser
@@ -63,8 +65,9 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    the login is refused while Infra doesn't.
 6. **The cookie.** `setSessionCookie`, then `OTHERS.logOut` for the token
    the browser held before, in case it was someone else's. `Logged in` is
-   logged with the user's ID, and the answer is the user, with the names
-   and role the list gives them, and what that role may do in each area.
+   logged with the user's ID and how (`with`: `code` or `link`), and the
+   answer is the user, with the names and role the list gives them, and
+   what that role may do in each area.
 
 ### What each refusal is
 
@@ -89,6 +92,96 @@ since the cause can name the app's keys and settings. A link's token names
 no one until Infra says whose it is, so a link that fails tells only a dev
 server. The second `not-listed` is `NO_ONE_ELSE`'s: an app that lets
 someone else in answers whatever its own hook does there (below).
+
+## A login link for someone
+
+**One of the team can make another a login link, and text it to them**, so
+they're logged in with no address to type and no code: Settings' Team has
+"Login link" beside each person the viewer may make one for
+(`frontend/components/dashboard/settings/login-link.tsx`), which shows it
+once, to copy or share, and keeps nothing. It's `POST
+/api/users/:slug/login-links` (`../users/routes.ts`), with `{ to }`, the
+page it lands on, `/admin` unless it says, which answers `{ link,
+expires_at }`. `makeLoginLink` (`login-links.ts`) asks Infra's
+`/v1/login/links`, which emails nothing and answers the link:
+`<origin>/login?to=<to>#<token>`.
+
+1. **They open it.** The login page takes the token from the fragment and
+   `to` from the query, clears both from the address bar, and asks them to
+   finish, as it does for a login email's link.
+2. **They press once.** "Finish logging in" posts the token to
+   `/auth/verify`, and the session starts as for any login.
+3. **They land on `to`**, logged in, with nothing between: the admin's
+   page, or the admin.
+
+**The press stays, and is the only one.** A link that logged in as the page
+loaded would be spent by whatever opens it first: a mail scanner, or the
+preview a messaging app makes of a link, which iMessage makes on the
+sender's phone by loading the page, its script and all. The preview would
+log itself in as them, and the link would be spent before they tapped it.
+Nothing but a person presses a button, so the token is spent only by them.
+It also keeps a link someone else made from logging a browser in without
+its person knowing. The token rides in the fragment, which no browser sends
+a server, so it's never in a request's address, Railway's logs or a
+preview's fetch.
+
+**`to` is only ever a page of the app's own** (`ownPath`,
+`utilities/schemas/auth.ts`): a path on the same origin, with its query,
+never `//elsewhere.com`, `/\elsewhere.com` or another site's address. It's
+checked twice: by the route, which refuses anything else (400 `invalid`),
+so the link holds what was asked for, and by the login page before it
+follows it, so a link made by hand with somewhere else in its query lands
+on the admin. A link is never an open redirect.
+
+### Who may make one, and what's kept
+
+- **Whoever may change the team** (`permitted("team")`, at `write` for a
+  `POST`): the owner, as the template ships, since a member only reads the
+  team. An app that gives a role of its own `team: "write"` lets it make
+  links too.
+- **Only for someone whose role does no more than theirs**, area by area
+  (`covers`, `utilities/permissions/`), so a link never lets anyone act as
+  more than they are: an owner makes one for anyone, and a role that isn't
+  everything never makes one for an owner (403 `above-you`). For
+  themselves too, to log in on another device. The person must be on the
+  list as it is now (404 `not-listed` otherwise, someone taken off it
+  included), and the link logs in their address as the list has it.
+- **Never Claude, and never a token** (`inBrowser`, 403 `browser-only`).
+  A link is a whole browser's session, with neither a token's scopes nor
+  `inBrowser`'s limits, so a token that could make one could make itself
+  into everything its person is, API tokens and letting Claude in
+  included. An owner's link is a key to everything. So a token that leaks,
+  or Claude asked by a page it read, can't make one: the MCP's
+  `list_routes` leaves the route out, and `call_api` is refused it.
+- **Who made one, and for whom, is logged; the link never is.** `Login
+  link made`, with the maker's user ID and the slug it's for, and
+  `Logged in`, with `with: "link"` once it's used. The link is in the
+  route's answer alone (`Cache-Control: no-store`, as every answer under
+  `/api`), and the panel that asked for it shows it once and keeps nothing
+  (`gcTime: 0`, `frontend/queries/users.ts`).
+- **It works once, within a day** (Infra's rule): a day, since a text may
+  be read later than a login email someone waits for. A newer login to the
+  same address replaces it, whether a link or a login email, so making
+  another ends the last, and so does the person asking for a code.
+- **It's counted as a login message is**: Infra's limits hold it (five an
+  hour to one inbox, a minute apart, and 20 an hour from the maker's
+  network, which is the `ip` it's sent), 429 `rate-limited` past one with
+  `retry_after`, and a secret key's is priced as a login email.
+- **Whoever opens it is that person**, and the maker sees it, so the maker
+  could open it themselves. They may already do all that person may, and
+  the log says who made it, for whom, and when it was used: text it only
+  to them.
+
+| Status | `reason`        | When                                                                     | Beside the message        |
+| ------ | --------------- | ------------------------------------------------------------------------ | ------------------------- |
+| 400    | `invalid`       | `to` isn't a page of the app's own, or the slug isn't one                | `issues`                  |
+| 401    | `logged-out`    | No one's logged in                                                       |                           |
+| 403    | `not-permitted` | Their role can't change the team                                         | `area`, `level`           |
+| 403    | `browser-only`  | Asked with Claude's token or an API token                                |                           |
+| 403    | `above-you`     | The person's role can do more than theirs                                |                           |
+| 404    | `not-listed`    | No one on the list has that slug                                         |                           |
+| 429    | `rate-limited`  | One of Infra's limits                                                    | `retry_after`, `limit`    |
+| 503    | `unavailable`   | Infra refused the key, didn't answer, or won't link to this app's origin | `cause`, in Infra's words |
 
 ## The session and its cookie
 
@@ -259,8 +352,9 @@ who a request is from.
   `session` or `logged_in_with`; `scopes` is null for a visitor.
 - **`inBrowser` is for what a token must never do**: see where someone is
   logged in or log a browser out, see Claude's connections, end one or
-  allow Claude in, and make, list or revoke API tokens. So a token that
-  leaks can't make itself another, or lock anyone out.
+  allow Claude in, make, list or revoke API tokens, and make someone a
+  login link. So a token that leaks can't make itself another, or a
+  browser's session, or lock anyone out.
 - **`requirementOf(handler)`** answers a `permitted` middleware's area
   and level. The test that every route says who may call it reads it, and
   so does the MCP's `list_routes`.
@@ -376,6 +470,8 @@ its dry run.
 
 - `routes.ts`: the four routes.
 - `login.ts`: `mayLogIn` and `logIn`.
+- `login-links.ts`: `makeLoginLink`, a login link for someone on the team,
+  which `../users/routes.ts` answers.
 - `sessions.ts`: the sessions' operations, with `TeamRow` and
   `TeamMember`.
 - `logged-in.ts`: the cookie and the four checks.
@@ -394,6 +490,13 @@ its dry run.
   comments read too.
 
 ## Decisions left open
+
+- **Whether someone is told a link was made for them**, by the app or an
+  email of Infra's, beyond the log. Nothing tells them today.
+- **A login link for whoever else logs in** (`OTHERS`), like a customer
+  sent straight to their portal: the login page lands them on `to` already,
+  but only the team has a route that makes one, and an app's own would say
+  who may make one for whom.
 
 - **A session renews for good** with the same token, while it's used
   within 30 days: there's no longest life past which someone logs in

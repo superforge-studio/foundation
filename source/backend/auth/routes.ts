@@ -174,7 +174,12 @@ export const authRoutes = new Hono<ApiEnvironment>()
             }
             const { user, token } = logged_in.data
             setSessionCookie(context, token)
-            console.info("Logged in", { user_id: user.id })
+            // How, so a login from a link someone made for them
+            // (../users/routes.ts) can be told from one they started
+            console.info("Logged in", {
+                user_id: user.id,
+                with: "token" in proof ? "link" : "code"
+            })
             return context.json(
                 {
                     user,

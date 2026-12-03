@@ -41,3 +41,65 @@ export const login_verify = z.union([
     z.object({ token: login_token })
 ])
 export type LoginProof = z.infer<typeof login_verify>
+
+/** Where a login lands when nothing says otherwise: the admin. */
+export const LOGIN_LANDING = "/admin"
+
+/**
+ * `value` as a page of this app's own, like `/admin/needs?view=week`: a
+ * path on this origin, with its query and without its fragment, or null
+ * for anything else, like `//elsewhere.com`, `/\elsewhere.com` or
+ * `https://elsewhere.com`, which a browser would take off this site. What
+ * a login link says to land on (`?to=`) is read with this twice: by the
+ * route that makes the link, and by the login page, which follows it only
+ * if it's still the app's own, so the link is never an open redirect.
+ */
+export function ownPath(value: string | null | undefined): string | null {
+    if (
+        typeof value !== "string" ||
+        !value.startsWith("/") ||
+        value.length > OWN_PATH_LONGEST
+    ) {
+        return null
+    }
+    // Resolved against an origin no page is ever on, as a browser would
+    // resolve it against the page's: anything that leaves it, by a second
+    // slash, a backslash or a tab between them, is someone else's
+    const url = parsed(value)
+    if (url === null || url.origin !== NOWHERE) {
+        return null
+    }
+    return `${url.pathname}${url.search}`
+}
+
+// `value` resolved against NOWHERE, or null if it isn't an address at all.
+// Not URL.parse, which Safari has only from 18
+function parsed(value: string) {
+    try {
+        return new URL(value, NOWHERE)
+    } catch {
+        return null
+    }
+}
+
+// The origin `ownPath` resolves against, which is never a page's: .invalid
+// is reserved (RFC 2606)
+const NOWHERE = "https://app.invalid"
+
+// The longest path a login link lands on, well inside the 2,048 Infra
+// takes for the whole link
+const OWN_PATH_LONGEST = 1000
+
+/**
+ * A page of this app's own (`ownPath`), as it's sent: the same path back,
+ * or refused, so what was asked for is what the link holds.
+ */
+export const own_path = z.string().refine((value) => ownPath(value) === value, {
+    message: "A path on this app, like /admin, with no fragment"
+})
+
+/**
+ * What making a login link for one of the team takes: the page it lands
+ * on once they've logged in, the admin unless it says.
+ */
+export const login_link = z.object({ to: own_path.optional() })

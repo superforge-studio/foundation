@@ -72,8 +72,9 @@ never handles a token.
   (`workbench/writing-code.md`, "Headless").
 - **What the person allowed is enforced on every call.** `read` makes
   `GET` requests only (403 `read-only` otherwise), and `act` everything
-  else. No token, whatever it allows, changes who can log in or ends
-  anyone's session: those routes take `inBrowser` (403 `browser-only`).
+  else. No token, whatever it allows, changes who can log in, ends
+  anyone's session or makes anyone a login link: those routes take
+  `inBrowser` (403 `browser-only`).
 - **And never more than their role.** Each route of the business's names
   its area (`permitted`, `backend/auth/logged-in.ts`), and Claude reaches
   it only as far as the person's role does (403 `not-permitted`, saying
