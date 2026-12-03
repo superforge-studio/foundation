@@ -61,7 +61,10 @@ export type PageVisit = {
         id: string | null
         /** What they answered the banner */
         consent: Consent
-        /** Whoever is logged in */
+        /**
+         * Whoever of the team is logged in, which makes the visit the
+         * team's
+         */
         user_id: string | null
         /**
          * For their country, kept on their visit when they're remembered,
@@ -85,7 +88,9 @@ export type PageVisit = {
  *
  * A remembered visitor's events are kept under their ID, with whoever is
  * logged in, and their visit with their IP address. One who isn't is kept
- * under the day's hash, with no user and no address. Nobody's User-Agent
+ * under the day's hash, with no user and no address. Either's visit is the
+ * team's (`team`) once one of the team is logged in for a batch of it, so
+ * a report can leave the business's own people out. Nobody's User-Agent
  * is kept: their country, and what they're on, are read as the visit
  * starts. A bot's events are answered and dropped, and so are events more
  * than a week old.
@@ -138,6 +143,9 @@ export async function recordVisit(
     // day's hash, which either beside it would undo
     const user_id = remembered_id === null ? null : visitor.user_id
     const ip_address = remembered_id === null ? null : addressToKeep(visitor.ip)
+    // Whether one of the team sent it, remembered or not: it says only
+    // that, never who, so it's kept beside the hash too
+    const team = visitor.user_id !== null
 
     await database.transaction(async (transaction) => {
         // One visitor's batches in turn, so two that arrive together, like
@@ -208,6 +216,7 @@ export async function recordVisit(
                     visitor_id,
                     anonymous: remembered_id === null,
                     user_id,
+                    team,
                     // Until the visit is worked out from its events, below
                     started_at: at,
                     ended_at: at,
@@ -230,6 +239,19 @@ export async function recordVisit(
                     and(
                         eq(analytics_visits.id, latest.id),
                         isNull(analytics_visits.user_id)
+                    )
+                )
+        }
+        // A visit one of the team was logged in during, however it began,
+        // which is the team's for good, though they log out
+        if (latest !== undefined && joins_latest && team) {
+            await transaction
+                .update(analytics_visits)
+                .set({ team })
+                .where(
+                    and(
+                        eq(analytics_visits.id, latest.id),
+                        eq(analytics_visits.team, false)
                     )
                 )
         }

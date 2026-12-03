@@ -14,10 +14,11 @@ and anything that reads them queries two tables.
 
 No screen shows them as the template ships. To look, ask the database:
 production's in the Postgres service's Data tab on Railway
-(`workbench/writing-code.md`, "By hand"), and a dev server's like this:
+(`workbench/writing-code.md`, "By hand"), and a dev server's like this,
+leaving the team's own visits out:
 
 ```bash
-pnpm database:sql "select country, count(*) as visits from analytics_visits where started_at > now() - interval '30 days' group by country order by visits desc"
+pnpm database:sql "select country, count(*) as visits from analytics_visits where started_at > now() - interval '30 days' and not team group by country order by visits desc"
 ```
 
 ## A page's events: `POST /api/visits`
@@ -81,6 +82,15 @@ What's kept of whoever sent a batch:
   as long as Railway keeps them (`source/tracing.ts`).
 - **Nothing of a bot**, by its `User-Agent` (`isbot`), or of a browser that
   sends none: the batch is answered and dropped.
+- **Whether it's the team's**: a visit is `team` once one of the team is
+  logged in for a batch of it, whether or not the site remembers them, and
+  stays the team's though they log out before it ends. It says only that,
+  never who, so it's kept beside the day's hash too: the team are the
+  business's own people, whose logins it keeps anyway, and a report of
+  the site's visitors leaves them out by it (`where not team`). Their
+  visits and events are kept as anyone's, for whatever looks at how the
+  team uses the site and the admin. A team member who's logged out is a
+  visitor like any other.
 
 An event's time is the browser's, corrected by how far its clock is off
 (the batch's `sent_at` against the server's clock), and never in the
@@ -144,11 +154,11 @@ whatever order they arrived in:
 | `ad_network`                                                          | The ad network whose click ID the landing's address carried: `google`, `meta`, `microsoft`, `tiktok` or `linkedin` |
 
 Beside them are who the visitor was (`visitor_id`, `anonymous`,
-`user_id`, and a remembered visitor's `ip_address`), where (`country`,
+`user_id`, `team`, and a remembered visitor's `ip_address`), where (`country`,
 `region`, `city`) and on what (`device`, `browser`, `os`), set as the
 visit starts. A visitor who logs in during a
-visit is on it from then on. `source/database/schema/foundation.ts` has
-every column.
+visit is on it from then on, and one of the team makes it the team's
+for good. `source/database/schema/foundation.ts` has every column.
 
 `ad_network` says whose ad was clicked for every network but Meta: only
 an ad's click carries Google's, Microsoft's, TikTok's or LinkedIn's

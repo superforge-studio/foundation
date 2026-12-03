@@ -227,6 +227,11 @@ export const analytics_visits = pgTable(
         // Whoever was logged in, only of a visitor the site remembers: the
         // day's hash is never kept beside who someone is
         user_id: uuid().references(() => users.id, { onDelete: "set null" }),
+        // One of the team was logged in for some of it, whether or not the
+        // site remembers the visitor: the business's own people, kept apart
+        // from its visitors. It says only that, never who, so it's kept
+        // beside the day's hash too (backend/visits/README.md)
+        team: boolean().notNull().default(false),
         // Its first event and its last, by the server's clock
         started_at: timestamp().notNull(),
         ended_at: timestamp().notNull(),

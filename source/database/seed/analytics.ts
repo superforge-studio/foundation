@@ -77,6 +77,8 @@ export const seedAnalyticsVisits: Seeder = async (transaction: Database) => {
                 visitor_id: VISITORS.maria,
                 anonymous: false,
                 user_id: logged_in,
+                // They logged in during it, so it's the team's
+                team: logged_in !== null,
                 started_at: during(FROM_AN_AD, 0),
                 ended_at: during(FROM_AN_AD, 0),
                 ip_address: "203.0.113.42",
