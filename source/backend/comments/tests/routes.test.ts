@@ -53,8 +53,10 @@ test("a team member's comment goes to Infra with who filed it", async () => {
     )
     expect(answer.status).toBe(201)
     if (answer.status === 201) {
-        const { comment } = await answer.json()
+        const { comment, item } = await answer.json()
         expect(comment.id).toEqual(expect.any(String))
+        // The note it became on the board, named as the toolbar copies it
+        expect(item).toEqual({ number: 1, name: "Infra's stand-in #1" })
     }
     expect(filed).toEqual([
         { ...COMMENT, user_id: id, user_name: "Ada", user_agent: BROWSER }

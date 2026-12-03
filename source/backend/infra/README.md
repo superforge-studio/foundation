@@ -118,12 +118,18 @@ context.var.infra.fileComment({
   the first name the board shows beside the note, and `user_agent` their
   `User-Agent`, for what they were on, which Infra doesn't keep.
 
-| Infra answers                                     | The wrapper's result          | `/api/comments` answers   |
-| ------------------------------------------------- | ----------------------------- | ------------------------- |
-| 201 `{ comment: { id, created_at } }`             | `ok`, with `id`, `created_at` | 201, the same             |
-| 400 `invalid`, the `issues` that failed           | `invalid`, `issues`, logged   | 502 `refused`: a bug here |
-| 413 `too-large`                                   | `too-large`, `limit`, logged  | 502 `refused`             |
-| 401 (a key it refused), anything else, or nothing | `unavailable`, logged         | 503 `unavailable`         |
+| Infra answers                                     | The wrapper's result                  | `/api/comments` answers   |
+| ------------------------------------------------- | ------------------------------------- | ------------------------- |
+| 201 `{ comment, item, project }`                  | `ok`, with `id`, `created_at`, `item` | 201 `{ comment, item }`   |
+| 400 `invalid`, the `issues` that failed           | `invalid`, `issues`, logged           | 502 `refused`: a bug here |
+| 413 `too-large`                                   | `too-large`, `limit`, logged          | 502 `refused`             |
+| 401 (a key it refused), anything else, or nothing | `unavailable`, logged                 | 503 `unavailable`         |
+
+`item` is the note the comment became on the app's board: its `number`
+there and its `name`, the project's name on Infra, then `#` and its
+number, like "Atomic Wraps #6", which the toolbar copies for pasting into
+Claude Code (its README, "Copying the note's name"). The stand-in numbers
+its own from 1, as "Infra's stand-in #1".
 
 Infra keeps a test key's comments too, marked as a test's, since they're
 about the app as it is on someone's computer. The stand-in checks a

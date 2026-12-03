@@ -8,12 +8,15 @@ import { failureOf } from "@/frontend/queries/failures"
 import { pagePath } from "@/frontend/visitors/describe"
 import type { CommentedElement } from "@/utilities/schemas/comments"
 import { comment_body, pageQuery } from "@/utilities/schemas/comments"
+import { copyWhenNamed, keepCopyName, readCopyName } from "./copy"
 import { elementName } from "./describe"
 import { useRect } from "./picker"
 
 // The box a comment is written in, beside the element it's on: Save sends
-// it through the app's own /api/comments to Infra. What's written stays
-// while another element is picked, and after a save that failed.
+// it through the app's own /api/comments to Infra, and with Copy name
+// checked, as it starts out, copies the note's name, like "Atomic Wraps
+// #6", for pasting into Claude Code (copy.ts). What's written stays while
+// another element is picked, and after a save that failed.
 
 // How wide the box is, and how far it keeps from the element and the
 // window's edges, in CSS pixels
@@ -24,11 +27,17 @@ const MARGIN = 16
 const TOOLBAR_ROOM = 72
 
 /**
+ * A note filed: its name on the app's board, like "Atomic Wraps #6", and
+ * whether it reached the clipboard, or null when Copy name was unchecked
+ */
+export type FiledNote = { name: string; copied: Promise<boolean> | null }
+
+/**
  * The comment box for `element`, described as `described`. `draft` is
  * what's written, kept by the toolbar so picking another element keeps
  * it. `toolbar_at_top` says which edge the toolbar is pinned to, which
- * the box keeps clear of. Calls `onFiled` once Infra has kept it, and
- * `onCancel` to put it away.
+ * the box keeps clear of. Calls `onFiled` with the note once Infra has
+ * kept it, and `onCancel` to put it away.
  */
 export function Composer({
     element,
@@ -44,7 +53,7 @@ export function Composer({
     draft: string
     toolbar_at_top: boolean
     onDraftChange: (draft: string) => void
-    onFiled: () => void
+    onFiled: (note: FiledNote) => void
     onCancel: () => void
 }) {
     const rect = useRect(element)
@@ -52,10 +61,10 @@ export function Composer({
     const field = useRef<HTMLTextAreaElement>(null)
     const [height, setHeight] = useState(180)
     const [problem, setProblem] = useState<string | null>(null)
+    const [copy_name, setCopyName] = useState(readCopyName)
     const label = useId()
     const filing = useMutation({
         ...fileComment,
-        onSuccess: onFiled,
         onError: (error) => setProblem(failureMessage(error))
     })
 
@@ -87,14 +96,32 @@ export function Composer({
             return
         }
         setProblem(null)
-        filing.mutate({
-            body: checked.data,
-            path: pagePath(window.location.pathname),
-            query: pageQuery(window.location.search),
-            title: document.title.trim().slice(0, 200) || null,
-            element: described,
-            viewport: { width: window.innerWidth, height: window.innerHeight }
-        })
+        // Started here, in the click or the keypress, before the server
+        // answers: Safari allows the clipboard nowhere else
+        const copying = copy_name ? copyWhenNamed() : null
+        filing.mutate(
+            {
+                body: checked.data,
+                path: pagePath(window.location.pathname),
+                query: pageQuery(window.location.search),
+                title: document.title.trim().slice(0, 200) || null,
+                element: described,
+                viewport: {
+                    width: window.innerWidth,
+                    height: window.innerHeight
+                }
+            },
+            {
+                onSuccess: ({ item }) => {
+                    copying?.named(item.name)
+                    onFiled({
+                        name: item.name,
+                        copied: copying?.copied ?? null
+                    })
+                },
+                onError: () => copying?.named(null)
+            }
+        )
     }
 
     const position = placed(rect, height, toolbar_at_top)
@@ -153,6 +180,22 @@ export function Composer({
                 </p>
             )}
             <div className="flex items-center justify-end gap-2">
+                <label
+                    title="Copies the note's name, like “Atomic Wraps #6”, to paste into Claude Code"
+                    className="mr-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground select-none has-[:disabled]:cursor-default has-[:disabled]:opacity-60"
+                >
+                    <input
+                        type="checkbox"
+                        checked={copy_name}
+                        onChange={(event) => {
+                            setCopyName(event.target.checked)
+                            keepCopyName(event.target.checked)
+                        }}
+                        disabled={filing.isPending}
+                        className="size-3.5 cursor-[inherit] accent-primary"
+                    />
+                    Copy name
+                </label>
                 <Button
                     type="button"
                     variant="ghost"

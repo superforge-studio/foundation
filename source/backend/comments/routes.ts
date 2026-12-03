@@ -36,9 +36,11 @@ export const commentRoutes = new Hono<ApiEnvironment>()
     })
 
     // A comment, `{ body, path, title, element, viewport }`. Answers 201
-    // with its ID once Infra has kept it. An Infra that's down answers 503,
-    // and one that refuses it 502, which is a bug here, logged; the page
-    // keeps what was written, so it can be sent again.
+    // with its ID once Infra has kept it, and the note it became on the
+    // app's board, `item`: its number there and its name, like "Atomic
+    // Wraps #6", which the toolbar copies. An Infra that's down answers
+    // 503, and one that refuses it 502, which is a bug here, logged; the
+    // page keeps what was written, so it can be sent again.
     .post(
         "/comments",
         bodyLimit({
@@ -58,9 +60,12 @@ export const commentRoutes = new Hono<ApiEnvironment>()
                 user_agent: user_agent === "" ? null : user_agent
             })
             if (filed.ok) {
-                const { id, created_at } = filed.data
+                const { id, created_at, item } = filed.data
                 return context.json(
-                    { comment: { id, created_at: created_at.toISOString() } },
+                    {
+                        comment: { id, created_at: created_at.toISOString() },
+                        item: { number: item.number, name: item.name }
+                    },
                     201
                 )
             } else if (filed.error.reason === "unavailable") {
