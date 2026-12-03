@@ -11,6 +11,7 @@ import {
     type TeamEntry
 } from "../auth/access"
 import { ACCESS } from "../auth/app"
+import { endWhatWasMadeBy } from "../auth/login-links"
 import { appInfra, type Infra } from "../infra"
 import { queueEvent } from "../workflows/queue"
 
@@ -265,10 +266,13 @@ async function setAside(database: Database, which: SQL | undefined) {
 }
 
 // Ends these rows' sessions, and revokes their API tokens for good, so none
-// works again, even once the row comes back
+// works again, even once the row comes back, with the sessions the login
+// links their tokens and Claude made started, whoever's they are
+// (auth/login-links.ts)
 async function endWaysIn(database: Database, ids: readonly string[]) {
     if (ids.length > 0) {
         await database.delete(sessions).where(inArray(sessions.user_id, ids))
+        await endWhatWasMadeBy(database, ids)
         await database
             .delete(api_tokens)
             .where(inArray(api_tokens.user_id, ids))

@@ -3,15 +3,16 @@ import { eq, inArray, isNull } from "drizzle-orm"
 import { nameOf } from "@/backend/auth/access"
 import { ACCESS } from "@/backend/auth/app"
 import type { Database } from "@/database"
-import { api_tokens, sessions, users } from "@/database/schema"
+import { api_tokens, login_links, sessions, users } from "@/database/schema"
 import { fromNow } from "@/database/time"
 import { DAY, HOUR, MINUTE } from "@/utilities/primitives/durations"
 import type { Seeder } from "./seed"
 
 // Sample users, their sessions and their API tokens: the team, as
 // backend/auth/app.ts lists them, the first logged in now, with three
-// tokens, and the second with a session that has run out, and someone
-// taken off the list, deactivated, whose row stays. Their addresses are
+// tokens, two login links one of them made, and the second with a session
+// that has run out, and someone taken off the list, deactivated, whose row
+// stays. Their addresses are
 // example.com's, which reach nobody.
 
 // The team, made from the list, so the seed's team is the one the code
@@ -192,4 +193,47 @@ export const seedApiTokens: Seeder = async (transaction: Database) => {
         )
         .returning({ id: api_tokens.id })
     return { table: "auth.api_tokens", rows: rows.length }
+}
+
+// Login links the first on the team's Zapier token made, not used yet: one
+// still waiting, and one cancelled, as revoking the token that made it
+// would (backend/auth/login-links.ts). Each is kept by the SHA-256 of a
+// token Infra never made, so no link logs in with them.
+const SAMPLE_LOGIN_LINKS = [
+    {
+        token: "sample-login-link-waiting-Hd3s",
+        expires_at: fromNow(20 * HOUR),
+        cancelled_at: null,
+        created_at: fromNow(-4 * HOUR)
+    },
+    {
+        token: "sample-login-link-cancelled-pW8e",
+        expires_at: fromNow(2 * HOUR),
+        cancelled_at: fromNow(-HOUR),
+        created_at: fromNow(-22 * HOUR)
+    }
+]
+
+/** Login links the first on the team's token made, in place of every one there was. */
+export const seedLoginLinks: Seeder = async (transaction: Database) => {
+    await transaction.delete(login_links)
+    const [made_through] = await transaction
+        .select({ id: api_tokens.id, user_id: api_tokens.user_id })
+        .from(api_tokens)
+        .where(eq(api_tokens.name, "Zapier"))
+    if (made_through === undefined) {
+        return { table: "auth.login_links", rows: 0 }
+    }
+    const rows = await transaction
+        .insert(login_links)
+        .values(
+            SAMPLE_LOGIN_LINKS.map(({ token, ...sample }) => ({
+                ...sample,
+                token_hash: createHash("sha256").update(token).digest("hex"),
+                made_through: made_through.id,
+                made_by: made_through.user_id
+            }))
+        )
+        .returning({ token_hash: login_links.token_hash })
+    return { table: "auth.login_links", rows: rows.length }
 }

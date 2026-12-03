@@ -43,7 +43,8 @@
 //   - `public`: the business's own data, whatever the app is built to do,
 //     its users among it: they're its team, whom its other tables point
 //     at. A table here is `pgTable(...)`.
-//   - `auth`: what lets someone in: their sessions and their API tokens.
+//   - `auth`: what lets someone in: their sessions, their API tokens, and
+//     the login links Claude or a token made, until they're used.
 //     The most sensitive rows, since one is as good as a password, kept
 //     apart so a read-only role can leave them out. A table here is
 //     `auth.table(...)`. The login codes aren't here: Infra keeps them.

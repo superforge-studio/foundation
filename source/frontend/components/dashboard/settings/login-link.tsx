@@ -3,6 +3,10 @@ import { Link2, Share } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { Label } from "@/frontend/components/primitives/label"
+import {
+    EmailLoginNeeded,
+    needsEmailLogin
+} from "@/frontend/components/site/email-login-needed"
 import { TeamCause } from "@/frontend/components/site/login-form"
 import { failureOf } from "@/frontend/queries/failures"
 import { makeLoginLink, type Person } from "@/frontend/queries/users"
@@ -90,16 +94,20 @@ export function LoginLink({
                             {making.isPending ? "Making it…" : "Make the link"}
                         </Button>
                     </div>
-                    {failure !== null && (
-                        <div className="flex flex-col gap-1.5">
-                            <p
-                                role="alert"
-                                className="text-pretty font-medium text-destructive text-sm"
-                            >
-                                {whyNoLink(failure)}
-                            </p>
-                            <TeamCause cause={failure.cause} />
-                        </div>
+                    {needsEmailLogin(making.error) ? (
+                        <EmailLoginNeeded to="make a login link" />
+                    ) : (
+                        failure !== null && (
+                            <div className="flex flex-col gap-1.5">
+                                <p
+                                    role="alert"
+                                    className="text-pretty font-medium text-destructive text-sm"
+                                >
+                                    {whyNoLink(failure)}
+                                </p>
+                                <TeamCause cause={failure.cause} />
+                            </div>
+                        )
                     )}
                 </>
             ) : (
@@ -185,7 +193,6 @@ export function whyNoLink(failure: ApiFailure) {
             return "They aren't on the team any more."
         case "above-you":
         case "not-permitted":
-        case "browser-only":
             return failure.message
         default:
             return "Login links aren't working right now. Try again in a few minutes."

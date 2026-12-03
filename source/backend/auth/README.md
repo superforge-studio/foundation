@@ -71,19 +71,20 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
 
 ### What each refusal is
 
-| Route         | Status | `reason`       | When                                                             | Beside the message                             |
-| ------------- | ------ | -------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
-| start, verify | 400    | `invalid`      | The body isn't an address, a code (4 to 12 digits) or a token    | `issues`                                       |
-| start         | 403    | `not-listed`   | The address isn't the team's, and nothing else lets it in        |                                                |
-| start         | 429    | `too-many`     | 20 starts from one network in the hour, listed or not            | `retry_after`, a `Retry-After` header          |
-| start         | 429    | `rate-limited` | One of Infra's limits                                            | `retry_after`, `limit`, a `Retry-After` header |
-| start         | 502    | `not-sent`     | The email didn't go out, and nothing was counted                 | `cause`, for the team                          |
-| start, verify | 503    | `unavailable`  | Infra refused the key, didn't answer, or answered something else | `cause`, for the team                          |
-| verify        | 503    | `unavailable`  | Infra didn't end Claude's connections as a row coming back       | `cause`, for the team                          |
-| verify        | 400    | `wrong-code`   | That isn't the code                                              | `attempts_left`                                |
-| verify        | 400    | `no-code`      | There's no code to try for that address                          |                                                |
-| verify        | 400    | `no-link`      | The link has run out or was used                                 |                                                |
-| verify        | 403    | `not-listed`   | Infra said whose address it is, and the list doesn't have it now |                                                |
+| Route         | Status | `reason`         | When                                                                    | Beside the message                             |
+| ------------- | ------ | ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| start, verify | 400    | `invalid`        | The body isn't an address, a code (4 to 12 digits) or a token           | `issues`                                       |
+| start         | 403    | `not-listed`     | The address isn't the team's, and nothing else lets it in               |                                                |
+| start         | 429    | `too-many`       | 20 starts from one network in the hour, listed or not                   | `retry_after`, a `Retry-After` header          |
+| start         | 429    | `rate-limited`   | One of Infra's limits                                                   | `retry_after`, `limit`, a `Retry-After` header |
+| start         | 502    | `not-sent`       | The email didn't go out, and nothing was counted                        | `cause`, for the team                          |
+| start, verify | 503    | `unavailable`    | Infra refused the key, didn't answer, or answered something else        | `cause`, for the team                          |
+| verify        | 503    | `unavailable`    | Infra didn't end Claude's connections as a row coming back              | `cause`, for the team                          |
+| verify        | 400    | `wrong-code`     | That isn't the code                                                     | `attempts_left`                                |
+| verify        | 400    | `no-code`        | There's no code to try for that address                                 |                                                |
+| verify        | 400    | `no-link`        | The link has run out or was used                                        |                                                |
+| verify        | 400    | `link-cancelled` | Claude or the API token that made the link was ended before it was used |                                                |
+| verify        | 403    | `not-listed`     | Infra said whose address it is, and the list doesn't have it now        |                                                |
 
 **`cause` is why, in Infra's words or its package's**, for whoever can act
 on it (`forTheTeam`, `routes.ts`): someone whose typed address the list
@@ -146,17 +147,18 @@ on the admin. A link is never an open redirect.
   themselves too, to log in on another device. The person must be on the
   list as it is now (404 `not-listed` otherwise, someone taken off it
   included), and the link logs in their address as the list has it.
-- **Never Claude, and never a token** (`inBrowser`, 403 `browser-only`).
-  A link is a whole browser's session, with neither a token's scopes nor
-  `inBrowser`'s limits, so a token that could make one could make itself
-  into everything its person is, API tokens and letting Claude in
-  included. An owner's link is a key to everything. So a token that leaks,
-  or Claude asked by a page it read, can't make one: the MCP's
-  `list_routes` leaves the route out, and `call_api` is refused it.
-- **Who made one, and for whom, is logged; the link never is.** `Login
-  link made`, with the maker's user ID and the slug it's for, and
-  `Logged in`, with `with: "link"` once it's used. The link is in the
-  route's answer alone (`Cache-Control: no-store`, as every answer under
+- **Claude and an API token may make one too**, as their person, with
+  `act` (a token that may only read is refused 403 `read-only`), so
+  someone can ask Claude to text a friend a link without logging in to
+  the dashboard. The MCP's `list_routes` lists the route. The session such
+  a link starts is tied to what made it ([A login link from Claude or a
+token](#a-login-link-from-claude-or-a-token)).
+- **Who made one, for whom and with what is logged; the link never is.**
+  `Login link made`, with the maker's user ID, the slug it's for, `with`
+  (`session`, `agent` or `token`) and, for a token's or Claude's,
+  `made_through`, its ID; and `Logged in`, with `with: "link"` once it's
+  used, and `made_through` for a session one of them started. The link is
+  in the route's answer alone (`Cache-Control: no-store`, as every answer under
   `/api`), and the panel that asked for it shows it once and keeps nothing
   (`gcTime: 0`, `frontend/queries/users.ts`).
 - **It works once, within a day** (Infra's rule): a day, since a text may
@@ -172,16 +174,60 @@ on the admin. A link is never an open redirect.
   the log says who made it, for whom, and when it was used: text it only
   to them.
 
-| Status | `reason`        | When                                                                     | Beside the message        |
-| ------ | --------------- | ------------------------------------------------------------------------ | ------------------------- |
-| 400    | `invalid`       | `to` isn't a page of the app's own, or the slug isn't one                | `issues`                  |
-| 401    | `logged-out`    | No one's logged in                                                       |                           |
-| 403    | `not-permitted` | Their role can't change the team                                         | `area`, `level`           |
-| 403    | `browser-only`  | Asked with Claude's token or an API token                                |                           |
-| 403    | `above-you`     | The person's role can do more than theirs                                |                           |
-| 404    | `not-listed`    | No one on the list has that slug                                         |                           |
-| 429    | `rate-limited`  | One of Infra's limits                                                    | `retry_after`, `limit`    |
-| 503    | `unavailable`   | Infra refused the key, didn't answer, or won't link to this app's origin | `cause`, in Infra's words |
+| Status | `reason`             | When                                                                     | Beside the message        |
+| ------ | -------------------- | ------------------------------------------------------------------------ | ------------------------- |
+| 400    | `invalid`            | `to` isn't a page of the app's own, or the slug isn't one                | `issues`                  |
+| 401    | `logged-out`         | No one's logged in                                                       |                           |
+| 403    | `not-permitted`      | Their role can't change the team                                         | `area`, `level`           |
+| 403    | `read-only`          | Asked with a token that may only read                                    |                           |
+| 403    | `email-login-needed` | Asked from a session a link Claude or a token made started               |                           |
+| 403    | `above-you`          | The person's role can do more than theirs                                |                           |
+| 404    | `not-listed`         | No one on the list has that slug                                         |                           |
+| 429    | `rate-limited`       | One of Infra's limits                                                    | `retry_after`, `limit`    |
+| 503    | `unavailable`        | Infra refused the key, didn't answer, or won't link to this app's origin | `cause`, in Infra's words |
+
+### A login link from Claude or a token
+
+A link is a whole browser's session, with neither a token's scopes nor
+`inBrowser`'s limits. Left at that, a token that leaked, or Claude steered
+by a page it read, could make a link, open it, and from that browser make
+another API token or let another Claude in, and revoking the first would
+leave the second. So a link one of them makes is tied to it:
+
+- **It's kept until it's used** (`auth.login_links`): its token's
+  SHA-256, the API token's or Claude's connection's ID (`made_through`)
+  and whose it is (`made_by`), until Infra stops taking it. A link someone
+  makes in a browser, and a login email's, has no row.
+- **The session it starts is theirs too.** `/auth/verify` claims the row
+  as the session starts, in the session's own transaction (`claimLink`,
+  from `logIn`), and the session keeps `made_through` and `made_by`
+  (`auth.sessions`).
+- **It can't make a link, an API token or let Claude in**
+  (`loggedInThemselves`, 403 `email-login-needed`), so what Claude or a
+  token made never leads past one session. Everything else its person may
+  do, it does. They log out and log in with their email, and the new
+  session may: each screen that would have done one of them says so in
+  place of the refusal, with a Log out button, and the page they're on
+  then asks them to log in (`frontend/components/site/email-login-needed.tsx`).
+- **Ending what made it ends it.** Revoking the token
+  (`revokeApiToken`), ending Claude's connection on the account page, and
+  taking the token's or the connection's person off the team
+  (`endWaysIn`, `../users/sync.ts`) end the sessions its links started,
+  whoever's they are, and cancel its links not used yet
+  (`endWhatWasMadeThrough`, `endWhatWasMadeBy`), which `/auth/verify`
+  then refuses, 400 `link-cancelled`. The links are cancelled before the
+  sessions end, in one transaction, and a link's row is claimed in its
+  session's, so one used meanwhile is either refused or its session
+  ended.
+- **Nothing else ends it early**: not the token running out, and not its
+  maker logging out. A session a browser started, from a link made there
+  or someone's own login, is ended only by itself, its person, or their
+  being taken off the team, as it was.
+- **Why one step, and not every step after it**: the session can't make a
+  token, a link or a connection, so there's nothing past it to follow.
+  Following every step instead would need to know which session allowed
+  each of Claude's connections, and Infra keeps those, naming none to the
+  app when one is allowed.
 
 ## The session and its cookie
 
@@ -304,7 +350,7 @@ test hands its own.
   than asking Infra, so one Claude already holds as that row can work
   until it runs out.
 
-## The four checks
+## The checks
 
 Every route under `/api` takes one of the first three (`logged-in.ts`),
 or is listed in `ANYONE`, which a test holds it to; "A route that needs
@@ -317,6 +363,7 @@ who a request is from.
 | `loggedIn`                | Anyone on the team                                                                           | The same five                                                | 401 `logged-out`, 403 `read-only`, 503 `unavailable`                                              |
 | `maybeLoggedIn`           | Everyone                                                                                     | `user`, `permissions` and `scopes`, each null for a visitor  | 503 `unavailable`, for a token alone                                                              |
 | `inBrowser`               | After one of the first two, only a browser's session                                         | Nothing                                                      | 403 `browser-only`                                                                                |
+| `loggedInThemselves`      | After one of the first two, anything but a session a link Claude or a token made started     | Nothing                                                      | 403 `email-login-needed`                                                                          |
 
 - **Who's asking is worked out the same way for all of them**
   (`whoIsAsking`). An `Authorization: Bearer` header comes first: a token
@@ -324,9 +371,12 @@ who a request is from.
   Claude's. A request with a token is the token's whatever cookie it
   carries, so one with a bad token is nobody's, even beside a good cookie.
   Without the header, it's the `session` cookie.
-- **`user`** is the `TeamMember`. **`session`** is `{ id }`: a browser's
-  session's ID, or `agent` or `api-token` for a token, which no session's
-  ID ever is. **`logged_in_with`** is `session`, `agent` or `token`.
+- **`user`** is the `TeamMember`. **`session`** is `{ id, made_through }`:
+  a browser's session's ID, or `agent` or `api-token` for a token, which
+  no session's ID ever is, and the token's or connection's ID whose link
+  started it, or null. **`logged_in_with`** is `session`, `agent` or
+  `token`, and **`credential_id`** a token's request's Claude connection
+  or API token ID, null for a browser's.
   **`scopes`** is what the request was let do: both `read` and `act` for a
   browser, and what a token was given.
 - **`permitted` checks the person, then the token.** A `GET` or a `HEAD`
@@ -352,9 +402,14 @@ who a request is from.
   `session` or `logged_in_with`; `scopes` is null for a visitor.
 - **`inBrowser` is for what a token must never do**: see where someone is
   logged in or log a browser out, see Claude's connections, end one or
-  allow Claude in, make, list or revoke API tokens, and make someone a
-  login link. So a token that leaks can't make itself another, or a
-  browser's session, or lock anyone out.
+  allow Claude in, and make, list or revoke API tokens. So a token that
+  leaks can't make itself another, or lock anyone out.
+- **`loggedInThemselves` is for what makes a way in**: making a login
+  link, making an API token and allowing Claude in. Its own check is the
+  session's `made_through`, so it passes a token, which `inBrowser` or the
+  route's scopes hold, and refuses a browser whose session a link Claude
+  or a token made started ([A login link from Claude or a
+token](#a-login-link-from-claude-or-a-token)).
 - **`requirementOf(handler)`** answers a `permitted` middleware's area
   and level. The test that every route says who may call it reads it, and
   so does the MCP's `list_routes`.
@@ -381,7 +436,8 @@ Two kinds, each acting as one of the team, each sent as
   again. `apiTokenUser` refuses one that isn't shaped like a token before
   it costs a query, then one that has run out, or whose person is
   deactivated, off the list or listed with another address, and notes
-  `last_used_at`, at most once a minute. Revoking deletes the row. A token
+  `last_used_at`, at most once a minute. Revoking deletes the row, and
+  ends the sessions the login links it made started. A token
   that has run out stays listed until it's revoked, so a script that
   stopped working says why. Its routes are the account's
   (`backend/account/routes.ts`), each behind `inBrowser`.
@@ -471,10 +527,13 @@ its dry run.
 - `routes.ts`: the four routes.
 - `login.ts`: `mayLogIn` and `logIn`.
 - `login-links.ts`: `makeLoginLink`, a login link for someone on the team,
-  which `../users/routes.ts` answers.
+  which `../users/routes.ts` answers, and `auth.login_links`, a link
+  Claude or a token made: `claimLink` as it's used, and
+  `endWhatWasMadeThrough` and `endWhatWasMadeBy`, which end what such
+  links started.
 - `sessions.ts`: the sessions' operations, with `TeamRow` and
   `TeamMember`.
-- `logged-in.ts`: the cookie and the four checks.
+- `logged-in.ts`: the cookie and the checks.
 - `app.ts`: the app's own: `ACCESS`, the team and what each role may do,
   which the owner's setup sets, and `OTHERS`, whoever else logs in.
 - `access.ts`: the template's: what the team and a role are, and the

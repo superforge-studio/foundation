@@ -1,7 +1,8 @@
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { agent_allow, MCP_PATH } from "@/utilities/schemas/agents"
-import { inBrowser, loggedIn } from "../auth/logged-in"
+import { inBrowser, loggedIn, loggedInThemselves } from "../auth/logged-in"
+import { endWhatWasMadeThrough } from "../auth/login-links"
 import type { ApiEnvironment } from "../context"
 import { failure, validated } from "../failures"
 import { requestOrigin } from "../infra"
@@ -12,7 +13,10 @@ import { requestOrigin } from "../infra"
 // account page. Infra logs Claude in (through `@superforge/infra`, infra/); these tell it who
 // allowed what. Anyone on the team, logged in on a browser, may, for
 // themselves (`loggedIn`, `inBrowser`): a token can't allow another, or
-// see the connections. What Claude then may do is what both their role
+// see the connections. Nor can a browser whose session a login link Claude
+// or a token made started, until its person logs in with their email
+// (`loggedInThemselves`): Infra keeps the connections, so the app can't
+// end one along with what made that link. What Claude then may do is what both their role
 // and what they allowed let it (auth/logged-in.ts).
 
 // Whether a request Claude made is for this app's own MCP, at its origin
@@ -51,6 +55,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
         "/connect/:request_id",
         loggedIn,
         inBrowser,
+        loggedInThemselves,
         validated("param", request_path),
         async (context) => {
             const { request_id } = context.req.valid("param")
@@ -76,6 +81,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
         "/connect/:request_id/allow",
         loggedIn,
         inBrowser,
+        loggedInThemselves,
         validated("param", request_path),
         validated("json", agent_allow),
         async (context) => {
@@ -170,7 +176,9 @@ export const agentRoutes = new Hono<ApiEnvironment>()
     })
 
     // Ends one of their own connections: Claude can't refresh it, and what
-    // it holds runs out within minutes
+    // it holds runs out within minutes. The sessions the login links it
+    // made started end now, whoever's they are, and its links not used yet
+    // are cancelled (auth/login-links.ts)
     .delete(
         "/account/connections/:connection_id",
         loggedIn,
@@ -192,9 +200,14 @@ export const agentRoutes = new Hono<ApiEnvironment>()
             }
             const ended = await infra.endAgentConnection(connection_id)
             if (ended.ok) {
+                const sessions_ended = await endWhatWasMadeThrough(
+                    context.var.database,
+                    connection_id
+                )
                 console.info("Claude's connection ended", {
                     user_id: user.id,
-                    connection_id
+                    connection_id,
+                    sessions_ended
                 })
                 return context.json({ ended: true as const }, 200)
             } else if (ended.error.reason === "unavailable") {

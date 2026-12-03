@@ -77,18 +77,28 @@ export const TEAM_ROW_COLUMNS = {
 }
 
 /**
+ * What started a session that a login link Claude or an API token made
+ * started: that token's or Claude's connection's ID, and whose it is
+ * (login-links.ts)
+ */
+export type MadeThrough = { made_through: string; made_by: string }
+
+/**
  * Starts a session for this user, ending the one this browser had
  * (`replacing`, its cookie's token), and answers its token, for the
  * cookie. Their sessions that have run out are cleared away with it. A
  * user who never logs in again leaves theirs, which no request accepts
  * (`liveSession`): the `prune-sessions` job deletes them once there are
- * enough to matter (jobs.ts). `user_agent` is the browser's, for the account page.
+ * enough to matter (jobs.ts). `user_agent` is the browser's, for the
+ * account page, and `made` what made the link it started from, if Claude
+ * or an API token did, or null.
  */
 export async function startSession(
     database: Database,
     user_id: string,
     replacing: string | undefined,
-    user_agent: string | null
+    user_agent: string | null,
+    made: MadeThrough | null
 ) {
     if (replacing !== undefined) {
         await endSession(database, replacing)
@@ -102,6 +112,8 @@ export async function startSession(
         token_hash: await sha256(token),
         user_id,
         user_agent,
+        made_through: made?.made_through ?? null,
+        made_by: made?.made_by ?? null,
         expires_at: fromNow(SESSION_LIFETIME)
     })
     return token
@@ -115,8 +127,10 @@ export async function endSession(database: Database, token: string) {
 }
 
 /**
- * The live session behind this token, with its user's row, its id, and
- * whether it's been long enough since it was renewed to renew it again;
+ * The live session behind this token, with its user's row, its id, what
+ * made the link it started from, if Claude or an API token did
+ * (`made_through`), and whether it's been long enough since it was
+ * renewed to renew it again;
  * undefined for a token with none, one that has run out, or one whose
  * person has been deactivated. Whether they're still on the list is the
  * middleware's to say (logged-in.ts).
@@ -126,6 +140,7 @@ export async function liveSession(database: Database, token: string) {
         .select({
             user: TEAM_ROW_COLUMNS,
             token_hash: sessions.token_hash,
+            made_through: sessions.made_through,
             // A comparison, so Postgres answers a boolean
             renewable: sql<boolean>`${sessions.expires_at} < ${RENEW_BEFORE}`
         })

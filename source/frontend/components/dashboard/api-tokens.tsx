@@ -5,6 +5,10 @@ import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import {
+    EmailLoginNeeded,
+    needsEmailLogin
+} from "@/frontend/components/site/email-login-needed"
+import {
     type AccountApiToken,
     accountTokensQuery,
     makeApiToken,
@@ -318,7 +322,7 @@ function MakeTokenForm({
 
     const problem = invalid
         ? "Give it a name, at most 80 characters, to know what holds it."
-        : make.error !== null
+        : make.error !== null && !needsEmailLogin(make.error)
           ? `That didn't make a token: ${failureOf(make.error).message}.`
           : null
 
@@ -370,6 +374,9 @@ function MakeTokenForm({
             >
                 {problem}
             </p>
+            {needsEmailLogin(make.error) && (
+                <EmailLoginNeeded to="make an API token" />
+            )}
             <Button
                 type="submit"
                 disabled={make.isPending}

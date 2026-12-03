@@ -9,6 +9,7 @@ import {
     type ApiTokenCreation
 } from "@/utilities/schemas/api-tokens"
 import { type Access, listedAs, listing } from "./access"
+import { endWhatWasMadeThrough } from "./login-links"
 import { TEAM_ROW_COLUMNS, type TeamMember } from "./sessions"
 import { randomCharacters, sha256 } from "./tokens"
 
@@ -97,27 +98,32 @@ export async function listApiTokens(database: Database, user_id: string) {
 
 /**
  * Revokes one of someone's tokens, never another person's, by deleting it,
- * so the next request with it is refused.
+ * so the next request with it is refused, and ends the sessions the login
+ * links it made started, whoever's they are, and its links not used yet
+ * (login-links.ts). Answers how many sessions that ended.
  */
 export async function revokeApiToken(
     database: Database,
     user_id: string,
     id: string
-): AsyncOperationResult<null, "not-found"> {
-    const revoked = await database
-        .delete(api_tokens)
-        .where(and(eq(api_tokens.user_id, user_id), eq(api_tokens.id, id)))
-        .returning({ id: api_tokens.id })
-    if (revoked.length === 0) {
-        return { ok: false, error: "not-found" }
-    } else {
-        return { ok: true, data: null }
-    }
+): AsyncOperationResult<{ sessions_ended: number }, "not-found"> {
+    return await database.transaction(async (transaction) => {
+        const revoked = await transaction
+            .delete(api_tokens)
+            .where(and(eq(api_tokens.user_id, user_id), eq(api_tokens.id, id)))
+            .returning({ id: api_tokens.id })
+        if (revoked.length === 0) {
+            return { ok: false, error: "not-found" }
+        } else {
+            const sessions_ended = await endWhatWasMadeThrough(transaction, id)
+            return { ok: true, data: { sessions_ended } }
+        }
+    })
 }
 
 /**
  * Whom a token acts as, with the names and role ./app.ts lists them with,
- * and what it may do, or undefined when it isn't a live token, or its
+ * what it may do and its ID, or undefined when it isn't a live token, or its
  * person is no longer on the team: they must still be listed in
  * ./app.ts, by their slug with their address (`listedAs`), as Claude's
  * person must, so a token stops working the moment they're taken off, or
@@ -162,7 +168,7 @@ export async function apiTokenUser(
     } else {
         await noteUse(database, found.id)
         const user: TeamMember = { ...found.user, ...listing(listed) }
-        return { user, scopes: found.scopes }
+        return { user, scopes: found.scopes, api_token_id: found.id }
     }
 }
 

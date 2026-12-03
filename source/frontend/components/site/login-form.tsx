@@ -287,6 +287,10 @@ export function whatWentWrong(failure: ApiFailure) {
             return "That code has stopped working. Send a new one."
         case "no-link":
             return "That link has expired or was already used. Enter your email and we'll send a new one."
+        case "link-cancelled":
+            // Claude or the API token that made it was ended first
+            // (backend/auth/login-links.ts)
+            return "That link was cancelled. Ask whoever sent it for a new one, or enter your email to log in."
         case "not-listed":
             // What the API says (backend/auth/others.ts, `NOT_LISTED`)
             return "This address can't log in here. Ask whoever runs this app to add you to the team."

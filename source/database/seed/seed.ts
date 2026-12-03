@@ -9,7 +9,13 @@ import { folderStore } from "@/database/storage/folder"
 import { seedAnalyticsEvents, seedAnalyticsVisits } from "./analytics"
 import { APP_SEEDERS, APP_UNSEEDED, appSampleRuns } from "./app"
 import { keepSampleFiles, seedFiles, seedFolders } from "./files"
-import { seedApiTokens, seedSessions, seedUsers, teamAdded } from "./users"
+import {
+    seedApiTokens,
+    seedLoginLinks,
+    seedSessions,
+    seedUsers,
+    teamAdded
+} from "./users"
 
 /**
  * Sample rows for this checkout's database, so a dev server has something
@@ -50,6 +56,7 @@ const SEEDERS: Seeder[] = [
     seedUsers,
     seedSessions,
     seedApiTokens,
+    seedLoginLinks,
     seedFolders,
     seedFiles,
     seedAnalyticsVisits,

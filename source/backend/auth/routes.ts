@@ -143,6 +143,7 @@ export const authRoutes = new Hono<ApiEnvironment>()
         if (verified.ok) {
             const logged_in = await logIn(context.var.database, {
                 email: verified.data.address,
+                link: "token" in proof ? proof.token : null,
                 replacing: sessionToken(context),
                 user_agent: visitorBrowser(context),
                 access: context.var.access,
@@ -152,6 +153,15 @@ export const authRoutes = new Hono<ApiEnvironment>()
                 // Not one of the team: whoever else logs in, if anyone
                 // does, or refused (./others.ts)
                 return await OTHERS.logIn(context, verified.data.address)
+            } else if (!logged_in.ok && logged_in.error === "cancelled") {
+                // Claude or an API token made it, and was ended before it
+                // was used (./login-links.ts)
+                return failure(
+                    context,
+                    400,
+                    "link-cancelled",
+                    "This link was cancelled: ask for a new one"
+                )
             } else if (!logged_in.ok) {
                 // Their row comes back only once Infra has ended Claude's
                 // connections as it, and Infra didn't
@@ -172,13 +182,15 @@ export const authRoutes = new Hono<ApiEnvironment>()
             if (replaced !== undefined) {
                 await OTHERS.logOut(context, replaced)
             }
-            const { user, token } = logged_in.data
+            const { user, token, made_through } = logged_in.data
             setSessionCookie(context, token)
             // How, so a login from a link someone made for them
-            // (../users/routes.ts) can be told from one they started
+            // (../users/routes.ts) can be told from one they started, and
+            // one Claude or an API token made, by which
             console.info("Logged in", {
                 user_id: user.id,
-                with: "token" in proof ? "link" : "code"
+                with: "token" in proof ? "link" : "code",
+                ...(made_through === null ? {} : { made_through })
             })
             return context.json(
                 {

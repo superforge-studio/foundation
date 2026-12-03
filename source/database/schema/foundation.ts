@@ -87,10 +87,58 @@ export const sessions = auth.table(
         // The browser it's in, as it said (its User-Agent), so the account
         // page can say where someone is logged in
         user_agent: text(),
+        // For a session a login link Claude or an API token made started:
+        // that token's or Claude's connection's ID, and whose it is. Ending
+        // either, or taking its person off the team, ends the session; and
+        // until its person logs in with their email, it can't make a login
+        // link, an API token or let Claude in (backend/auth/README.md, "A
+        // login link from Claude or a token"). Null for one they started
+        // themselves, or from a link someone made in a browser.
+        made_through: uuid(),
+        made_by: uuid().references(() => users.id, { onDelete: "cascade" }),
         expires_at: timestamp().notNull(),
         created_at: timestamp().notNull().defaultNow()
     },
-    (table) => [index("sessions_user_id_index").on(table.user_id)]
+    (table) => [
+        index("sessions_user_id_index").on(table.user_id),
+        index("sessions_made_through_index")
+            .on(table.made_through)
+            .where(sql`${table.made_through} is not null`),
+        index("sessions_made_by_index")
+            .on(table.made_by)
+            .where(sql`${table.made_by} is not null`),
+        check(
+            "sessions_made_check",
+            sql`(${table.made_through} is null) = (${table.made_by} is null)`
+        )
+    ]
+)
+
+// A login link Claude or an API token made, until it's used or runs out
+// (backend/auth/login-links.ts): only its token's SHA-256, what it was made
+// through and whose that is, so the session it starts is that one's too
+// (`sessions.made_through`). Ending what made it, or taking its person off
+// the team, cancels it, so it logs no one in. A link someone made in a
+// browser, or the one a login email holds, has no row.
+export const login_links = auth.table(
+    "login_links",
+    {
+        token_hash: text().primaryKey(),
+        made_through: uuid().notNull(),
+        made_by: uuid()
+            .notNull()
+            .references(() => users.id, { onDelete: "cascade" }),
+        // When Infra stops taking it, after which it's deleted
+        expires_at: timestamp().notNull(),
+        // When what made it was ended, if it was before the link was used
+        cancelled_at: timestamp(),
+        created_at: timestamp().notNull().defaultNow()
+    },
+    (table) => [
+        index("login_links_made_through_index").on(table.made_through),
+        index("login_links_made_by_index").on(table.made_by),
+        index("login_links_expires_at_index").on(table.expires_at)
+    ]
 )
 
 // A token one of the business's own people made on their account page, for
