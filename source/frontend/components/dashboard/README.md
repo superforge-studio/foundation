@@ -228,15 +228,17 @@ writes its own.
   part, like a form's on its card, is an `h3`, with `sectionHeading` or
   `font-medium text-sm`.
 
-**`tests/layout.test.ts` holds a screen to this.** Every file under this
-folder or `routes/admin/` that imports `layout.tsx` fails it when it
-writes a screen's column by hand (`mx-auto` with a `max-w-*`), a box with
-a border and no background, a card's classes by hand, an `h1`, or an `h2`
-that isn't `sectionHeading`. A file that doesn't import `layout.tsx` yet,
-like a screen written before it, isn't read until it does: moving a
-screen onto the pieces is a change of its own. A line the rules shouldn't
-hold to says why, on it or in the three lines above it, as the sidebar's
-group names do in `shell.tsx`:
+**`tests/layout.test.ts` holds every screen to this.** Every `.tsx` file
+under this folder or `routes/admin/` but `layout.tsx` itself, the
+template's and the app's own alike, fails it when it writes a screen's
+column by hand (`mx-auto` with a `max-w-*`), a box with a border and no
+background, a card's classes by hand, an `h1`, or an `h2` that isn't
+`sectionHeading`, whether it imports `layout.tsx` or not: a screen drawn
+by hand fails the day it's written, not the day it moves onto the pieces.
+A line the rules shouldn't hold to says why, on it or in the three lines
+above it, as the sidebar's group names do in `shell.tsx`, the way in
+before the frame does in `gate.tsx`, and the notifications' prompt over
+the screen in `notifications-prompt.tsx`:
 
 ```tsx
 // layout-exception: a group's name in the sidebar, not a part of a screen

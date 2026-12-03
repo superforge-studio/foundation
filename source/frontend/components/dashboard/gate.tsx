@@ -46,11 +46,13 @@ function Notice({
     children: ReactNode
 }) {
     return (
+        // layout-exception: a page of its own, before the admin's frame
         <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 py-6 sm:py-10">
             <header>
                 <BusinessMark />
             </header>
             <section className="flex flex-col gap-6 sm:mt-10">
+                {/* layout-exception: the page's own title, outside the frame */}
                 <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight">
                     {heading}
                 </h1>
