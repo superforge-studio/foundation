@@ -2,13 +2,15 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, expect, test } from "vitest"
 
-// The admin's layout, kept: every file of the admin that draws with
-// ../layout.tsx's pieces draws its screen's frame, its surfaces and its
-// headings with them, never by hand, so no screen drifts from the rest. A
-// box with a border and no background shows the page through it beside
-// the cards around it, and a column of its own has its own width, padding
-// and gap. A file the pieces don't reach yet, like a screen written
-// before them, isn't read: it is once it imports them.
+// The admin's layout, kept: every file of the admin, each .tsx under
+// components/dashboard/ and routes/admin/ but ../layout.tsx itself, the
+// template's and an app's own alike, draws its screen's frame, its
+// surfaces and its headings with ../layout.tsx's pieces, never by hand, so
+// no screen drifts from the rest. A box with a border and no background
+// shows the page through it beside the cards around it, and a column of
+// its own has its own width, padding and gap. A file is read whether or
+// not it imports the pieces, so a screen drawn by hand fails here the day
+// it's written.
 //
 // A line the rules shouldn't hold to says why, on it or in the three lines
 // above it: `layout-exception: <why>`.
@@ -87,31 +89,28 @@ function filesUnder(folder: string): string[] {
         .map((name) => join(folder, name))
 }
 
-// The files the pieces reach: each that imports ../layout.tsx, but it
-const ON_THE_PIECES = [...filesUnder(DASHBOARD), ...filesUnder(ADMIN_ROUTES)]
+// Every file of the admin's, but the pieces themselves
+const ADMIN_FILES = [...filesUnder(DASHBOARD), ...filesUnder(ADMIN_ROUTES)]
     .filter((file) => file !== join(DASHBOARD, "layout.tsx"))
-    .filter((file) =>
-        /from "(\.\.?\/)+layout"|from "@\/frontend\/components\/dashboard\/layout"/.test(
-            readFileSync(file, "utf8")
-        )
-    )
     .map((file) => relative(SOURCE, file))
     .sort()
 
-test("the template's own screens are on the pieces", () => {
-    expect(ON_THE_PIECES).toEqual(
+test("the guard reads the admin's files, the template's own screens among them", () => {
+    expect(ADMIN_FILES).toEqual(
         expect.arrayContaining([
             "frontend/components/dashboard/account.tsx",
+            "frontend/components/dashboard/gate.tsx",
             "frontend/components/dashboard/overview.tsx",
             "frontend/components/dashboard/settings/screen.tsx",
             "frontend/components/dashboard/shell.tsx",
-            "frontend/routes/admin/account.tsx"
+            "frontend/routes/admin/account.tsx",
+            "frontend/routes/admin/route.tsx"
         ])
     )
 })
 
-describe("every file on the pieces keeps to them", () => {
-    test.each(ON_THE_PIECES)("%s", (file) => {
+describe("every file of the admin keeps to the pieces", () => {
+    test.each(ADMIN_FILES)("%s", (file) => {
         expect(brokenIn(readFileSync(join(SOURCE, file), "utf8"))).toEqual([])
     })
 })
