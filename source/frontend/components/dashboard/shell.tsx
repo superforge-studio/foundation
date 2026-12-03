@@ -4,6 +4,7 @@ import { ArrowLeft, type LucideIcon, Settings } from "lucide-react"
 import type { ReactNode } from "react"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
+import { Screen, ScreenHeader } from "./layout"
 import {
     PhoneTabs,
     phoneTabs,
@@ -23,11 +24,12 @@ import {
 // admin's sections are in ./navigation.ts, and README.md, beside this
 // file, has how a screen is built in it.
 
-/** Classes the dashboard's text buttons and headings share. */
+/** Classes the dashboard's text buttons share. */
 export const textButton =
     "font-medium text-foreground text-sm underline decoration-foreground/40 underline-offset-4 transition-colors hover:decoration-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
-export const sectionHeading =
-    "font-heading font-semibold text-base tracking-tight"
+// A part's heading, which ./layout.tsx draws: here too, where screens
+// written before it import it from
+export { sectionHeading } from "./layout"
 
 /** A dashboard's sections, in groups, which its sidebar moves between. */
 export type Navigation = readonly {
@@ -200,6 +202,7 @@ function SectionGroups({
                     className="flex flex-col gap-0.5"
                 >
                     {group !== undefined && (
+                        // layout-exception: a group's name in the sidebar, not a part of a screen
                         <h2 className="px-2.5 pb-1 font-medium text-muted-foreground text-xs">
                             {group}
                         </h2>
@@ -364,23 +367,15 @@ export function BackToList({
  */
 export function NotPermitted({ name }: { name: string }) {
     return (
-        <SinglePane>
-            <div className="flex flex-col gap-3">
-                <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                    Your role can't see {name}
-                </h1>
-                <p className="max-w-prose text-pretty text-muted-foreground">
-                    Each role on the team sees what the app's code gives it, in
-                    backend/auth/app.ts. Ask the owner if you need this.
-                </p>
-                <Link
-                    to="/admin/account"
-                    className="w-fit text-sm underline underline-offset-4"
-                >
-                    See what your role can do
-                </Link>
-            </div>
-        </SinglePane>
+        <Screen>
+            <ScreenHeader
+                title={`Your role can't see ${name}`}
+                description="Each role on the team sees what the app's code gives it, in backend/auth/app.ts. Ask the owner if you need this."
+            />
+            <Link to="/admin/account" className={cn(textButton, "w-fit")}>
+                See what your role can do
+            </Link>
+        </Screen>
     )
 }
 
@@ -392,32 +387,24 @@ export function NotPermitted({ name }: { name: string }) {
  */
 export function AdminNotFound() {
     return (
-        <SinglePane>
-            <div className="flex flex-col gap-3">
-                <p className="text-muted-foreground text-sm">404</p>
-                <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                    There's nothing here.
-                </h1>
-                <Link
-                    to="/admin"
-                    className="w-fit text-sm underline underline-offset-4"
-                >
-                    Back to the admin
-                </Link>
-            </div>
-        </SinglePane>
+        <Screen>
+            <ScreenHeader
+                title="There's nothing here"
+                description="No page of the admin is at this address."
+            />
+            <Link to="/admin" className={cn(textButton, "w-fit")}>
+                Back to the admin
+            </Link>
+        </Screen>
     )
 }
 
-/** A screen that isn't a list: the account, alone in the frame. */
+/**
+ * A screen that isn't a list, as screens written before ./layout.tsx
+ * draw one: `Screen` now, which new screens use.
+ */
 export function SinglePane({ children }: { children: ReactNode }) {
-    return (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex max-w-2xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-10">
-                {children}
-            </div>
-        </div>
-    )
+    return <Screen>{children}</Screen>
 }
 
 /** What a list says while it loads: rows to come, not a spinner. */

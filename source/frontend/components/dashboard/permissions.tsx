@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import type { TeamRole } from "@/backend/auth/access"
 import {
     AREA_NAMES,
@@ -5,6 +6,7 @@ import {
     type Level,
     type Permissions
 } from "@/utilities/permissions"
+import { card } from "./layout"
 import { roleName } from "./words"
 
 // What a role lets someone do, as the admin shows it: on their account,
@@ -21,7 +23,7 @@ const LEVEL_WORDS: Record<Level, string> = {
 /** Each area of the app, what it covers, and how much these allow of it. */
 export function AreaLevels({ permissions }: { permissions: Permissions }) {
     return (
-        <dl className="flex flex-col divide-y rounded-lg border text-sm">
+        <dl className={cn(card, "flex flex-col divide-y text-sm")}>
             {AREA_NAMES.map((area) => (
                 <div
                     key={area}
@@ -58,7 +60,7 @@ export function RoleLevels({
     roles: readonly { role: TeamRole; permissions: Permissions }[]
 }) {
     return (
-        <div className="overflow-x-auto rounded-xl border bg-card">
+        <div className={cn(card, "overflow-x-auto")}>
             <table className="w-full min-w-[20rem] text-sm">
                 <thead>
                     <tr className="border-b text-left text-muted-foreground text-xs">

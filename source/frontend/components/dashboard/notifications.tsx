@@ -3,7 +3,8 @@ import { useState } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { type PushState, usePush } from "@/frontend/notifications"
 import { SETTINGS } from "@/utilities/settings"
-import { sectionHeading, textButton } from "./shell"
+import { Section } from "./layout"
+import { textButton } from "./shell"
 
 // Notifications on someone's account page: where they stand in this
 // browser, turning them on and off, and a test, with what to do on an
@@ -55,40 +56,35 @@ export function Notifications() {
     const [outcome, setOutcome] = useState<Outcome | null>(null)
 
     return (
-        <section
-            aria-labelledby="notifications-heading"
-            className="flex flex-col gap-4"
-        >
-            <div className="flex flex-col gap-1">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                    <h2 id="notifications-heading" className={sectionHeading}>
-                        Notifications
-                    </h2>
-                    {state === "on" && (
-                        <button
-                            type="button"
-                            className={textButton}
-                            disabled={busy}
-                            onClick={async () => {
-                                setOutcome(null)
-                                await turnOff()
-                            }}
-                        >
-                            Turn off
-                        </button>
-                    )}
-                </div>
-                {state === null ? (
-                    <div
+        <Section
+            title="Notifications"
+            note={
+                state === null ? (
+                    // What this browser can do, being asked
+                    <span
                         aria-hidden
-                        className="h-5 w-64 animate-pulse rounded bg-muted motion-reduce:animate-none"
+                        className="inline-block h-4 w-64 max-w-full animate-pulse rounded-md bg-muted align-middle motion-reduce:animate-none"
                     />
                 ) : (
-                    <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                        {SAYS[state]}
-                    </p>
-                )}
-            </div>
+                    SAYS[state]
+                )
+            }
+            actions={
+                state === "on" && (
+                    <button
+                        type="button"
+                        className={textButton}
+                        disabled={busy}
+                        onClick={async () => {
+                            setOutcome(null)
+                            await turnOff()
+                        }}
+                    >
+                        Turn off
+                    </button>
+                )
+            }
+        >
             {state === "install-first" && <HomeScreenSteps />}
             {state === "off" && (
                 <Button
@@ -131,7 +127,7 @@ export function Notifications() {
                     {OUTCOMES[outcome]}
                 </p>
             )}
-        </section>
+        </Section>
     )
 }
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { cn } from "cn"
 import { Lock, LogOut, Monitor, Smartphone } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/frontend/components/primitives/button"
@@ -12,11 +13,12 @@ import { failureOf } from "@/frontend/queries/failures"
 import type { Permissions } from "@/utilities/permissions"
 import { ApiTokens } from "./api-tokens"
 import { Connections } from "./connections"
+import { card, Parts, Section, Skeleton } from "./layout"
 import { RoleMark, useNow } from "./marks"
 import { Notifications } from "./notifications"
 import { AreaLevels } from "./permissions"
 import { CopyPrompt } from "./prompt"
-import { sectionHeading, textButton } from "./shell"
+import { textButton } from "./shell"
 import { describeBrowser, isHandheld, moment, ROLE_NAMES, since } from "./words"
 
 // Someone's own account, whatever their role, which their name at the
@@ -34,14 +36,14 @@ export function AccountPanel({
     permissions: Permissions
 }) {
     return (
-        <div className="flex flex-col gap-10">
+        <Parts>
             <ListedDetails user={user} />
             <WhatYouCanDo user={user} permissions={permissions} />
             <Sessions />
             <Notifications />
             <Connections />
             <ApiTokens />
-        </div>
+        </Parts>
     )
 }
 
@@ -75,20 +77,16 @@ function ListedDetails({ user }: { user: SessionUser }) {
         }
     ]
     return (
-        <section
-            aria-labelledby="details-heading"
-            className="flex flex-col gap-4"
-        >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="details-heading" className={sectionHeading}>
-                    Your details
-                </h2>
+        <Section
+            title="Your details"
+            actions={
                 <span className="inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-muted-foreground text-xs">
                     <Lock aria-hidden className="size-3" />
                     Set in the app's code
                 </span>
-            </div>
-            <dl className="flex flex-col divide-y rounded-xl border bg-card">
+            }
+        >
+            <dl className={cn(card, "flex flex-col divide-y")}>
                 {rows.map(({ term, value, note }) => (
                     <div
                         key={term}
@@ -129,7 +127,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
                     the owner.
                 </p>
             )}
-        </section>
+        </Section>
     )
 }
 
@@ -146,18 +144,12 @@ function WhatYouCanDo({
     permissions: Permissions
 }) {
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className={sectionHeading}>What you can do</h2>
-                <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                    You're {user.role === "owner" ? "an" : "a"}{" "}
-                    {ROLE_NAMES[user.role].toLowerCase()}. Claude and your API
-                    tokens can do no more than this, and only as much as you let
-                    them.
-                </p>
-            </div>
+        <Section
+            title="What you can do"
+            note={`You're ${user.role === "owner" ? "an" : "a"} ${ROLE_NAMES[user.role].toLowerCase()}. Claude and your API tokens can do no more than this, and only as much as you let them.`}
+        >
             <AreaLevels permissions={permissions} />
-        </section>
+        </Section>
     )
 }
 
@@ -172,10 +164,10 @@ function Sessions() {
     const failed = end.error ?? others.error ?? leave.error
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                <h2 className={sectionHeading}>Where you're logged in</h2>
-                {has_others && (
+        <Section
+            title="Where you're logged in"
+            actions={
+                has_others && (
                     <button
                         type="button"
                         className={textButton}
@@ -186,19 +178,17 @@ function Sessions() {
                             ? "Logging out…"
                             : "Log out everywhere else"}
                     </button>
-                )}
-            </div>
+                )
+            }
+        >
             {sessions.isPending ? (
-                <div
-                    aria-hidden
-                    className="h-32 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-                />
+                <Skeleton className="h-32" />
             ) : sessions.isError ? (
                 <p role="alert" className="text-destructive text-sm">
                     Your sessions didn't load. Try again in a moment.
                 </p>
             ) : (
-                <ul className="flex flex-col divide-y rounded-lg border">
+                <ul className={cn(card, "flex flex-col divide-y")}>
                     {list.map((session) => {
                         const Icon = isHandheld(session.user_agent)
                             ? Smartphone
@@ -260,6 +250,6 @@ function Sessions() {
                 <LogOut aria-hidden />
                 {leave.isPending ? "Logging out…" : "Log out of this browser"}
             </Button>
-        </section>
+        </Section>
     )
 }

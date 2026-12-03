@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router"
+import { cn } from "cn"
 import { useId, useState } from "react"
 import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
 import type { Area } from "@/utilities/permissions"
+import { Card, card, Screen, ScreenHeader, Section } from "./layout"
 import { ADMIN_NAVIGATION } from "./navigation"
 import { PromptChip } from "./prompt"
 import { settingsShownTo } from "./settings/screen"
-import { sectionHeading } from "./shell"
 
 // The admin's Overview, where /admin opens: its home, which says the
 // dashboard is the business's to build, and how. It comes with the team,
@@ -66,92 +67,66 @@ export function OverviewScreen() {
     const settings = settingsShownTo(session.permissions).length > 0
 
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-6 sm:px-8 sm:py-10">
-                <header className="flex flex-col gap-2">
-                    <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                        Overview
-                    </h1>
-                    <p className="max-w-prose text-pretty text-muted-foreground">
-                        Your business's own dashboard, for the team listed in
-                        the app's code. It comes with the team and your account,
-                        and the rest is yours to build.
-                    </p>
-                </header>
+        <Screen>
+            <ScreenHeader
+                title="Overview"
+                description="Your business's own dashboard, for the team listed in the app's code. It comes with the team and your account, and the rest is yours to build."
+            />
 
-                <section
-                    aria-labelledby="build-heading"
-                    className="flex flex-col gap-5"
-                >
-                    <div className="flex flex-col gap-2">
-                        <h2 id="build-heading" className={sectionHeading}>
-                            Build your dashboard
-                        </h2>
-                        <p className="max-w-prose text-pretty text-muted-foreground text-sm leading-relaxed">
-                            Each section is a screen here, with routes in the
-                            API under it and a table in the database for what it
-                            keeps. Ask Claude Code for one: it builds all three
-                            and adds the section to the sidebar, in a pull
-                            request you merge.
-                        </p>
-                    </div>
-                    <NewSection />
-                </section>
+            <Section
+                title="Build your dashboard"
+                note="Each section is a screen here, with routes in the API under it and a table in the database for what it keeps. Ask Claude Code for one: it builds all three and adds the section to the sidebar, in a pull request you merge."
+            >
+                <NewSection />
+            </Section>
 
-                {suggestions.length > 0 && (
-                    <section
-                        aria-labelledby="already-heading"
-                        className="flex flex-col gap-3"
-                    >
-                        <h2 id="already-heading" className={sectionHeading}>
-                            Start from what the app already has
-                        </h2>
-                        <ul className="flex flex-col divide-y border-y">
-                            {suggestions.map((suggestion) => (
-                                <li
-                                    key={suggestion.name}
-                                    className="flex flex-col gap-2.5 py-4"
-                                >
-                                    <div className="flex flex-col gap-1">
-                                        <h3 className="font-medium text-sm">
-                                            {suggestion.name}
-                                        </h3>
-                                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                                            {suggestion.what}
-                                        </p>
-                                    </div>
-                                    <PromptChip prompt={suggestion.prompt} />
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                )}
-
-                <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                    {settings && (
-                        <>
-                            The team is in{" "}
-                            <Link
-                                to="/admin/settings"
-                                className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
+            {suggestions.length > 0 && (
+                <Section title="Start from what the app already has">
+                    <ul className={cn(card, "flex flex-col divide-y")}>
+                        {suggestions.map((suggestion) => (
+                            <li
+                                key={suggestion.name}
+                                className="flex flex-col gap-2.5 px-4 py-4 sm:px-5"
                             >
-                                Settings
-                            </Link>
-                            , the gear beside your name.{" "}
-                        </>
-                    )}
-                    Your name opens{" "}
-                    <Link
-                        to="/admin/account"
-                        className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
-                    >
-                        your account
-                    </Link>
-                    : the browsers you're logged in on, where you've let Claude
-                    in to work here as you, and your API tokens.
-                </p>
-            </div>
-        </div>
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="font-medium text-sm">
+                                        {suggestion.name}
+                                    </h3>
+                                    <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                                        {suggestion.what}
+                                    </p>
+                                </div>
+                                <PromptChip prompt={suggestion.prompt} />
+                            </li>
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                {settings && (
+                    <>
+                        The team is in{" "}
+                        <Link
+                            to="/admin/settings"
+                            className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
+                        >
+                            Settings
+                        </Link>
+                        , the gear beside your name.{" "}
+                    </>
+                )}
+                Your name opens{" "}
+                <Link
+                    to="/admin/account"
+                    className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
+                >
+                    your account
+                </Link>
+                : the browsers you're logged in on, where you've let Claude in
+                to work here as you, and your API tokens.
+            </p>
+        </Screen>
     )
 }
 
@@ -168,7 +143,7 @@ function NewSection() {
     const prompt = `Add a section to the admin for our ${word}: a list of them, with each one's details, kept in the app's database`
 
     return (
-        <div className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5">
+        <Card padded className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
                 <Label htmlFor={id}>What should it keep track of?</Label>
                 <Input
@@ -188,6 +163,6 @@ function NewSection() {
                 </p>
                 <PromptChip prompt={prompt} />
             </div>
-        </div>
+        </Card>
     )
 }

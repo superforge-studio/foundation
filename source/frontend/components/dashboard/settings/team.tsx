@@ -9,10 +9,11 @@ import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
 import { type Person, usersQuery } from "@/frontend/queries/users"
 import { allows, covers } from "@/utilities/permissions"
+import { card, Section, Skeleton, sectionHeading } from "../layout"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
 import { CopyPrompt, Step } from "../prompt"
-import { CouldNotLoad, initials, sectionHeading, textButton } from "../shell"
+import { CouldNotLoad, initials, textButton } from "../shell"
 import { ROLE_NAMES, since } from "../words"
 import { LoginLink } from "./login-link"
 
@@ -63,19 +64,12 @@ export function Team() {
     })
 
     return (
-        <section className="flex flex-col gap-4" aria-labelledby="team-heading">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="flex flex-col gap-1">
-                    <h2 id="team-heading" className={sectionHeading}>
-                        Team
-                    </h2>
-                    <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                        Who logs in to the admin. They're listed in the app's
-                        code, so adding someone or taking them off is a pull
-                        request, which Claude Code opens.
-                    </p>
-                </div>
-                {may_add && !adding && (
+        <Section
+            title="Team"
+            note="Who logs in to the admin. They're listed in the app's code, so adding someone or taking them off is a pull request, which Claude Code opens."
+            actions={
+                may_add &&
+                !adding && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -84,17 +78,15 @@ export function Team() {
                         <Plus aria-hidden />
                         Add someone
                     </Button>
-                )}
-            </div>
+                )
+            }
+        >
             {users.isPending ? (
-                <div
-                    aria-hidden
-                    className="h-40 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
-                />
+                <Skeleton className="h-40" />
             ) : users.isError ? (
                 <CouldNotLoad what="The team" onRetry={() => users.refetch()} />
             ) : (
-                <ul className="flex flex-col divide-y rounded-xl border bg-card">
+                <ul className={cn(card, "flex flex-col divide-y")}>
                     {people.map((person) => (
                         <TeamRow
                             key={person.id}
@@ -138,7 +130,7 @@ export function Team() {
                     <RoleLevels roles={roles} />
                 </div>
             )}
-        </section>
+        </Section>
     )
 }
 
@@ -290,7 +282,7 @@ function AddSomeone({
     return (
         <section
             aria-labelledby={`${ids}-title`}
-            className="flex flex-col gap-5 rounded-xl border bg-card p-5"
+            className={cn(card, "flex flex-col gap-5 p-4 sm:p-5")}
         >
             <div className="flex items-center justify-between gap-3">
                 <h3 id={`${ids}-title`} className={sectionHeading}>
@@ -348,7 +340,7 @@ function AddSomeone({
                                     onChange={() => setRole(value)}
                                     className="peer sr-only"
                                 />
-                                <span className="flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border px-3 text-muted-foreground text-sm transition-colors hover:text-foreground peer-checked:border-foreground peer-checked:font-medium peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                                <span className="flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border bg-transparent px-3 text-muted-foreground text-sm transition-colors hover:text-foreground peer-checked:border-foreground peer-checked:font-medium peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
                                     {ROLE_NAMES[value]}
                                 </span>
                             </label>

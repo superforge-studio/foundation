@@ -38,8 +38,8 @@ by a screen. A screen is what goes in its `<main>`.
   (`settingsShownTo`, `settings/screen.tsx`). On a phone, both are under
   More.
 - **The frame is the window's height and never scrolls.** A screen
-  scrolls itself, so its outermost element is `min-h-0 flex-1
-  overflow-y-auto`, or `Panes`, whose two halves each scroll.
+  scrolls itself, so its outermost element is `Screen` (`layout.tsx`),
+  or `Panes`, whose two halves each scroll.
 
 **The sections** are a `Navigation`: groups, each with its sections, each
 section its address (`to`), its `name`, its `icon` from `lucide-react`,
@@ -106,8 +106,8 @@ with one press and lands on the section of the admin it was made for,
 shown once (`backend/auth/README.md`, "A login link for someone").
 
 **A part of Settings** is a component of its own, with no props, which
-asks the API for what it shows and draws a `<section>` under an `h2`
-(`sectionHeading`), as `Team` does. It goes in `APP_SETTINGS_PARTS` with its
+asks the API for what it shows and draws a `Section` (`layout.tsx`), as
+`Team` does. It goes in `APP_SETTINGS_PARTS` with its
 `key` and the `area` its routes name.
 
 ## In front of a screen
@@ -159,8 +159,9 @@ them where they meant to go.
 4. **`pnpm dev` once**, which writes the route into
    `frontend/routeTree.gen.ts`. Until then a `Link` to it doesn't
    typecheck. Commit that file with the route.
-5. **Its components**, here, in a folder of its own once there are a few.
-   Draw with the shared pieces below before making a new one.
+5. **Its components**, here, in a folder of its own once there are a few,
+   laid out with `layout.tsx`'s pieces ("A screen's layout", below). Draw
+   with the shared pieces below before making a new one.
 6. **Its place in the sidebar**: a group in `APP_NAVIGATION` (`app.ts`),
    or a line in one, with the same `area` its routes name. That one line
    hides it from a role that can't read the area, and draws
@@ -171,6 +172,75 @@ them where they meant to go.
    at a phone's width and a computer's, in light and dark
    (`workbench/designing.md`), logged in as the owner and as the member.
    On a phone, the tabs, More, and a detail with the tabs hidden.
+
+## A screen's layout
+
+Every screen is drawn with `layout.tsx`'s pieces, so each has the same
+width, padding, spacing, headings and surfaces as the rest, and none
+writes its own.
+
+```tsx
+;<Screen width="wide">
+    <ScreenHeader
+        title="Bookings"
+        description="Every booking in the last 30 days."
+        actions={<Button onClick={book}>New booking</Button>}
+    />
+    <Parts busy={bookings.isPlaceholderData}>
+        <Section title="This week" note="Soonest first.">
+            <ul className={cn(card, "divide-y")}>{rows}</ul>
+        </Section>
+        <Section title="Cancelled">
+            <EmptyCard>Nothing cancelled in the last 30 days.</EmptyCard>
+        </Section>
+    </Parts>
+</Screen>
+```
+
+| Piece          | What it is                                                                                                                                                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Screen`       | A screen alone in the frame: it scrolls, centers its column, pads it, and keeps its children one gap apart. `width` is `page` (48rem, the default) for a column to read, a form or settings, or `wide` (72rem) for a report's tiles, tables and charts                           |
+| `ScreenColumn` | The same column without the scroll, for what scrolls already, like the detail beside a list in `Panes`. It's a container: what's in it lays itself out by its width (`@md:`, `@2xl:`), never the window's, since beside a list it's far narrower than the window                 |
+| `ScreenHeader` | The screen's title, its one `h1`, with a line under it (`description`), what acts on the whole screen beside them (`actions`), and what moves between its views under them (`children`, like tabs)                                                                               |
+| `ListHeader`   | The head of the list in `Panes`, above its rows: the screen's `h1` at a part's size, a line on what's in it, what acts on it (`actions`, like Add) and under them `children`, like a search box. The detail beside it is a `ScreenColumn` whose `ScreenHeader` takes `level={2}` |
+| `Section`      | A part of the screen: its `h2`, a line on what it shows or how it's counted (`note`), what acts on it (`actions`) and it                                                                                                                                                         |
+| `Parts`        | Several parts that go together, kept the screen's gap apart, dimmed and marked busy while what replaces them loads (`busy`)                                                                                                                                                      |
+| `Card`, `card` | The one surface a part draws on, with one corner, border and background. `card` is its classes, for a `ul`, a `dl` or a `table`'s box: `cn(card, "divide-y")`. `padded` for anything but rows                                                                                    |
+| `EmptyCard`    | A list with nothing in it yet: the card it would be on, and a line on what would fill it                                                                                                                                                                                         |
+| `Skeleton`     | What's loading, in its shape: a card's corner unless it's given a line's (`rounded-md`)                                                                                                                                                                                          |
+
+- **The screen spaces its parts, never a part itself.** `Screen` keeps its
+  children one gap apart, `gap-10`, so a part has no margin of its own. A
+  wrapper round several parts that isn't `Parts`, like a `div` that dims a
+  report while the next range loads, stops that gap at it, and the parts
+  inside it touch: wrap them in `Parts`.
+- **Inside a part, tighter**: a heading and its note `gap-1`, the head and
+  what's under it `gap-4`, so the space between parts is always larger
+  than the space inside one.
+- **Every box a part draws is on the card.** A box with a border and no
+  background shows the page through it, beside the cards round it, and a
+  card's classes by hand drift to another corner. A box that means another
+  background names it (`bg-muted` for something set apart, `bg-background`
+  for a field inset in a card, `bg-transparent` for an outline that shows
+  what it's on). Never a card inside a card.
+- **One title and one kind of heading.** The screen's title is
+  `ScreenHeader`'s, and each part's heading `Section`'s. A heading inside a
+  part, like a form's on its card, is an `h3`, with `sectionHeading` or
+  `font-medium text-sm`.
+
+**`tests/layout.test.ts` holds a screen to this.** Every file under this
+folder or `routes/admin/` that imports `layout.tsx` fails it when it
+writes a screen's column by hand (`mx-auto` with a `max-w-*`), a box with
+a border and no background, a card's classes by hand, an `h1`, or an `h2`
+that isn't `sectionHeading`. A file that doesn't import `layout.tsx` yet,
+like a screen written before it, isn't read until it does: moving a
+screen onto the pieces is a change of its own. A line the rules shouldn't
+hold to says why, on it or in the three lines above it, as the sidebar's
+group names do in `shell.tsx`:
+
+```tsx
+// layout-exception: a group's name in the sidebar, not a part of a screen
+```
 
 ## A list beside the one chosen
 
@@ -199,17 +269,18 @@ the right.
 
 ## The shared pieces
 
-| File              | What it's for                                                                                                                                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `SinglePane`, `ListLoading`, `CouldNotLoad`, and the classes `textButton` and `sectionHeading` |
-| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                       |
-| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                   |
-| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                   |
-| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                            |
-| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                            |
-| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                            |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                     |
-| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                      |
+| File              | What it's for                                                                                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                |
+| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
+| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                 |
+| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                             |
+| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                             |
+| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                      |
+| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                      |
+| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                      |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                               |
+| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                |
 
 - **`words.ts`** is where a screen gets its words, never a
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`
@@ -219,6 +290,7 @@ the right.
 ## Before it's done
 
 A screen changes what a person sees, so `PRODUCT.md`, `DESIGN.md` and
-`workbench/designing.md` apply to it as they do to a page. Every state is
+`workbench/designing.md` apply to it as they do to a page, and it's laid
+out with `layout.tsx`'s pieces ("A screen's layout"). Every state is
 drawn: loading as the screen's shape, never a spinner, a failure with a
 way to try again, and an empty one that says what would fill it.

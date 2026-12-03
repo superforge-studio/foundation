@@ -1,0 +1,286 @@
+import { cn } from "cn"
+import { type ReactNode, useId } from "react"
+
+// How a screen of the admin is laid out: the pieces every screen is drawn
+// with, so each has the same width, padding, spacing, headings and
+// surfaces, and none writes its own. A screen is a `Screen`, its title a
+// `ScreenHeader`, each part of it a `Section`, and what a part shows sits
+// on a `Card`. README.md, beside this file, has the rules, and
+// tests/layout.test.ts fails a screen drawn on these pieces that writes
+// its own frame, card or heading.
+
+/** The gap between a screen's parts: its header, then each section. */
+const PARTS_GAP = "gap-10"
+
+// A screen's widths: `page` for one column of reading, a form or settings,
+// and `wide` for a report, whose tiles, tables and charts want the room
+const WIDTHS = {
+    page: "max-w-3xl",
+    wide: "max-w-6xl"
+} as const
+
+/** How wide a screen's column runs, at most. */
+export type ScreenWidth = keyof typeof WIDTHS
+
+/**
+ * A screen of the admin, alone in the frame: it scrolls (the frame never
+ * does), centers its column at `width`, pads it, and spaces its children,
+ * the header and each section, one gap apart.
+ */
+export function Screen({
+    width = "page",
+    children
+}: {
+    width?: ScreenWidth
+    children: ReactNode
+}) {
+    return (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+            <ScreenColumn width={width}>{children}</ScreenColumn>
+        </div>
+    )
+}
+
+/**
+ * A screen's column without the scroll, for what scrolls already: the
+ * detail beside a list (`Panes`, in shell.tsx, scrolls each half). It's a
+ * container, so what's in it lays itself out by the column's width with
+ * `@md:` and the like, never by the window's: beside a list, a detail is
+ * far narrower than the window.
+ */
+export function ScreenColumn({
+    width = "page",
+    children
+}: {
+    width?: ScreenWidth
+    children: ReactNode
+}) {
+    return (
+        <div
+            className={cn(
+                "@container mx-auto flex w-full min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8",
+                PARTS_GAP,
+                WIDTHS[width]
+            )}
+        >
+            {children}
+        </div>
+    )
+}
+
+/**
+ * A screen's title, the one `h1` it has, with a line on what it is and,
+ * beside them, what acts on the whole screen, like a range or a button.
+ * Under them, `children`: what moves between views of it, like tabs. The
+ * detail beside a list passes `level={2}`: the list's `ListHeader` has the
+ * screen's `h1`, and the detail's title, as large, is the `h2` under it.
+ */
+export function ScreenHeader({
+    title,
+    description,
+    actions,
+    level = 1,
+    children
+}: {
+    title: ReactNode
+    description?: ReactNode
+    actions?: ReactNode
+    level?: 1 | 2
+    children?: ReactNode
+}) {
+    const Title = level === 1 ? "h1" : "h2"
+    return (
+        <header className="flex min-w-0 flex-col gap-5">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+                    <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
+                        {title}
+                    </Title>
+                    {description !== undefined && (
+                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                            {description}
+                        </p>
+                    )}
+                </div>
+                {actions !== undefined && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {actions}
+                    </div>
+                )}
+            </div>
+            {children}
+        </header>
+    )
+}
+
+/**
+ * The head of the list in `Panes` (shell.tsx), above its rows: the screen's
+ * `h1`, at a part's size, since the list is narrow and its rows are what it
+ * shows, a line on what's in it, what acts on it beside them, like Add, and
+ * under them `children`, like a search box. It doesn't scroll with the rows.
+ */
+export function ListHeader({
+    title,
+    description,
+    actions,
+    children
+}: {
+    title: ReactNode
+    description?: ReactNode
+    actions?: ReactNode
+    children?: ReactNode
+}) {
+    return (
+        <header className="flex shrink-0 flex-col gap-3 border-b px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                    <h1 className="text-balance font-heading font-semibold text-base tracking-tight">
+                        {title}
+                    </h1>
+                    {description !== undefined && (
+                        <p className="text-pretty text-muted-foreground text-xs">
+                            {description}
+                        </p>
+                    )}
+                </div>
+                {actions}
+            </div>
+            {children}
+        </header>
+    )
+}
+
+/** The classes of a part's heading, an `h2`, as `Section` draws it. */
+export const sectionHeading =
+    "font-heading font-semibold text-base tracking-tight"
+
+/**
+ * A part of a screen: its heading, a line on what it shows or how it's
+ * counted, what acts on it beside them, and it.
+ */
+export function Section({
+    title,
+    note,
+    actions,
+    className,
+    children
+}: {
+    title: ReactNode
+    note?: ReactNode
+    actions?: ReactNode
+    className?: string
+    children: ReactNode
+}) {
+    const heading = useId()
+    return (
+        <section
+            aria-labelledby={heading}
+            className={cn("flex min-w-0 flex-col gap-4", className)}
+        >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+                    <h2 id={heading} className={sectionHeading}>
+                        {title}
+                    </h2>
+                    {note !== undefined && (
+                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                            {note}
+                        </p>
+                    )}
+                </div>
+                {actions}
+            </div>
+            {children}
+        </section>
+    )
+}
+
+/**
+ * Several of a screen's parts that go together, kept the screen's gap
+ * apart, as they would be without it: a wrapper round parts that isn't
+ * one of these stops the screen's gap at it, and they touch. `busy` dims
+ * them, and marks them so, while what replaces them loads: a new range
+ * redraws only the numbers, and nothing on the screen moves.
+ */
+export function Parts({
+    busy = false,
+    children
+}: {
+    busy?: boolean
+    children: ReactNode
+}) {
+    return (
+        <div
+            aria-busy={busy || undefined}
+            className={cn(
+                "flex min-w-0 flex-col transition-opacity duration-150 motion-reduce:transition-none",
+                PARTS_GAP,
+                busy && "opacity-60"
+            )}
+        >
+            {children}
+        </div>
+    )
+}
+
+/**
+ * The classes of the screen's one surface, for an element that isn't a
+ * `div`, like a list (`cn(card, "divide-y")` on a `ul`): every box a part
+ * draws is on it, with the same corner and the card's background, never
+ * the page's showing through.
+ */
+export const card = "min-w-0 rounded-xl border bg-card text-card-foreground"
+
+/**
+ * What a part shows, on the screen's one surface: rows go straight in, and
+ * anything else asks for `padded`.
+ */
+export function Card({
+    padded = false,
+    className,
+    children
+}: {
+    padded?: boolean
+    className?: string
+    children: ReactNode
+}) {
+    return (
+        <div className={cn(card, padded && "p-4 sm:p-5", className)}>
+            {children}
+        </div>
+    )
+}
+
+/**
+ * A list on a card with nothing in it yet: the card it would be on, and a
+ * line that says what would fill it.
+ */
+export function EmptyCard({ children }: { children: ReactNode }) {
+    return (
+        <p
+            className={cn(
+                card,
+                "px-4 py-3 text-pretty text-muted-foreground text-sm"
+            )}
+        >
+            {children}
+        </p>
+    )
+}
+
+/**
+ * Where something will be once it loads, in its shape and size: a card's
+ * by default, a line of text's with `rounded-md` and a height. Never a
+ * spinner, and still under `prefers-reduced-motion`.
+ */
+export function Skeleton({ className }: { className?: string }) {
+    return (
+        <div
+            aria-hidden
+            className={cn(
+                "animate-pulse rounded-xl bg-muted motion-reduce:animate-none",
+                className
+            )}
+        />
+    )
+}

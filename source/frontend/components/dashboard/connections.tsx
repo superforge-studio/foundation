@@ -1,12 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { cn } from "cn"
 import { Bot } from "lucide-react"
 import {
     accountConnectionsQuery,
     endAgentConnection
 } from "@/frontend/queries/agents"
 import { failureOf } from "@/frontend/queries/failures"
+import { card, EmptyCard, Section, Skeleton } from "./layout"
 import { useNow } from "./marks"
-import { sectionHeading, textButton } from "./shell"
+import { textButton } from "./shell"
 import { moment, since } from "./words"
 
 // Where one of the business's own has let Claude in to the app's MCP, on
@@ -21,29 +23,20 @@ export function Connections() {
     const list = connections.data ?? []
 
     return (
-        <section className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1">
-                <h2 className={sectionHeading}>Claude</h2>
-                <p className="text-pretty text-muted-foreground text-sm">
-                    Where you've let Claude in to work here as you. Ask Claude
-                    to connect to this app, and it brings you here to allow it.
-                </p>
-            </div>
+        <Section
+            title="Claude"
+            note="Where you've let Claude in to work here as you. Ask Claude to connect to this app, and it brings you here to allow it."
+        >
             {connections.isPending ? (
-                <div
-                    aria-hidden
-                    className="h-16 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-                />
+                <Skeleton className="h-16" />
             ) : connections.isError ? (
                 <p role="alert" className="text-destructive text-sm">
                     Your connections didn't load. Try again in a moment.
                 </p>
             ) : list.length === 0 ? (
-                <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground text-sm">
-                    Claude isn't connected yet.
-                </p>
+                <EmptyCard>Claude isn't connected yet.</EmptyCard>
             ) : (
-                <ul className="flex flex-col divide-y rounded-lg border">
+                <ul className={cn(card, "flex flex-col divide-y")}>
                     {list.map((connection) => (
                         <li
                             key={connection.id}
@@ -91,6 +84,6 @@ export function Connections() {
                     again in a moment.
                 </p>
             )}
-        </section>
+        </Section>
     )
 }
