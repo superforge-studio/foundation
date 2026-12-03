@@ -88,8 +88,11 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
   A role that reads none has no gear, and Settings draws `NotPermitted`.
 - **Your account**, `/admin/account` (`routes/admin/account.tsx`,
   `account.tsx`), everyone's own: who they're listed as, what their role
-  lets them do, the browsers they're logged in on, where they've let
-  Claude in (`connections.tsx`) and their API tokens (`api-tokens.tsx`).
+  lets them do, the browsers they're logged in on, notifications in this
+  browser (`notifications.tsx`, `frontend/notifications/`), where they've
+  let Claude in (`connections.tsx`) and their API tokens (`api-tokens.tsx`).
+  The admin asks once on each device to turn notifications on, when the
+  app's settings say to (`notifications-prompt.tsx`).
 
 **The team is listed in code, so Settings changes no one.** It lists
 everyone `auth/app.ts` has listed, owners first, and those taken off last,

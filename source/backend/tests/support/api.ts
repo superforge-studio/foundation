@@ -4,6 +4,7 @@ import type { Access, TeamEntry } from "@/backend/auth/access"
 import { ACCESS } from "@/backend/auth/app"
 import type { ApiEnvironment } from "@/backend/context"
 import { standInInfra } from "@/backend/infra"
+import { keptPushes } from "@/backend/push/tests/support/kept"
 import type { Locate } from "@/backend/visits/location"
 import { queuedRuns } from "@/backend/workflows/tests/support/queued"
 import { recordedWorkflows } from "@/backend/workflows/tests/support/recorded"
@@ -35,7 +36,8 @@ const NOWHERE: Locate = () => null
  * (`infra_using`), so nothing keeps a comment until a test says it calls
  * Infra with a key, no one on the team until the
  * test logs someone in, visitors remembered as the template ships (`remember`), none of them
- * placed, no webhook sources, and this app's own stand-ins (./app.ts): what a route's test calls, through the typed client
+ * placed, no webhook sources, notifications kept rather than sent to a
+ * push service (`pushed`), and this app's own stand-ins (./app.ts): what a route's test calls, through the typed client
  * (`client.api.health.$get()`), or `api.request(path)` for a path no route
  * declares. Anything in `replacing` goes on `context` in place of the
  * test's own. Call it inside a test.
@@ -45,6 +47,7 @@ export async function testApi(
 ) {
     const store = memoryStore()
     const recorded = recordedWorkflows()
+    const pushes = keptPushes()
     // The test's own team, which `logInAs` adds to, so logging someone in
     // lists them, as the code would
     const given = replacing.access ?? NOBODY
@@ -60,6 +63,7 @@ export async function testApi(
         visitor_mode: replacing.visitor_mode ?? REMEMBER,
         locate: replacing.locate ?? NOWHERE,
         webhook_sources: replacing.webhook_sources ?? [],
+        push: replacing.push ?? pushes.send,
         ...own.variables
     }
     const api = apiWith(() => variables)
@@ -79,6 +83,9 @@ export async function testApi(
         retried: recorded.retried,
         runs: recorded.runs,
         queued: () => queuedRuns(variables.database),
+        // The notifications the routes sent, each with the browser it was
+        // for, kept rather than sent to a push service
+        pushed: pushes.sent,
         // What this app's own stand-ins kept, for a test to read
         ...own.looks
     }

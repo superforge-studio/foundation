@@ -25,7 +25,10 @@
 //   keeps as written. The Postgres schema already says who sees a table, so
 //   its name never repeats it (`auth.sessions`).
 // - A single value the server keeps for itself, like a day's salt, is a
-//   file in the Storage bucket (storage/files.ts), not a table of one row.
+//   file in the Storage bucket (storage/files.ts), not a table of one row,
+//   unless every server has to agree on it as it's first made: a row with
+//   its name as its primary key settles that, as Web Push's keys are
+//   (`internal.push_keys`).
 // - Our own rows are keyed by a uuid (`id()` in columns.ts), which Postgres
 //   makes, and a column that points at one is a `uuid()`, or by what makes
 //   them unique when that's natural, like a session by its token's hash.
@@ -45,7 +48,8 @@
 //     apart so a read-only role can leave them out. A table here is
 //     `auth.table(...)`. The login codes aren't here: Infra keeps them.
 //   - `internal`: the rest of the machinery, what no person sees, like
-//     the webhooks' deliveries or rate limits. A table here is
+//     the webhooks' deliveries, rate limits, or where each browser takes
+//     its notifications and the keys that sign them. A table here is
 //     `internal.table(...)`.
 //   - `dbos`: DBOS's own tables, the workflows' runs and their steps
 //     (backend/workflows/), which it makes and migrates itself. Nothing

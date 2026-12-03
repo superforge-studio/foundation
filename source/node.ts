@@ -65,11 +65,15 @@ function nameFileRequest(method: string, request_path: string) {
  * (`s-maxage`): a page for a day, or until the next deploy, which purges
  * every page from the edge, and anything else, like the favicon, for an
  * hour, since a deploy leaves those. A day, not a year, so a purge that
- * misses can't leave an old page at the edge for long.
+ * misses can't leave an old page at the edge for long. The service worker
+ * (public/service-worker.js) is kept by neither, so a browser checking for
+ * a new one always gets the one deployed.
  */
 function cacheControl(request_path: string, file: string) {
     if (request_path.startsWith("/assets/")) {
         return "public, max-age=31536000, immutable"
+    } else if (request_path === "/service-worker.js") {
+        return "no-cache"
     } else if (file.endsWith(".html")) {
         return "public, max-age=0, s-maxage=86400"
     } else {

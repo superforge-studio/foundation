@@ -5,7 +5,12 @@ import { makeApiToken } from "@/backend/auth/api-tokens"
 import { ACCESS as APP_ACCESS } from "@/backend/auth/app"
 import { type Infra, standInInfra } from "@/backend/infra"
 import { queuedRuns } from "@/backend/workflows/tests/support/queued"
-import { api_tokens, sessions, users } from "@/database/schema"
+import {
+    api_tokens,
+    push_subscriptions,
+    sessions,
+    users
+} from "@/database/schema"
 import { testDatabase } from "@/database/tests/support/database"
 import { fromNow } from "@/database/time"
 import { DAY } from "@/utilities/primitives/durations"
@@ -482,6 +487,28 @@ test("taken off the list, someone's API tokens are revoked for good, so listing 
     await sync(database, listing(ADA))
     await sync(database, listing(ADA, GRACE))
     expect(await database.select().from(api_tokens)).toEqual([])
+})
+
+test("taken off the list, the browsers someone turned notifications on in are forgotten, and no one else's", async () => {
+    const database = await testDatabase()
+    await sync(database, listing(ADA, GRACE))
+    const ada = await rowOf(database, "ada")
+    const grace = await rowOf(database, "grace")
+    for (const [user_id, endpoint] of [
+        [ada.id, "https://fcm.googleapis.com/fcm/send/ada"],
+        [grace.id, "https://fcm.googleapis.com/fcm/send/grace"]
+    ] as const) {
+        await database
+            .insert(push_subscriptions)
+            .values({ endpoint, user_id, p256dh: "key", auth: "secret" })
+    }
+
+    await sync(database, listing(ADA))
+    expect(
+        await database
+            .select({ user_id: push_subscriptions.user_id })
+            .from(push_subscriptions)
+    ).toEqual([{ user_id: ada.id }])
 })
 
 test("Claude's connections as anyone deactivated are ended through Infra, and a refusal is logged, not thrown", async () => {

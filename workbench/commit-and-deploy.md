@@ -418,19 +418,22 @@ Railway's CDN serves the app at the edge (`cdn` in `.railway/railway.ts`,
 <https://docs.railway.com/networking/cdn>), and `source/node.ts` says what
 it, and browsers, may keep:
 
-| What                                         | `Cache-Control`                       | Kept by the edge                |
-| -------------------------------------------- | ------------------------------------- | ------------------------------- |
-| The hashed build files, under `/assets/`     | `public, max-age=31536000, immutable` | for good                        |
-| The prerendered pages                        | `public, max-age=0, s-maxage=86400`   | a day, or until the next deploy |
-| Anything else in `public/`, like the favicon | `public, max-age=0, s-maxage=3600`    | an hour                         |
-| `/api/*`, and anything rendered on request   | `no-store`                            | never                           |
+| What                                          | `Cache-Control`                       | Kept by the edge                |
+| --------------------------------------------- | ------------------------------------- | ------------------------------- |
+| The hashed build files, under `/assets/`      | `public, max-age=31536000, immutable` | for good                        |
+| The prerendered pages                         | `public, max-age=0, s-maxage=86400`   | a day, or until the next deploy |
+| Anything else in `public/`, like the favicon  | `public, max-age=0, s-maxage=3600`    | an hour                         |
+| The web app manifest, `/manifest.webmanifest` | `public, max-age=0, s-maxage=3600`    | an hour                         |
+| The service worker, `/service-worker.js`      | `no-cache`                            | never without asking the server |
+| `/api/*`, and anything rendered on request    | `no-store`                            | never                           |
 
 **Each deploy purges every page from the edge** (`purgeOnDeploy: "html"`,
 Railway's default, written out in the file), so there's no purge job. The assets stay, so a page
 still open across a deploy can fetch the old ones it asks for. Browsers ask
 for a page again on every visit (`max-age=0`), and the edge answers. A
-changed favicon takes up to an hour to show; `railway cdn purge all` clears
-it sooner. A page that shows something different to each person mustn't be
+changed favicon, icon or app name takes up to an hour to show; `railway cdn purge all` clears
+it sooner. The service worker is never kept, so a browser checking for a
+new one gets the one deployed. A page that shows something different to each person mustn't be
 prerendered, and its response must say `private` or `no-store`.
 
 To see what the edge did, read a response's `x-cache` header (`HIT`,

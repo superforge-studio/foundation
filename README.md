@@ -21,17 +21,18 @@ they're invited to it: the license has the business hold its own copy
 
 ## What's in it
 
-| Part      | What                                                                                                 |
-| --------- | ---------------------------------------------------------------------------------------------------- |
-| Website   | TanStack Start, React and Tailwind, pages prerendered, shadcn's components on Base UI                |
-| API       | Hono under `/api`, called through a typed client and TanStack Query                                  |
-| Database  | Postgres with Drizzle, migrations checked by squawk and an upgrade test                              |
-| Workflow  | DBOS, for background work that picks up where it stopped, in the same Postgres                       |
-| Login     | A code or a link by email, sent by Superforge Infra, for your team; the users and sessions are yours |
-| Admin     | Behind login: your team's dashboard to build, with the team in Settings, each as their role allows   |
-| Analytics | What visitors view and click, kept in your own database, asking first if you choose                  |
-| Tests     | Vitest on a real Postgres, a database of each test's own                                             |
-| Deploys   | Railway, as code (`.railway/railway.ts`), from each merge to `main` once CI passes                   |
+| Part          | What                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Website       | TanStack Start, React and Tailwind, pages prerendered, shadcn's components on Base UI                |
+| API           | Hono under `/api`, called through a typed client and TanStack Query                                  |
+| Database      | Postgres with Drizzle, migrations checked by squawk and an upgrade test                              |
+| Workflow      | DBOS, for background work that picks up where it stopped, in the same Postgres                       |
+| Login         | A code or a link by email, sent by Superforge Infra, for your team; the users and sessions are yours |
+| Admin         | Behind login: your team's dashboard to build, with the team in Settings, each as their role allows   |
+| Analytics     | What visitors view and click, kept in your own database, asking first if you choose                  |
+| Notifications | On your team's phones and computers, through each browser's own push service, the app installable    |
+| Tests         | Vitest on a real Postgres, a database of each test's own                                             |
+| Deploys       | Railway, as code (`.railway/railway.ts`), from each merge to `main` once CI passes                   |
 
 ```
 source/
@@ -41,7 +42,7 @@ source/
   utilities/     what both sides share: primitives/, zod schemas/ and permissions/
   server.ts      Start's server entry: /api to Hono, everything else to Start
   node.ts        the Node server Railway runs: the build's files, then server.ts
-public/          static files, like the favicon
+public/          static files, like the favicon, the app's icons and its service worker
 workbench/       docs and scripts for working on the repo
 .railway/        the Railway project, as code
 .superforge/     which template this came from, its release, and its Infra project

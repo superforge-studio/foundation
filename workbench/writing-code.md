@@ -319,6 +319,13 @@ an update: the pages and their look, `PRODUCT.md` and `DESIGN.md`.
   own start command, or a cron service with a `cronSchedule`, only when
   something must deploy or scale on its own. Not a second package: one
   database means one package.
+- **Telling someone on the team something**, on their phone's lock screen
+  or their computer's corner, even with the app closed → `notify` from a
+  step of the workflow it's part of, with their user IDs, once the write
+  it's about has landed (`source/backend/push/README.md`, "Sending one").
+  It never throws, so the step never tries again over it. Each person turns
+  notifications on in each browser they want them in, from their account
+  page (`source/frontend/notifications/README.md`).
 - **A webhook from another service** → a source, in a file of its own in
   `backend/webhooks/`, listed in `APP_SOURCES` (`backend/webhooks/app.ts`),
   posting to
@@ -1164,6 +1171,8 @@ anything there, and keep it current in the same change:
 | Another service posting to the app             | `source/backend/webhooks/README.md`              |
 | The site's analytics                           | `source/backend/visits/README.md`                |
 | What the pages' script records                 | `source/frontend/visitors/README.md`             |
+| Sending the team notifications                 | `source/backend/push/README.md`                  |
+| Turning notifications on, an iPhone's too      | `source/frontend/notifications/README.md`        |
 | Claude connecting to the app                   | `source/backend/mcp/README.md`                   |
 | Calling Superforge Infra, and login through it | `source/backend/infra/README.md`                 |
 | The toolbar and its comments                   | `source/frontend/components/toolbar/README.md`   |
