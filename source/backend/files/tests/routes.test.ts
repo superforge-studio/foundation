@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 import { beforeEach, expect, test, vi } from "vitest"
 import { z } from "zod"
+import { ACCESS } from "@/backend/auth/app"
 import { DEEPEST } from "@/backend/files/find"
 import { fileRoutes } from "@/backend/files/routes"
 import { emptyExpired } from "@/backend/files/trash"
@@ -122,7 +123,7 @@ test("only a role that reaches Files sees it, and only one that may write change
         access: {
             team: [],
             roles: {
-                owner: "everything",
+                ...ACCESS.roles,
                 member: { files: "read" }
             }
         }

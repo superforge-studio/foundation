@@ -701,7 +701,7 @@ test("the session says what its person may do in each area", async () => {
     const api = await teamApi({
         access: {
             team: [{ ...ADA, role: "member" }],
-            roles: { owner: "everything", member: { workflows: "read" } }
+            roles: { ...ACCESS.roles, member: { workflows: "read" } }
         }
     })
     const { cookie } = await loggedInUser(api)
