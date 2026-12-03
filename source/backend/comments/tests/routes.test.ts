@@ -12,6 +12,7 @@ import { api_failure } from "@/utilities/schemas/failures"
 const COMMENT: PageComment = {
     body: "This button sits too close to the edge on a phone",
     path: "/pricing",
+    query: "?plan=yearly",
     title: "Pricing",
     element: {
         selector: "body > div > main > section:nth-of-type(2) > a",
@@ -92,7 +93,46 @@ test("a visitor can't file one", async () => {
     expect(filed).toEqual([])
 })
 
-test("an empty comment, or a page with its query, is refused before Infra", async () => {
+test("a comment keeps the page's query, but a parameter that carries a credential, whatever the page sent", async () => {
+    const { api, filed } = await setup()
+    const { cookie } = await logInAs(api, "ada@example.com")
+
+    const answer = await api.client.api.comments.$post(
+        {
+            json: {
+                ...COMMENT,
+                path: "/admin/contacts",
+                query: "?contact=0b6f2c1e-7d3a-4c55-9e21-5a8f0d4b7c93&access_token=abc&c=ctm_1&tab=notes"
+            }
+        },
+        { headers: { cookie } }
+    )
+    expect(answer.status).toBe(201)
+    expect(filed[0]).toMatchObject({
+        path: "/admin/contacts",
+        query: "?contact=0b6f2c1e-7d3a-4c55-9e21-5a8f0d4b7c93&tab=notes"
+    })
+})
+
+test("a query that can't be kept, or none, leaves the comment its path", async () => {
+    const { api, filed } = await setup()
+    const { cookie } = await logInAs(api, "ada@example.com")
+
+    for (const query of [`?q=${"a".repeat(3000)}`, "?token=abc", undefined]) {
+        const answer = await api.client.api.comments.$post(
+            { json: { ...COMMENT, query } },
+            { headers: { cookie } }
+        )
+        expect(answer.status).toBe(201)
+    }
+    expect(filed.map((comment) => [comment.path, comment.query])).toEqual([
+        ["/pricing", null],
+        ["/pricing", null],
+        ["/pricing", null]
+    ])
+})
+
+test("an empty comment, or a path with its query, is refused before Infra", async () => {
     const { api, filed } = await setup()
     const { cookie } = await logInAs(api, "ada@example.com")
 

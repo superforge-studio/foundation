@@ -92,6 +92,7 @@ Infra keeps it for the owner and their agents to act on:
 context.var.infra.fileComment({
     body: "This button sits too close to the edge on a phone",
     path: "/pricing",
+    query: "?plan=yearly",
     title: "Pricing",
     element: {
         selector: "body > div > main > section:nth-of-type(2) > a",
@@ -107,10 +108,12 @@ context.var.infra.fileComment({
 })
 ```
 
-- `body`, `path`, `title`, `element` and `viewport` are the toolbar's,
-  checked by `page_comment` (`utilities/schemas/comments.ts`): the
-  toolbar's README has how it describes the element, and what it never
-  sends.
+- `body`, `path`, `query`, `title`, `element` and `viewport` are the
+  toolbar's, checked by `page_comment` (`utilities/schemas/comments.ts`),
+  which takes `query` through `pageQuery` again, so a parameter that
+  carries a credential never reaches Infra, whatever a page sent: the
+  toolbar's README has how it describes the element, which parameters
+  it leaves out, and what it never sends.
 - `user_id` is the logged-in user's ID, never their email, `user_name`
   the first name the board shows beside the note, and `user_agent` their
   `User-Agent`, for what they were on, which Infra doesn't keep.
