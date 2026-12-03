@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { eq, sql } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { ACCESS } from "@/backend/auth/app"
 import { deleteExpiredSessions } from "@/backend/auth/sessions"
 import { standInAgentToken } from "@/backend/infra"
 import { testApi } from "@/backend/tests/support/api"
@@ -138,7 +139,7 @@ describe("the jobs", () => {
         const setup = await testApi({
             access: {
                 team: [],
-                roles: { owner: "everything", member: { jobs: "read" } }
+                roles: { ...ACCESS.roles, member: { jobs: "read" } }
             }
         })
         const member = await logInAs(setup, "bob@example.com", "member")

@@ -3,6 +3,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { oauthWith } from "@/backend/agents/oauth"
+import { ACCESS } from "@/backend/auth/app"
 import {
     type Infra,
     infraClient,
@@ -559,7 +560,7 @@ describe("the MCP", () => {
         const setup = await testApi({
             access: {
                 team: [],
-                roles: { owner: "everything", member: { workflows: "read" } }
+                roles: { ...ACCESS.roles, member: { workflows: "read" } }
             }
         })
         await logInAs(setup, ADA, "member")

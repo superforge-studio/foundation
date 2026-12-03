@@ -410,7 +410,11 @@ the way production does, and the team only changes with a commit.
 - **In a test**, routes read the team from `context.var.access`, and a
   test hands its own (`testApi({ access })`), with its own `roles` when it
   tests one, or logs someone in with `logInAs(api, email, role)`, which
-  lists them first, an `owner` unless it says.
+  lists them first, an `owner` unless it says. A test's own `roles` start
+  from this app's and change only the one it tests
+  (`{ ...ACCESS.roles, member: { files: "read" } }`), never spell out
+  `owner` and `member` alone, so it still passes in a copy that lists its
+  own roles too.
 
 ### How a route fails
 

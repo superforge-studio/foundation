@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest"
+import { ACCESS } from "@/backend/auth/app"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
 import { api_failure } from "@/utilities/schemas/failures"
@@ -16,7 +17,7 @@ test("the runs are listed only to a role that may read the workflows", async () 
     const api = await testApi({
         access: {
             team: [],
-            roles: { owner: "everything", member: { team: "read" } }
+            roles: { ...ACCESS.roles, member: { team: "read" } }
         }
     })
     const member = await logInAs(api, "maria@example.com", "member")
