@@ -122,7 +122,8 @@ function refuseForPage(request: Request) {
 // its own misses (backend/failures.ts), since its routes answer 404 too,
 // for what isn't there.
 export default createServerEntry({
-    async fetch(request, options) {
+    async fetch(sent, options) {
+        const request = import.meta.env.DEV ? copyable(sent) : sent
         const response = await answer.fetch(request, options)
         if (response.status >= 500) {
             logFailure(request, response.status)
@@ -135,3 +136,28 @@ export default createServerEntry({
         return response
     }
 })
+
+// A dev server's request with a body, as Node's own Request. Vite's dev
+// server hands this srvx's NodeRequest, a lighter one Node's Request can't
+// copy: `new Request(request, { body })` throws. Hono's `bodyLimit` copies
+// the request once it has read a body with no Content-Length, as a
+// DELETE's is, empty, so every DELETE answered 500 (the API's, the MCP's,
+// OAuth's and a dev server's upload each have a limit). The Node server's
+// requests copy as they are (source/node.ts, @hono/node-server's), so a
+// build never does this. A GET or a HEAD has no body, and isn't copied.
+function copyable(request: Request) {
+    if (request.body === null) {
+        return request
+    } else {
+        // Node's Request needs `duplex` for a body read as it comes, which
+        // the DOM's RequestInit doesn't list
+        const init: RequestInit & { duplex: "half" } = {
+            method: request.method,
+            headers: request.headers,
+            body: request.body,
+            signal: request.signal,
+            duplex: "half"
+        }
+        return new Request(request.url, init)
+    }
+}
