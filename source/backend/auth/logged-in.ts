@@ -81,17 +81,22 @@ export function secureCookie(request_url: string) {
 }
 
 /**
- * The session a request came with, as a route behind `loggedIn` sees it.
- * A token's requests have none, and get `AGENT_SESSION` or
- * `API_TOKEN_SESSION`, which no session's id ever is.
+ * The session a request came with, as a route behind `loggedIn` sees it:
+ * its id, and, for one a login link Claude or an API token made started,
+ * that token's or connection's ID (`made_through`), or null for one its
+ * person started themselves. A token's requests have none, and get
+ * `AGENT_SESSION` or `API_TOKEN_SESSION`, which no session's id ever is.
  */
-export type RequestSession = { id: string }
+export type RequestSession = { id: string; made_through: string | null }
 
 /** The session Claude's requests get, which is never a real one's id */
-export const AGENT_SESSION: RequestSession = { id: "agent" }
+export const AGENT_SESSION: RequestSession = { id: "agent", made_through: null }
 
 /** The session an API token's requests get, which is never a real one's id */
-export const API_TOKEN_SESSION: RequestSession = { id: "api-token" }
+export const API_TOKEN_SESSION: RequestSession = {
+    id: "api-token",
+    made_through: null
+}
 
 /**
  * How a request logged in: a browser, by its `session` cookie; Claude, by
@@ -106,6 +111,11 @@ type LoggedIn = {
         user: TeamMember
         session: RequestSession
         logged_in_with: LoggedInWith
+        /**
+         * The ID of what a token's request came with: Claude's connection,
+         * or the API token; null for a browser's
+         */
+        credential_id: string | null
         /** What the request was let do: everything for a browser */
         scopes: readonly AgentScope[]
         /**
@@ -211,9 +221,10 @@ const REQUIREMENTS = new WeakMap<
 /**
  * After `loggedIn` or `permitted`, for what only a person in a browser
  * may do, never Claude or a script with a token: where someone's logged
- * in, Claude's own connections and allowing Claude in, API tokens, and a
- * login link for someone. So a token that leaks can't make itself more,
- * or a browser's session, or lock anyone out. Answers 403 `browser-only`.
+ * in, Claude's own connections and allowing Claude in, and API tokens. So
+ * a token that leaks can't make itself more, or lock anyone out. Answers
+ * 403 `browser-only`. A login link isn't here: Claude and a token may make
+ * one, and the session it starts is theirs (`loggedInThemselves`).
  */
 export const inBrowser = createFactory<LoggedIn>().createMiddleware(
     async (context, next) => {
@@ -223,6 +234,35 @@ export const inBrowser = createFactory<LoggedIn>().createMiddleware(
                 403,
                 "browser-only",
                 "Only a person logged in on the dashboard can do this"
+            )
+        } else {
+            await next()
+        }
+    }
+)
+
+/**
+ * After `loggedIn` or `permitted`, for what only someone who logged in
+ * themselves may do from a browser: make a login link, make an API token,
+ * or let Claude in. A browser whose session a login link Claude or an API
+ * token made started is refused, 403 `email-login-needed`, until its
+ * person logs out and logs in with their email: otherwise a token that
+ * leaked, or Claude steered by a page it read, could make a session that
+ * makes another token, and revoking the first would leave the second.
+ * Anything else passes: a session its person started, and a token, which
+ * `inBrowser` holds to what it may do.
+ */
+export const loggedInThemselves = createFactory<LoggedIn>().createMiddleware(
+    async (context, next) => {
+        if (
+            context.var.logged_in_with === "session" &&
+            context.var.session.made_through !== null
+        ) {
+            return failure(
+                context,
+                403,
+                "email-login-needed",
+                "You're logged in with a link Claude or an API token made. Log out and log in with your email to do this."
             )
         } else {
             await next()
@@ -284,11 +324,22 @@ type Asking =
           by: "session"
           user: TeamMember
           id: string
+          made_through: string | null
           token: string
           renewable: boolean
       }
-    | { by: "agent"; user: TeamMember; scopes: AgentScope[] }
-    | { by: "token"; user: TeamMember; scopes: AgentScope[] }
+    | {
+          by: "agent"
+          user: TeamMember
+          scopes: AgentScope[]
+          connection_id: string
+      }
+    | {
+          by: "token"
+          user: TeamMember
+          scopes: AgentScope[]
+          api_token_id: string
+      }
 
 async function whoIsAsking<Environment extends ApiEnvironment>(
     context: Context<Environment>
@@ -320,6 +371,7 @@ async function whoIsAsking<Environment extends ApiEnvironment>(
             by: "session",
             user: session.user,
             id: session.id,
+            made_through: session.made_through,
             token,
             renewable: session.renewable
         }
@@ -409,16 +461,22 @@ async function letThrough(
     if (asking.by === "agent") {
         context.set("session", AGENT_SESSION)
         context.set("logged_in_with", "agent")
+        context.set("credential_id", asking.connection_id)
         context.set("scopes", asking.scopes)
         await next()
     } else if (asking.by === "token") {
         context.set("session", API_TOKEN_SESSION)
         context.set("logged_in_with", "token")
+        context.set("credential_id", asking.api_token_id)
         context.set("scopes", asking.scopes)
         await next()
     } else {
-        context.set("session", { id: asking.id })
+        context.set("session", {
+            id: asking.id,
+            made_through: asking.made_through
+        })
         context.set("logged_in_with", "session")
+        context.set("credential_id", null)
         context.set("scopes", AGENT_SCOPES)
         await renewed(
             context,

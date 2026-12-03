@@ -2,7 +2,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { api_token_creation } from "@/utilities/schemas/api-tokens"
 import { listApiTokens, makeApiToken, revokeApiToken } from "../auth/api-tokens"
-import { inBrowser, loggedIn } from "../auth/logged-in"
+import { inBrowser, loggedIn, loggedInThemselves } from "../auth/logged-in"
 import {
     endOtherSessions,
     endSessionById,
@@ -103,11 +103,13 @@ export const accountRoutes = new Hono<ApiEnvironment>()
     })
 
     // Makes one, as them, answering the token itself, which nothing shows
-    // again
+    // again: not from a session a link Claude or a token made started, so
+    // revoking those ends everything they led to (`loggedInThemselves`)
     .post(
         "/account/tokens",
         loggedIn,
         inBrowser,
+        loggedInThemselves,
         validated("json", api_token_creation),
         async (context) => {
             const made = await makeApiToken(
@@ -124,7 +126,8 @@ export const accountRoutes = new Hono<ApiEnvironment>()
         }
     )
 
-    // Revokes one of their own, so the next request with it is refused
+    // Revokes one of their own, so the next request with it is refused, and
+    // ends the sessions the links it made started
     .delete(
         "/account/tokens/:id",
         loggedIn,
@@ -140,7 +143,8 @@ export const accountRoutes = new Hono<ApiEnvironment>()
             if (revoked.ok) {
                 console.info("API token revoked", {
                     user_id: context.var.user.id,
-                    api_token_id: id
+                    api_token_id: id,
+                    sessions_ended: revoked.data.sessions_ended
                 })
                 return context.json({ revoked: true as const }, 200)
             } else {

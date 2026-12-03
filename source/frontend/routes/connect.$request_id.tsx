@@ -3,6 +3,10 @@ import { createFileRoute } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
+import {
+    EmailLoginNeeded,
+    needsEmailLogin
+} from "@/frontend/components/site/email-login-needed"
 import { LoginForm } from "@/frontend/components/site/login-form"
 import {
     allowAgent,
@@ -72,6 +76,17 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
                 className="h-48 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
             />
         )
+    } else if (needsEmailLogin(request.error)) {
+        // Logged in with a link Claude or an API token made, which can't
+        // let Claude in: logging out brings the login back to this page
+        return (
+            <>
+                <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight">
+                    Log in with your email first
+                </h1>
+                <EmailLoginNeeded to="let Claude in" />
+            </>
+        )
     } else if (request.isError) {
         const gone = failureOf(request.error).reason === "not-found"
         return (
@@ -93,7 +108,7 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
         <>
             <Heading
                 title={`Let ${client_name} in?`}
-                lead={`${client_name} will act as you, ${email}: it can see what you see here${scopes.includes("act") ? ", and if you let it, change what you can change" : ""}. It can't log anyone in or out. You can disconnect it from your account page whenever you like.`}
+                lead={`${client_name} will act as you, ${email}: it can see what you see here${scopes.includes("act") ? ", and if you let it, change what you can change, which can include making someone on the team a login link" : ""}. You can disconnect it from your account page whenever you like, which logs out anyone its links logged in.`}
             />
             <div className="flex flex-col gap-3 sm:flex-row">
                 {scopes.includes("act") && (

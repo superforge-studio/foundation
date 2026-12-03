@@ -2,7 +2,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { login_link } from "@/utilities/schemas/auth"
 import { user_slug } from "@/utilities/schemas/users"
-import { inBrowser, permitted } from "../auth/logged-in"
+import { loggedInThemselves, permitted } from "../auth/logged-in"
 import { makeLoginLink } from "../auth/login-links"
 import { appOrigin, visitorIp } from "../auth/visitor"
 import type { ApiEnvironment } from "../context"
@@ -14,7 +14,8 @@ import { listUsers } from "./list"
  * may read the team (`permitted("team")`) sees it, and nothing here changes
  * anyone, since the team is listed in code (auth/app.ts) and the database
  * follows it (sync.ts). Whoever may change the team may also make one of
- * them a login link, from a browser only (`inBrowser`).
+ * them a login link: in a browser they logged in to themselves, or through
+ * Claude or an API token that may change it (`loggedInThemselves`).
  */
 export const userRoutes = new Hono<ApiEnvironment>()
     .get("/users", permitted("team"), async (context) => {
@@ -24,35 +25,42 @@ export const userRoutes = new Hono<ApiEnvironment>()
 
     // A login link for someone on the team, by their slug, to text them,
     // which logs them in once, within a day, on the page it says (`to`), or
-    // the admin. Only for someone whose role does no more than the asker's,
-    // and never through a token: a link is a whole browser's session, with
-    // none of a token's limits, so making one is for a person in a browser
-    // (auth/README.md, "A login link for someone"). Who made one, and for
-    // whom, is logged; the link never is.
+    // the admin. Only for someone whose role does no more than the asker's.
+    // One Claude or an API token makes starts a session that's theirs too:
+    // ending them ends it, and it can't make a link, a token or let Claude
+    // in (auth/README.md, "A login link for someone"). So a session one of
+    // them started can't make one either (`loggedInThemselves`). Who made
+    // one, for whom and through what is logged; the link never is.
     .post(
         "/users/:slug/login-links",
         permitted("team"),
-        inBrowser,
+        loggedInThemselves,
         validated("param", z.object({ slug: user_slug })),
         validated("json", login_link),
         async (context) => {
             const { slug } = context.req.valid("param")
             const { to } = context.req.valid("json")
-            const made = await makeLoginLink(
-                context.var.infra,
-                context.var.access,
-                {
-                    by: context.var.permissions,
-                    slug,
-                    to,
-                    origin: appOrigin(context),
-                    ip: visitorIp(context)
-                }
-            )
+            const { user, credential_id } = context.var
+            const made = await makeLoginLink(context.var, {
+                by: context.var.permissions,
+                through:
+                    credential_id === null
+                        ? null
+                        : { made_through: credential_id, made_by: user.id },
+                slug,
+                to,
+                origin: appOrigin(context),
+                ip: visitorIp(context)
+            })
             if (made.ok) {
+                // Through what, a browser, Claude or an API token, and which
                 console.info("Login link made", {
-                    user_id: context.var.user.id,
-                    for: slug
+                    user_id: user.id,
+                    for: slug,
+                    with: context.var.logged_in_with,
+                    ...(credential_id === null
+                        ? {}
+                        : { made_through: credential_id })
                 })
                 const { link, expires_at } = made.data
                 return context.json({ link, expires_at }, 200)

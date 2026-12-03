@@ -5,6 +5,7 @@ import { now } from "@/database/time"
 import type { Infra } from "../infra"
 import { clearConnections, comingBack, keepListed } from "../users/sync"
 import { type Access, listedByEmail, listing } from "./access"
+import { claimLink } from "./login-links"
 import { startSession, TEAM_ROW_COLUMNS, type TeamMember } from "./sessions"
 
 /**
@@ -23,27 +24,35 @@ export function mayLogIn(access: Access, email: string) {
  * A row that has to come back first, deactivated or with another address,
  * has Infra end Claude's connections as it, and `unavailable` is the answer
  * when Infra doesn't. Answers them, with the names and role the list gives
- * them, and the new session's token, for its cookie. Refuses anyone the
- * list doesn't have.
+ * them, the new session's token, for its cookie, and what made the link
+ * it started from, if Claude or an API token did. Refuses anyone the list
+ * doesn't have.
+ *
+ * `link` is the link's token, when it's a link they logged in with: one
+ * Claude or an API token made starts a session that's theirs too
+ * (login-links.ts's `claimLink`), and one whose token or connection was
+ * ended since is refused, `cancelled`.
  */
 export async function logIn(
     database: Database,
     {
         email,
+        link,
         replacing,
         user_agent,
         access,
         infra
     }: {
         email: string
+        link: string | null
         replacing: string | undefined
         user_agent: string | null
         access: Access
         infra: Infra
     }
 ): AsyncOperationResult<
-    { user: TeamMember; token: string },
-    "not-listed" | "unavailable"
+    { user: TeamMember; token: string; made_through: string | null },
+    "not-listed" | "unavailable" | "cancelled"
 > {
     const listed = listedByEmail(access, email)
     if (listed === undefined) {
@@ -59,6 +68,11 @@ export async function logIn(
                 return { ok: false, error: "unavailable" }
             }
             const { id } = kept.data
+            const made =
+                link === null ? null : await claimLink(transaction, link)
+            if (made === "cancelled") {
+                return { ok: false, error: "cancelled" }
+            }
             const [row] = await transaction
                 .update(users)
                 .set({ logged_in_at: now })
@@ -71,10 +85,12 @@ export async function logIn(
                 transaction,
                 id,
                 replacing,
-                user_agent
+                user_agent,
+                made
             )
             const user: TeamMember = { ...row, ...listing(listed) }
-            return { ok: true, data: { user, token } }
+            const made_through = made?.made_through ?? null
+            return { ok: true, data: { user, token, made_through } }
         })
     }
 }

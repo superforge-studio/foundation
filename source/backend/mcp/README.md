@@ -50,7 +50,8 @@ sent as `Authorization: Bearer api_…`, in place of Claude's token, acts as
 the person who made it, with the same `read` and `act`, and is refused by
 `inBrowser` as Claude's is. Only its SHA-256 is kept, in `auth.api_tokens`
 (`backend/auth/api-tokens.ts`); the account page lists each with when it
-was last used, and Revoke ends it at once.
+was last used, and Revoke ends it at once, with the sessions the login
+links it made started.
 
 ```bash
 curl -H "Authorization: Bearer $API_TOKEN" https://<its domain>/api/users
@@ -73,8 +74,13 @@ never handles a token.
 - **What the person allowed is enforced on every call.** `read` makes
   `GET` requests only (403 `read-only` otherwise), and `act` everything
   else. No token, whatever it allows, changes who can log in, ends
-  anyone's session or makes anyone a login link: those routes take
-  `inBrowser` (403 `browser-only`).
+  anyone's session, makes an API token or lets Claude in: those routes
+  take `inBrowser` (403 `browser-only`). With `act`, and a role that may
+  change the team, Claude may make someone a login link
+  (`POST /api/users/:slug/login-links`); the session it starts ends when
+  this connection does, and can't make a link, a token or let Claude in
+  until its person logs in with their email (`backend/auth/README.md`, "A
+  login link for someone").
 - **And never more than their role.** Each route of the business's names
   its area (`permitted`, `backend/auth/logged-in.ts`), and Claude reaches
   it only as far as the person's role does (403 `not-permitted`, saying

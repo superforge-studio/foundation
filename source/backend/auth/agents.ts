@@ -27,7 +27,8 @@ export function bearerToken(header: string | undefined) {
 
 /**
  * The team member Claude's token acts as, with the names and the role
- * ./app.ts lists them with, and what it may do; `"unavailable"` when
+ * ./app.ts lists them with, what it may do, and which of their
+ * connections it is; `"unavailable"` when
  * Infra's keys couldn't be fetched to check it, which isn't the token's
  * fault (answered 503, so Claude tries again rather than logging in
  * again); or undefined when the token isn't one Infra signed for this
@@ -80,6 +81,6 @@ export async function agentUser(
         return undefined
     } else {
         const user: TeamMember = { ...row, ...listing(listed) }
-        return { user, scopes }
+        return { user, scopes, connection_id }
     }
 }
