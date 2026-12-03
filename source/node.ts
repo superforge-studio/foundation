@@ -6,13 +6,15 @@ import { Hono } from "hono"
 import { stopTracing } from "./tracing.ts"
 
 /**
- * The Node server Railway runs, `pnpm start` after `pnpm build`. The client
+ * The Node server Railway runs, package.json's `start` after `pnpm build`,
+ * which Railway runs itself rather than through pnpm (.railway/railway.ts),
+ * so its SIGTERM reaches this process. The client
  * build's files come first, every prerendered page among them. Every other
  * request goes to source/server.ts, as Start built it, and so does every
  * request to a host the app says has no files (source/app.ts).
  *
  * Node runs this file from source, stripping its types, so it imports only
- * packages, the build, and source/tracing.ts, which `pnpm start` has
+ * packages, the build, and source/tracing.ts, which the start command has
  * already run with `--import`, before this, so it could instrument what
  * this imports: no `@/` paths, nothing else from source/.
  */
@@ -149,7 +151,7 @@ const app = new Hono()
             await next()
         }
     })
-    // Relative to where `pnpm start` runs: the repository's root
+    // Relative to where the server starts: the repository's root
     .use(
         serveStatic({
             root: "output/client",
@@ -181,9 +183,11 @@ built.startWorkflows()
 // Railway stops the old deployment with SIGTERM once a new one is healthy:
 // stop the workflows first, which lets the new one's start, then finish the
 // requests in flight, send the spans not yet sent (source/tracing.ts), and
-// exit. Once, however many signals come: pnpm
-// passes its own on, so a signal to both is two here, and a second stop
-// mustn't exit while the first is still shutting DBOS down.
+// exit 0, which Railway reads as a clean stop rather than a crash. Once,
+// however many signals come: under `pnpm start`, as `pnpm preview` runs it,
+// pnpm passes its own on, so a signal to both, like Ctrl-C's, is two here,
+// and a second stop mustn't exit while the first is still shutting DBOS
+// down.
 // How long the stop takes at most, under Railway's 30 seconds
 const STOP_DEADLINE_MS = 25_000
 

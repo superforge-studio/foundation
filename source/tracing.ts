@@ -35,8 +35,9 @@ import { z } from "zod"
 
 /**
  * The server's traces, for Railway's Traces page: OpenTelemetry, set up
- * before anything it instruments is imported, which is why `pnpm start`
- * loads this with `--import` ahead of source/node.ts. Traces only: Railway
+ * before anything it instruments is imported, which is why the start
+ * command, package.json's `start`, loads this with `--import` ahead of
+ * source/node.ts. Traces only: Railway
  * keeps every service's logs and metrics itself, and its collector takes
  * nothing else.
  *

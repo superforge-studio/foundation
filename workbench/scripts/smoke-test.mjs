@@ -6,7 +6,9 @@
 //
 //   1. `pnpm database:migrate`, Railway's pre-deploy command, on a new,
 //      empty database of its own on this checkout's Postgres
-//   2. `pnpm start` (source/node.ts) on a free port, with DATABASE_URL
+//   2. the server (source/node.ts), started with .railway/railway.ts's
+//      `start`, which has to be package.json's, as Railway runs it, not
+//      through pnpm, on a free port, with DATABASE_URL
 //   3. /api/health, which Railway's healthcheck waits on, answers 200
 //   4. every prerendered page answers 200, the build's hashed files, /api
 //      and the admin, drawn on request, answer with the cache headers
@@ -20,15 +22,18 @@
 //      dev server logs in with (@superforge/infra's chooseInfra)
 //   7. its traces reach a collector, as they reach Railway's once tracing
 //      is on (source/tracing.ts): its requests named for their routes,
-//      with their queries inside them, sent as it stops on SIGTERM
+//      with their queries inside them, sent as it stops on SIGTERM, sent
+//      to it alone as Railway sends it, and exits 0, which Railway reads
+//      as a clean stop rather than a crash
 //
 // So a start script that crashes, a migration that won't apply from empty,
 // a page the server can't find, a broken cache header, workflows that
-// never start, a build that would show login codes on the page or
-// tracing that sees nothing fails here, not in the deploy. It drops its database
+// never start, a build that would show login codes on the page, tracing
+// that sees nothing or a server that can't stop cleanly fails here, not in
+// the deploy. It drops its database
 // whatever happens.
 import { execFileSync, spawn } from "node:child_process"
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { createServer as createHttpServer } from "node:http"
 import { createServer } from "node:net"
 import { join, relative } from "node:path"
@@ -53,6 +58,16 @@ database_url.pathname = `/${name}`
 
 const problems = []
 let server
+let server_exit
+
+// How Railway starts the server: .railway/railway.ts's `start`, which it
+// runs itself, so the server is the container's first process and gets its
+// SIGTERM. It has to be package.json's `start`, which `pnpm preview` runs.
+const START = /^\s*start: "([^"]+)",?$/m.exec(
+    readFileSync(".railway/railway.ts", "utf8")
+)?.[1]
+const PACKAGE_START = JSON.parse(readFileSync("package.json", "utf8")).scripts
+    ?.start
 
 // Railway's collector, as the server finds it once tracing is on: an OTLP
 // receiver at the address and with the header Railway's variables give
@@ -84,12 +99,21 @@ try {
     })
 
     // 2. The server, as Railway starts it, traced, as Railway sets it up
+    if (START === undefined) {
+        throw new Error(".railway/railway.ts has no `start` to run")
+    }
+    if (START !== PACKAGE_START) {
+        problems.push(
+            `.railway/railway.ts's start (${START}) isn't package.json's (${PACKAGE_START})`
+        )
+    }
+    const [command, ...start_arguments] = START.split(/\s+/)
     const port = await freePort()
     const collector_port = await freePort()
     await new Promise((resolve) =>
         collector.listen(collector_port, "127.0.0.1", resolve)
     )
-    server = spawn("pnpm", ["--silent", "start"], {
+    server = spawn(command, start_arguments, {
         env: {
             ...process.env,
             DATABASE_URL: database_url.href,
@@ -106,6 +130,9 @@ try {
         stdio: ["ignore", "inherit", "inherit"],
         detached: true
     })
+    server_exit = new Promise((resolve) =>
+        server.once("exit", (code, signal) => resolve({ code, signal }))
+    )
     const base = `http://127.0.0.1:${port}`
 
     // 3. The healthcheck, which Railway waits on before sending traffic
@@ -176,36 +203,36 @@ if (problems.length > 0) {
     )
 }
 
-// Stops the server as Railway stops a deployment it replaces, with SIGTERM
-// to the whole group, pnpm and the Node server it started, and waits for
-// every one of them to exit, the Node server after it has sent its last
-// spans. Not just for pnpm: its exit isn't the server's. A pnpm that
-// switched to the version package.json names, as CI's does, runs that
-// version as a child and relays the signal to it, so that one is sent
-// SIGTERM twice, and the second kills it at once (signal-exit, in pnpm
-// 10), while the server it started is still shutting down.
+// Stops the server as Railway stops a deployment it replaces: SIGTERM to
+// the process it started, alone, never its group, which would reach a
+// child that doesn't pass the signal on, like the shell pnpm runs a script
+// in, and hide that the server never got it. Then waits for it to exit 0,
+// once it has sent its last spans: Railway reads any other exit as a
+// crash. Whatever's left of its group is killed after 20 seconds.
 async function stopServer() {
     if (server?.pid === undefined || !groupRunning(server.pid)) {
         return
     }
     try {
-        process.kill(-server.pid, "SIGTERM")
+        process.kill(server.pid, "SIGTERM")
     } catch (error) {
         console.error("The server had already stopped", { error })
         return
     }
-    const deadline = Date.now() + 20_000
-    while (groupRunning(server.pid)) {
-        if (Date.now() > deadline) {
-            problems.push("The server didn't stop within 20 seconds of SIGTERM")
-            try {
-                process.kill(-server.pid, "SIGKILL")
-            } catch (error) {
-                console.error("The server stopped as it was killed", { error })
-            }
-            return
+    const exit = await Promise.race([server_exit, sleep(20_000, null)])
+    if (exit === null) {
+        problems.push("The server didn't stop within 20 seconds of SIGTERM")
+    } else if (exit.code !== 0) {
+        problems.push(
+            `The server exited ${exit.code ?? exit.signal} on SIGTERM, where Railway expects 0`
+        )
+    }
+    if (groupRunning(server.pid)) {
+        try {
+            process.kill(-server.pid, "SIGKILL")
+        } catch (error) {
+            console.error("The server stopped as it was killed", { error })
         }
-        await sleep(25)
     }
 }
 

@@ -1058,8 +1058,8 @@ Two rules regardless of where logs go:
 **Traces go to Railway's Traces page** while tracing is on for the service
 (`tracing` in `.railway/railway.ts`, a preview behind the account's Tracing
 beta), from OpenTelemetry in the server, which `source/tracing.ts` starts
-before anything it instruments is imported: `pnpm start` loads it with
-`--import`. It's traces only, since Railway keeps logs and metrics itself,
+before anything it instruments is imported: the start command,
+`package.json`'s `start`, loads it with `--import`. It's traces only, since Railway keeps logs and metrics itself,
 and most of a trace needs nothing from the code that runs in it:
 
 - **Every request** the server answers is a span, inside the trace
