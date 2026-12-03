@@ -538,3 +538,14 @@ test("Claude's connections as anyone deactivated are ended through Infra, and a 
     expect(await endConnectionsOfGone(database, infra)).toBe(0)
     expect(warned).toHaveBeenCalled()
 })
+
+test("the database refuses an address that isn't lowercase", async () => {
+    const database = await testDatabase()
+    await expect(
+        database
+            .insert(users)
+            .values({ slug: "ada", email: "Ada@example.com", name: "Ada" })
+    ).rejects.toMatchObject({ cause: { constraint: "users_email_check" } })
+    await sync(database, listing(ADA))
+    expect((await rowOf(database, "ada")).email).toBe("ada@example.com")
+})

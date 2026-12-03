@@ -47,9 +47,9 @@ export const users = pgTable(
         // address, and a slug listed again brings its row back
         slug: text().notNull().unique(),
         // The address they log in with, as the list has it now: trimmed and
-        // lowercased, so the index below catches case variants. A
-        // deactivated row keeps the one it had, which someone listed later
-        // may take
+        // lowercased, so the index below catches case variants, and the
+        // check below refuses one that isn't lowercase. A deactivated row
+        // keeps the one it had, which someone listed later may take
         email: text().notNull(),
         // Their first and last name, as the list has them
         name: text(),
@@ -67,6 +67,9 @@ export const users = pgTable(
             "users_slug_check",
             sql.raw(`"${table.slug.name}" ~ '${USER_SLUG_PATTERN.source}'`)
         ),
+        // Lowercase, as addressOf makes it (backend/auth/access.ts), so no
+        // write can slip a case variant past the index below
+        check("users_email_check", sql`${table.email} = lower(${table.email})`),
         // An address is one active person's at a time
         uniqueIndex("users_email_index")
             .on(table.email)

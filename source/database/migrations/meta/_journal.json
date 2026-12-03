@@ -29,6 +29,13 @@
             "when": 1796324436487,
             "tag": "0003_made-through",
             "breakpoints": true
+        },
+        {
+            "idx": 4,
+            "version": "7",
+            "when": 1796325541323,
+            "tag": "0004_lowercase-emails",
+            "breakpoints": true
         }
     ]
 }
