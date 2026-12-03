@@ -71,6 +71,7 @@ box keeps clear of whichever edge it's on.
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `body`     | What was written, at most 5,000 characters                                                                                                                                                                                                          |
 | `path`     | The page's path, without its query or fragment                                                                                                                                                                                                      |
+| `query`    | The page's query, which says which record was open (`?contact=…`), but its parameters that carry a credential, or null; [below](#the-pages-query)                                                                                                   |
 | `title`    | The page's title                                                                                                                                                                                                                                    |
 | `element`  | `selector`, a CSS selector from the body (or from an id someone wrote) that finds the element again; `tag`; `text`, what it shows or its label; `classes`, its `class`, which an agent can search the code for; and `box`, where it was on the page |
 | `viewport` | The window's size                                                                                                                                                                                                                                   |
@@ -78,6 +79,35 @@ box keeps clear of whichever edge it's on.
 The server adds the user's ID, their first name, which the board shows
 beside the note, and their browser's `User-Agent`. Infra keeps no app's
 users, so never their email.
+
+### The page's query
+
+A comment keeps the page's query, so whoever reads it on the board, an
+agent above all, opens the same record: `/admin/contacts?contact=…`, a
+tab, a filter, a search, a page of a list. It's every parameter as the
+address has it, in its order, from any page, but those that carry a
+credential, which `pageQuery` (`utilities/schemas/comments.ts`) leaves out:
+
+- **By its name**: a parameter named `c`, a Skylevel link's
+  `?c=<contact method>`, which says whose link it was, or one with any of
+  these words in its name, split at `_`, `-` and a capital: `token`,
+  `code`, `key`, `secret`, `password`, `passcode`, `pwd`, `pin`, `otp`,
+  `session`, `sig`, `signature`, `nonce`, `jwt`, `auth`, `authorization`,
+  `credential`, `credentials`, `ticket`. So `access_token`, `apiKey`,
+  `oobCode` and `X-Amz-Signature` go, and `author` stays.
+- **By its value**: a JWT, or a value of 32 letters, digits, `-` and `_`
+  or more that mixes capitals, lowercase letters and digits, as a random
+  token does, like an API token (`api_…`). An ID, like a UUID, keeps to
+  one case, and stays.
+
+What's left is kept only as an address says it, at most 2,048
+characters; a query longer than that, or with a space, a `#` or a
+character a browser escapes, is left out, and the comment keeps its path
+as before. The fragment is never sent: a login link's token is there
+(`/login#<token>`). The server takes the query through `pageQuery` again
+before it sends it on, so nothing a page sends gets a credential to Infra.
+
+### The element's selector
 
 The selector skips Tailwind's classes, which say nothing about which
 element it is, and React's and Base UI's own ids, which change between
@@ -92,6 +122,11 @@ The element's text follows the visitors' rules
 no query in an address, and **no text at all from a form's field or from
 inside `data-private`**, like the dashboard, which shows people's names.
 A comment there still carries the element's selector, classes and box.
+
+The page's address goes without its fragment, and its query without any
+parameter that carries a credential ([above](#the-pages-query)). Unlike a
+visitor's event, a comment keeps the rest of the query: only the team
+files one, onto their own board.
 
 ## In this folder
 

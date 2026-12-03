@@ -7,7 +7,7 @@ import { fileComment } from "@/frontend/queries/comments"
 import { failureOf } from "@/frontend/queries/failures"
 import { pagePath } from "@/frontend/visitors/describe"
 import type { CommentedElement } from "@/utilities/schemas/comments"
-import { comment_body } from "@/utilities/schemas/comments"
+import { comment_body, pageQuery } from "@/utilities/schemas/comments"
 import { elementName } from "./describe"
 import { useRect } from "./picker"
 
@@ -90,6 +90,7 @@ export function Composer({
         filing.mutate({
             body: checked.data,
             path: pagePath(window.location.pathname),
+            query: pageQuery(window.location.search),
             title: document.title.trim().slice(0, 200) || null,
             element: described,
             viewport: { width: window.innerWidth, height: window.innerHeight }
