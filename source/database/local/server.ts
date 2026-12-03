@@ -57,6 +57,12 @@ const SETTINGS = [
     // As many as Railway's allows (../index.ts), which a run's tests in
     // parallel use plenty of
     "-c max_connections=500",
+    // At most a hundred files open in each of its processes, where
+    // Postgres's default is a thousand: 500 connections at a thousand are
+    // more than a Mac lets all its processes open at once (`kern.maxfiles`),
+    // and past that every process on it fails. The tables are a few hundred
+    // files, and the tests and the migrations run no slower.
+    "-c max_files_per_process=100",
     // Its data is the seed and the tests' copies, all made again in
     // seconds, so it gives up surviving a crash of the machine for speed (a
     // crash may leave it to `pnpm database:reset`). On Linux, as in CI and
