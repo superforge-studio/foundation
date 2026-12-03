@@ -772,7 +772,9 @@ on it.
   until `pnpm database:stop`, a restart, or half an hour with nothing
   connected, and `pnpm database:reset` empties it. It sorts text with ICU's
   `en-US`, as production's `en_US.utf8` does, and allows 500 connections,
-  as Railway's does.
+  as Railway's does, each process of it holding at most 100 files open
+  (`max_files_per_process`, a thousand by default), so even 500 can't use
+  up the files a Mac lets all its processes open at once.
 - **It stops itself once it's idle**: whatever starts it gives it a watch,
   a process of its own beside it (`local/idle.ts`), which counts what's
   connected every minute and stops the server once nothing has been for

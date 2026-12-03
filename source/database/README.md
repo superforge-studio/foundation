@@ -185,12 +185,23 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
 `workbench/writing-code.md` has how a test uses them.
 
 - **`setup.ts`** is vitest's global setup: it starts the checkout's
-  Postgres and makes the run's template database, with every migration
-  applied by the function the deploy runs, named for the run's process so
-  two runs at once don't meet.
+  Postgres, drops what runs that are no longer running left behind
+  (`dropLeftovers()`, in `server.ts`), and makes the run's template
+  database, with every migration applied by the function the deploy runs.
+  Every database a run makes is named for its process,
+  `app_test_<run>_<what>` (`runDatabaseName()`), so two runs at once
+  don't meet, and a later run can tell what a stopped one left.
 - **`database.ts`**'s `testDatabase()` is a database of one test's own: a
   copy of the template, with a pool of two connections, dropped when the
-  test finishes. Call it inside a test.
+  test finishes. Call it inside a test. Its drop is registered before the
+  copy starts, so a test that times out while its database is still being
+  made, which vitest leaves running, stops the copy and drops whatever it
+  made (`makeDatabase()`, which `database.test.ts` holds to that). The copy
+  is `strategy file_copy`, a few dozen files open at a time where the
+  default holds a thousand, and Postgres ends it within a second of the
+  run that asked for it stopping (`onServer`'s
+  `client_connection_check_interval`). A database a test makes some other
+  way, like `engine.test.ts`'s, takes its name from `newDatabaseName()`.
 - **`fill.ts`**'s `fill(client)` puts three rows in every table of ours,
   whatever version of the schema the database is at, since it reads the
   tables from Postgres's catalog rather than `schema.ts`, shaped to trip

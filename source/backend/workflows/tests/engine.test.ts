@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto"
 import { setTimeout as sleep } from "node:timers/promises"
 import { DBOS } from "@dbos-inc/dbos-sdk"
 import { sql } from "drizzle-orm"
@@ -16,6 +15,7 @@ import {
 import { z } from "zod"
 import { connect } from "@/database"
 import { Storage } from "@/database/storage"
+import { newDatabaseName } from "@/database/tests/support/database"
 import { databaseUrl, onServer, quoted } from "@/database/tests/support/server"
 import { memoryStore } from "@/database/tests/support/storage"
 import { HOUR } from "@/utilities/primitives/durations"
@@ -36,7 +36,7 @@ import { queueWorkflow } from "../queue"
 // after a restart, and pruning. DBOS is one per process, so these run one
 // after another, on one database, each going on from the one before.
 
-const name = `app_test_${randomUUID().replaceAll("-", "")}`
+const name = newDatabaseName()
 const url = databaseUrl(name)
 const database = connect(url, 2)
 
