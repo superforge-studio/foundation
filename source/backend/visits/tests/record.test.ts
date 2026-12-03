@@ -377,6 +377,8 @@ test("a visitor who isn't remembered is kept under the day's hash, with no user 
             visitor_id: expect.stringMatching(/^[\w-]{22}$/),
             anonymous: true,
             user_id: null,
+            // That one of the team sent it, and never who
+            team: true,
             ip_address: null,
             views: 2
         })
@@ -434,6 +436,90 @@ test("a visitor who logs in during a visit is on it from then on", async () => {
     expect(visits).toHaveLength(1)
     expect(visits[0]?.user_id).toBe(ada.id)
     expect(events.map((each) => each.user_id)).toEqual([null, ada.id])
+})
+
+test("a visit is the team's while one of them is logged in, remembered or not, and nobody else's is", async () => {
+    const context = await setup()
+    const ada = await userNamed(context.database, "ada@example.com")
+    await recordVisit(
+        context,
+        batch([event("view", MINUTE, "/")], { user_id: ada.id })
+    )
+    await recordVisit(
+        context,
+        batch(
+            [event("view", MINUTE, "/pricing")],
+            { id: null, user_id: ada.id, ip: "203.0.113.10" },
+            "never"
+        )
+    )
+    await recordVisit(
+        context,
+        batch([event("view", MINUTE, "/about")], {
+            id: "8d2b0c4e-1f3a-4b6c-9e7d-5a0f2c8b6e13",
+            ip: "203.0.113.11"
+        })
+    )
+
+    const { visits } = await kept(context.database)
+    expect(
+        visits.map(({ landing_path, anonymous, user_id, team }) => ({
+            landing_path,
+            anonymous,
+            user_id,
+            team
+        }))
+    ).toEqual(
+        expect.arrayContaining([
+            {
+                landing_path: "/",
+                anonymous: false,
+                user_id: ada.id,
+                team: true
+            },
+            {
+                landing_path: "/pricing",
+                anonymous: true,
+                user_id: null,
+                team: true
+            },
+            {
+                landing_path: "/about",
+                anonymous: false,
+                user_id: null,
+                team: false
+            }
+        ])
+    )
+})
+
+test("a visit one of the team logs in during is the team's for good, though they log out", async () => {
+    const context = await setup()
+    const ada = await userNamed(context.database, "ada@example.com")
+    await recordVisit(
+        context,
+        batch([event("view", 9 * MINUTE, "/")], { id: null }, "never")
+    )
+    const { visits: before } = await kept(context.database)
+    expect(before.map((visit) => visit.team)).toEqual([false])
+
+    await recordVisit(
+        context,
+        batch(
+            [event("view", 5 * MINUTE, "/admin")],
+            { id: null, user_id: ada.id },
+            "never"
+        )
+    )
+    await recordVisit(
+        context,
+        batch([event("view", MINUTE, "/pricing")], { id: null }, "never")
+    )
+
+    const { visits } = await kept(context.database)
+    expect(visits).toEqual([
+        expect.objectContaining({ team: true, user_id: null, views: 3 })
+    ])
 })
 
 test("two batches of one visitor's that arrive together join one visit", async () => {

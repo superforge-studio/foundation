@@ -269,11 +269,40 @@ test("the logged-in person is on their visit and its events, by their user's ID"
     expect(kept.map((visit) => visit.user_id).sort()).toEqual(
         [ada.id, null].sort()
     )
+    expect(kept.map((visit) => [visit.user_id, visit.team]).sort()).toEqual(
+        [
+            [ada.id, true],
+            [null, false]
+        ].sort()
+    )
     const events = await api.database
         .select()
         .from(analytics_events)
         .orderBy(asc(analytics_events.occurred_at))
     expect(JSON.stringify({ kept, events })).not.toContain("ada@example.com")
+})
+
+test("one of the team logged in on a browser the site doesn't remember makes the visit the team's, and nothing says who", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {})
+    const api = await setup("never")
+    const ada = await logInAs(api, "ada@example.com")
+    await post(api, ada.cookie, { "X-Real-IP": "203.0.113.9" })
+    await post(api, "", { "X-Real-IP": "203.0.113.10" })
+
+    const kept = await visits(api)
+    expect(
+        kept.map(({ anonymous, user_id, team }) => ({
+            anonymous,
+            user_id,
+            team
+        }))
+    ).toEqual(
+        expect.arrayContaining([
+            { anonymous: true, user_id: null, team: true },
+            { anonymous: true, user_id: null, team: false }
+        ])
+    )
+    expect(kept).toHaveLength(2)
 })
 
 test("a bot's batch is answered, and nothing of it is kept", async () => {
