@@ -43,7 +43,10 @@ export function Screen({
 
 /**
  * A screen's column without the scroll, for what scrolls already: the
- * detail beside a list (`Panes`, in shell.tsx, scrolls each half).
+ * detail beside a list (`Panes`, in shell.tsx, scrolls each half). It's a
+ * container, so what's in it lays itself out by the column's width with
+ * `@md:` and the like, never by the window's: beside a list, a detail is
+ * far narrower than the window.
  */
 export function ScreenColumn({
     width = "page",
@@ -55,7 +58,7 @@ export function ScreenColumn({
     return (
         <div
             className={cn(
-                "mx-auto flex w-full min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8",
+                "@container mx-auto flex w-full min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8",
                 PARTS_GAP,
                 WIDTHS[width]
             )}
@@ -68,26 +71,31 @@ export function ScreenColumn({
 /**
  * A screen's title, the one `h1` it has, with a line on what it is and,
  * beside them, what acts on the whole screen, like a range or a button.
- * Under them, `children`: what moves between views of it, like tabs.
+ * Under them, `children`: what moves between views of it, like tabs. The
+ * detail beside a list passes `level={2}`: the list's `ListHeader` has the
+ * screen's `h1`, and the detail's title, as large, is the `h2` under it.
  */
 export function ScreenHeader({
     title,
     description,
     actions,
+    level = 1,
     children
 }: {
     title: ReactNode
     description?: ReactNode
     actions?: ReactNode
+    level?: 1 | 2
     children?: ReactNode
 }) {
+    const Title = level === 1 ? "h1" : "h2"
     return (
         <header className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
                 <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-                    <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight">
+                    <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
                         {title}
-                    </h1>
+                    </Title>
                     {description !== undefined && (
                         <p className="max-w-prose text-pretty text-muted-foreground text-sm">
                             {description}
@@ -99,6 +107,43 @@ export function ScreenHeader({
                         {actions}
                     </div>
                 )}
+            </div>
+            {children}
+        </header>
+    )
+}
+
+/**
+ * The head of the list in `Panes` (shell.tsx), above its rows: the screen's
+ * `h1`, at a part's size, since the list is narrow and its rows are what it
+ * shows, a line on what's in it, what acts on it beside them, like Add, and
+ * under them `children`, like a search box. It doesn't scroll with the rows.
+ */
+export function ListHeader({
+    title,
+    description,
+    actions,
+    children
+}: {
+    title: ReactNode
+    description?: ReactNode
+    actions?: ReactNode
+    children?: ReactNode
+}) {
+    return (
+        <header className="flex shrink-0 flex-col gap-3 border-b px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
+                    <h1 className="text-balance font-heading font-semibold text-base tracking-tight">
+                        {title}
+                    </h1>
+                    {description !== undefined && (
+                        <p className="text-pretty text-muted-foreground text-xs">
+                            {description}
+                        </p>
+                    )}
+                </div>
+                {actions}
             </div>
             {children}
         </header>
