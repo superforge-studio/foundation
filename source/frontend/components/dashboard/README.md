@@ -96,7 +96,11 @@ everyone `auth/app.ts` has listed, owners first, and those taken off last,
 with how to bring them back, and what each role may do in each area
 (`RoleLevels`, `permissions.tsx`). Add someone, for a role that may write
 the `team` area, the owner's as the template ships, writes the prompt
-that has Claude Code list them, in a pull request (`prompt.tsx`).
+that has Claude Code list them, in a pull request (`prompt.tsx`). The same
+role has "Login link" beside each person whose role does no more than its
+own (`settings/login-link.tsx`): a link to text them, which logs them in
+with one press and lands on the section of the admin it was made for,
+shown once (`backend/auth/README.md`, "A login link for someone").
 
 **A part of Settings** is a component of its own, with no props, which
 asks the API for what it shows and draws a `<section>` under an `h2`

@@ -101,6 +101,15 @@ export function narrowed(first: Permissions, second: Permissions): Permissions {
     )
 }
 
+/**
+ * Whether `permissions` reach every level `other` has, area by area: so
+ * someone with `permissions` gives nothing away by acting as someone with
+ * `other`, as a login link someone makes for another would let them.
+ */
+export function covers(permissions: Permissions, other: Permissions) {
+    return AREA_NAMES.every((area) => allows(permissions, area, other[area]))
+}
+
 // Permissions with a level in every area, from what each area's is
 function eachArea(levelOf: (area: Area) => Level): Permissions {
     // Object.fromEntries can only say its keys are strings, but there's an

@@ -1,0 +1,44 @@
+import { expect, test } from "vitest"
+import { covers, every } from "@/utilities/permissions"
+import { ownPath } from "@/utilities/schemas/auth"
+
+// Where a login link may land (`ownPath`), which the route that makes one
+// and the login page both read, and whom someone may make one for
+// (`covers`)
+
+test("a page of the app's own is its path and query", () => {
+    expect(ownPath("/admin")).toBe("/admin")
+    expect(ownPath("/admin/needs?view=week")).toBe("/admin/needs?view=week")
+    // Its fragment is the token's place, never the page's
+    expect(ownPath("/admin#top")).toBe("/admin")
+})
+
+test("anything a browser would take off the site isn't the app's own", () => {
+    for (const elsewhere of [
+        "//elsewhere.com",
+        "//elsewhere.com/admin",
+        "/\\elsewhere.com",
+        "/\t/elsewhere.com",
+        "https://elsewhere.com/admin",
+        "javascript:alert(1)",
+        "admin",
+        "",
+        null,
+        undefined,
+        `/${"a".repeat(1000)}`
+    ]) {
+        expect(ownPath(elsewhere), String(elsewhere)).toBeNull()
+    }
+})
+
+test("someone covers another only when they reach every level the other does", () => {
+    expect(covers(every("write"), every("write"))).toBe(true)
+    expect(covers(every("write"), every("none"))).toBe(true)
+    expect(covers(every("read"), every("write"))).toBe(false)
+    expect(
+        covers(
+            { ...every("none"), team: "write" },
+            { ...every("none"), workflows: "read" }
+        )
+    ).toBe(false)
+})

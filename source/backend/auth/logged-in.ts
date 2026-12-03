@@ -211,9 +211,9 @@ const REQUIREMENTS = new WeakMap<
 /**
  * After `loggedIn` or `permitted`, for what only a person in a browser
  * may do, never Claude or a script with a token: where someone's logged
- * in, Claude's own connections and allowing Claude in, and API tokens. So
- * a token that leaks can't make itself more, or lock anyone out. Answers
- * 403 `browser-only`.
+ * in, Claude's own connections and allowing Claude in, API tokens, and a
+ * login link for someone. So a token that leaks can't make itself more,
+ * or a browser's session, or lock anyone out. Answers 403 `browser-only`.
  */
 export const inBrowser = createFactory<LoggedIn>().createMiddleware(
     async (context, next) => {

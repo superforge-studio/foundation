@@ -259,6 +259,14 @@ describe("Claude's token", () => {
         expect((await sessions.json()).error.reason).toBe("browser-only")
         const connections = await asClaude(setup, "/api/account/connections")
         expect(connections.status).toBe(403)
+        // Nor make a login link, which would be a whole browser's session
+        // with none of the token's limits
+        const link = await asClaude(setup, "/api/users/ada/login-links", {
+            method: "POST",
+            body: {}
+        })
+        expect(link.status).toBe(403)
+        expect((await link.json()).error.reason).toBe("browser-only")
     })
 })
 
