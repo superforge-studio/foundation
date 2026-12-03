@@ -63,10 +63,17 @@ async function show(message) {
     ) {
         return
     }
+    // Showing one again with the same tag alerts again, rather than
+    // replacing it silently; Chrome refuses that without a tag, and would
+    // show nothing
+    const tag =
+        typeof message.tag === "string" && message.tag !== ""
+            ? message.tag
+            : undefined
     await self.registration.showNotification(message.title, {
         body: message.body,
-        tag: message.tag,
-        renotify: true,
+        tag,
+        renotify: tag !== undefined,
         icon: "/icon-192.png",
         data: { url: message.url }
     })

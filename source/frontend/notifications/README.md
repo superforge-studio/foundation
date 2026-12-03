@@ -40,8 +40,11 @@ from there (`components/dashboard/notifications-prompt.tsx`). An app that
 sends notifications turns it on in its own settings.
 
 **Logging out turns them off in that browser** first, so no one gets
-notifications in a browser they've left (`queries/auth.ts`'s `logOut`).
-Being taken off the team turns them off everywhere they had them.
+notifications in a browser they've left (`queries/auth.ts`'s `logOut`),
+and the server keeps a browser only as long as the session it was turned
+on in, so logging a lost phone out from the account page's "Where you're
+logged in" stops its notifications too, as does being taken off the team,
+everywhere they had them (`backend/push/README.md`, "What's kept").
 
 ## What's here
 

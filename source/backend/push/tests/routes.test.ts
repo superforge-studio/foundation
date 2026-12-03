@@ -124,6 +124,15 @@ describe("turning them on", () => {
             expect(refused.status, service).toBe(400)
             expect(await reasonOf(refused)).toBe("invalid")
         }
+        // Nor anything that isn't an address at all
+        for (const endpoint of ["not an address", "https://fcm googleapis"]) {
+            const refused = await turnOn(api, cookie, {
+                ...browser("no"),
+                endpoint
+            })
+            expect(refused.status, endpoint).toBe(400)
+            expect(await reasonOf(refused)).toBe("invalid")
+        }
         expect(await kept(api)).toHaveLength(3)
     })
 
@@ -196,6 +205,77 @@ describe("turning them off", () => {
         expect((await turnOff(ada.cookie)).status).toBe(200)
     })
 })
+
+describe("logging out", () => {
+    test("ends a browser's notifications with its session, however it's logged out", async () => {
+        const api = await testApi()
+        const laptop = await logInAs(api, "ada@example.com")
+        const phone = await logInAs(api, "ada@example.com")
+        const tablet = await logInAs(api, "ada@example.com")
+        await turnOn(api, laptop.cookie, browser("laptop"))
+        await turnOn(api, phone.cookie, browser("phone"))
+        await turnOn(api, tablet.cookie, browser("tablet"))
+
+        // The phone, logged out from the laptop's account page, gets no more
+        const listed = await api.client.api.account.sessions.$get(
+            {},
+            { headers: { cookie: laptop.cookie } }
+        )
+        if (listed.status !== 200) {
+            throw new Error("The sessions weren't listed")
+        }
+        const { sessions } = await listed.json()
+        const phone_session = await sessionOf(api, phone.cookie, sessions)
+        const ended = await api.client.api.account.sessions[":id"].$delete(
+            { param: { id: phone_session } },
+            { headers: { cookie: laptop.cookie } }
+        )
+        expect(ended.status).toBe(200)
+        expect((await kept(api)).map((row) => row.endpoint).sort()).toEqual([
+            browser("laptop").endpoint,
+            browser("tablet").endpoint
+        ])
+
+        // Every other browser logged out, the tablet among them
+        await api.client.api.account.sessions["logout-others"].$post(
+            {},
+            { headers: { cookie: laptop.cookie } }
+        )
+        expect(await kept(api)).toEqual([
+            { endpoint: browser("laptop").endpoint, user_id: laptop.id }
+        ])
+
+        // And the laptop, logging out itself
+        await api.client.api.auth.logout.$post(
+            {},
+            { headers: { cookie: laptop.cookie } }
+        )
+        expect(await kept(api)).toEqual([])
+    })
+})
+
+// The id of the session a browser logged in with, among those listed, as
+// the account page shows it to that browser
+async function sessionOf(
+    api: Api,
+    cookie: string,
+    listed: readonly { id: string }[]
+) {
+    const seen = await api.client.api.account.sessions.$get(
+        {},
+        { headers: { cookie } }
+    )
+    if (seen.status !== 200) {
+        throw new Error("The sessions weren't listed")
+    }
+    const current = (await seen.json()).sessions.find(
+        (session) => session.current
+    )
+    if (current === undefined || !listed.some(({ id }) => id === current.id)) {
+        throw new Error("No session is this browser's")
+    }
+    return current.id
+}
 
 describe("a test notification", () => {
     test("goes to this browser alone, saying notifications are on", async () => {

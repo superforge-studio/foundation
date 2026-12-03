@@ -117,6 +117,17 @@ describe("a push", () => {
         })
     })
 
+    test("without a tag, shows all the same, never asking to alert again", async () => {
+        const sw = worker(CHROME)
+
+        await sw.push({ ...MESSAGE, tag: "" })
+
+        expect(sw.shown).toHaveBeenCalledWith(
+            "New order",
+            expect.objectContaining({ tag: undefined, renotify: false })
+        )
+    })
+
     test("isn't shown while the app is in front, except in Safari, and a test always is", async () => {
         const in_front = [appWindow("/admin", true)]
 

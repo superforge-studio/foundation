@@ -404,9 +404,12 @@ export const push_keys = internal.table("push_keys", {
 // (backend/push/): where its push service takes pushes for it, a URL only
 // it and the service know, and the keys a notification is encrypted for,
 // so the service carries it without reading it. A browser is one person's
-// at a time: turned on by someone else, it's theirs. Deleted when it's
-// turned off, when its person logs out of it, when its push service says
-// it's gone, and with its person (`cascade`).
+// at a time: turned on by someone else, it's theirs. It lasts as long as
+// the session it was turned on in (`session_hash`, `cascade`), so however
+// that ends, logged out of there or from another browser's account page,
+// someone else logging in there, or its person taken off the team, the
+// browser gets no more. Deleted too when it's turned off, when its push
+// service says it's gone, and with its person (`cascade`).
 export const push_subscriptions = internal.table(
     "push_subscriptions",
     {
@@ -414,11 +417,17 @@ export const push_subscriptions = internal.table(
         user_id: uuid()
             .notNull()
             .references(() => users.id, { onDelete: "cascade" }),
+        session_hash: text()
+            .notNull()
+            .references(() => sessions.token_hash, { onDelete: "cascade" }),
         p256dh: text().notNull(),
         auth: text().notNull(),
         created_at: timestamp().notNull().defaultNow()
     },
-    (table) => [index("push_subscriptions_user_id_index").on(table.user_id)]
+    (table) => [
+        index("push_subscriptions_user_id_index").on(table.user_id),
+        index("push_subscriptions_session_hash_index").on(table.session_hash)
+    ]
 )
 
 // How often each network has done something that's limited, like sending a

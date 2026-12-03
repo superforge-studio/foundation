@@ -110,13 +110,15 @@ async function rowOf(database: TestDatabase, slug: string) {
     }
 }
 
-// A session for this user, as logging in starts one
+// A session for this user, as logging in starts one, answering its hash
 async function sessionFor(database: TestDatabase, user_id: string) {
+    const token_hash = crypto.randomUUID()
     await database.insert(sessions).values({
-        token_hash: crypto.randomUUID(),
+        token_hash,
         user_id,
         expires_at: fromNow(30 * DAY)
     })
+    return token_hash
 }
 
 // A session and an API token for this user
@@ -498,9 +500,13 @@ test("taken off the list, the browsers someone turned notifications on in are fo
         [ada.id, "https://fcm.googleapis.com/fcm/send/ada"],
         [grace.id, "https://fcm.googleapis.com/fcm/send/grace"]
     ] as const) {
-        await database
-            .insert(push_subscriptions)
-            .values({ endpoint, user_id, p256dh: "key", auth: "secret" })
+        await database.insert(push_subscriptions).values({
+            endpoint,
+            user_id,
+            session_hash: await sessionFor(database, user_id),
+            p256dh: "key",
+            auth: "secret"
+        })
     }
 
     await sync(database, listing(ADA))

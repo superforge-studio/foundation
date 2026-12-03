@@ -1,11 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, ne, type SQL } from "drizzle-orm"
 import { appDatabase, type Database } from "@/database"
-import {
-    api_tokens,
-    push_subscriptions,
-    sessions,
-    users
-} from "@/database/schema"
+import { api_tokens, sessions, users } from "@/database/schema"
 import { now } from "@/database/time"
 import {
     type Access,
@@ -270,17 +265,13 @@ async function setAside(database: Database, which: SQL | undefined) {
 }
 
 // Ends these rows' sessions, and revokes their API tokens for good, so none
-// works again, even once the row comes back, and forgets the browsers they
-// had notifications on in, which may be someone else's now
+// works again, even once the row comes back
 async function endWaysIn(database: Database, ids: readonly string[]) {
     if (ids.length > 0) {
         await database.delete(sessions).where(inArray(sessions.user_id, ids))
         await database
             .delete(api_tokens)
             .where(inArray(api_tokens.user_id, ids))
-        await database
-            .delete(push_subscriptions)
-            .where(inArray(push_subscriptions.user_id, ids))
     }
 }
 

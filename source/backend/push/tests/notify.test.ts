@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm"
 import { beforeEach, expect, test, vi } from "vitest"
 import { connect } from "@/database"
-import { push_subscriptions, users } from "@/database/schema"
+import { push_subscriptions, sessions, users } from "@/database/schema"
 import { testDatabase } from "@/database/tests/support/database"
-import { now } from "@/database/time"
+import { fromNow, now } from "@/database/time"
+import { DAY } from "@/utilities/primitives/durations"
 import { notify } from "../notify"
 import type { PushMessage, PushSender } from "../send"
 import { keptPushes } from "./support/kept"
@@ -26,7 +27,8 @@ const MESSAGE: PushMessage = {
     badge: 3
 }
 
-// Someone on the team, with notifications on in each of `browsers`
+// Someone on the team, with notifications on in each of `browsers`, each
+// logged in with a session of its own
 async function personWith(
     database: TestDatabase,
     slug: string,
@@ -40,9 +42,16 @@ async function personWith(
         throw new Error(`${slug} wasn't made`)
     }
     for (const browser of browsers) {
+        const session_hash = `${browser}-session`
+        await database.insert(sessions).values({
+            token_hash: session_hash,
+            user_id: person.id,
+            expires_at: fromNow(30 * DAY)
+        })
         await database.insert(push_subscriptions).values({
             endpoint: endpointOf(browser),
             user_id: person.id,
+            session_hash,
             p256dh: `${browser}-key`,
             auth: `${browser}-secret`
         })

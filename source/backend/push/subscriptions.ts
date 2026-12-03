@@ -5,25 +5,28 @@ import type { PushTarget } from "./send"
 
 // The browsers each of the team turned notifications on in
 // (`internal.push_subscriptions`): kept as one turns them on, and forgotten
-// as one turns them off, logs out, or its push service says it's gone.
+// as one turns them off, its push service says it's gone, or the session
+// it was turned on in ends, however it ends (the table's `cascade`).
 
 /**
- * Keeps a browser as `user_id`'s: a browser someone else turned
- * notifications on in is theirs now, with the keys it has now, since a
- * browser is one person's at a time.
+ * Keeps a browser as `user_id`'s, for as long as the session it's logged
+ * in with lasts (`session_hash`, the session's `token_hash`): a browser
+ * someone else turned notifications on in is theirs now, with the keys it
+ * has now, since a browser is one person's at a time.
  */
 export async function keepSubscription(
     database: Database,
     user_id: string,
+    session_hash: string,
     target: PushTarget
 ) {
     const { endpoint, p256dh, auth } = target
     await database
         .insert(push_subscriptions)
-        .values({ endpoint, user_id, p256dh, auth })
+        .values({ endpoint, user_id, session_hash, p256dh, auth })
         .onConflictDoUpdate({
             target: push_subscriptions.endpoint,
-            set: { user_id, p256dh, auth }
+            set: { user_id, session_hash, p256dh, auth }
         })
 }
 

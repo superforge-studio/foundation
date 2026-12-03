@@ -1,5 +1,5 @@
 {
-    "id": "e4babd9c-c88c-473b-a134-00596fe58d5e",
+    "id": "b43b7cae-892e-4b38-90b4-41aa6ceef555",
     "prevId": "9f53f3ef-87ce-4f0a-82cc-3e0291dbdcfd",
     "version": "7",
     "dialect": "postgresql",
@@ -818,6 +818,12 @@
                     "primaryKey": false,
                     "notNull": true
                 },
+                "session_hash": {
+                    "name": "session_hash",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true
+                },
                 "p256dh": {
                     "name": "p256dh",
                     "type": "text",
@@ -853,6 +859,21 @@
                     "concurrently": false,
                     "method": "btree",
                     "with": {}
+                },
+                "push_subscriptions_session_hash_index": {
+                    "name": "push_subscriptions_session_hash_index",
+                    "columns": [
+                        {
+                            "expression": "session_hash",
+                            "isExpression": false,
+                            "asc": true,
+                            "nulls": "last"
+                        }
+                    ],
+                    "isUnique": false,
+                    "concurrently": false,
+                    "method": "btree",
+                    "with": {}
                 }
             },
             "foreignKeys": {
@@ -862,6 +883,16 @@
                     "tableTo": "users",
                     "columnsFrom": ["user_id"],
                     "columnsTo": ["id"],
+                    "onDelete": "cascade",
+                    "onUpdate": "no action"
+                },
+                "push_subscriptions_session_hash_sessions_token_hash_fk": {
+                    "name": "push_subscriptions_session_hash_sessions_token_hash_fk",
+                    "tableFrom": "push_subscriptions",
+                    "tableTo": "sessions",
+                    "schemaTo": "auth",
+                    "columnsFrom": ["session_hash"],
+                    "columnsTo": ["token_hash"],
                     "onDelete": "cascade",
                     "onUpdate": "no action"
                 }

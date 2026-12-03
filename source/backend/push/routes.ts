@@ -1,7 +1,8 @@
 import { Hono } from "hono"
 import { z } from "zod"
 import { SETTINGS } from "@/utilities/settings"
-import { inBrowser, loggedIn } from "../auth/logged-in"
+import { inBrowser, loggedIn, sessionToken } from "../auth/logged-in"
+import { sha256 } from "../auth/tokens"
 import type { ApiEnvironment } from "../context"
 import { failure, validated } from "../failures"
 import { pushKeys } from "./keys"
@@ -18,7 +19,9 @@ import {
 // sends to (notify.ts). Each route is the logged-in person's own, about the
 // browser they're in. Only a browser turns notifications on, never a token,
 // so one that leaks can't have someone's notifications sent to another
-// browser (`inBrowser`).
+// browser (`inBrowser`), and they last as long as the session they were
+// turned on in: logged out of it, here or from another browser, it gets
+// no more.
 
 // The push services browsers subscribe with: Google's (Chrome, Edge on a
 // phone, and every browser on Android), Mozilla's (Firefox), Apple's
@@ -36,6 +39,11 @@ const endpoint = z
     .url()
     .max(2048)
     .refine((url) => {
+        // Zod runs this even when the address isn't one, which `new URL`
+        // would throw on, answering 500 rather than 400
+        if (!URL.canParse(url)) {
+            return false
+        }
         const { protocol, hostname } = new URL(url)
         return (
             protocol === "https:" &&
@@ -65,8 +73,9 @@ export const pushRoutes = new Hono<ApiEnvironment>()
         return context.json({ public_key: keys.public_key }, 200)
     })
 
-    // Notifications on in this browser, for whoever's logged in: one that
-    // someone else turned them on in is theirs now
+    // Notifications on in this browser, for whoever's logged in, while
+    // they're logged in on it: one that someone else turned them on in is
+    // theirs now
     .put(
         "/push/subscription",
         loggedIn,
@@ -74,11 +83,18 @@ export const pushRoutes = new Hono<ApiEnvironment>()
         validated("json", subscription),
         async (context) => {
             const { endpoint, keys } = context.req.valid("json")
-            await keepSubscription(context.var.database, context.var.user.id, {
-                endpoint,
-                p256dh: keys.p256dh,
-                auth: keys.auth
-            })
+            // The session `loggedIn` just took, by its cookie, which
+            // `inBrowser` says it came with
+            const token = sessionToken(context)
+            if (token === undefined) {
+                return failure(context, 401, "logged-out", "Log in first")
+            }
+            await keepSubscription(
+                context.var.database,
+                context.var.user.id,
+                await sha256(token),
+                { endpoint, p256dh: keys.p256dh, auth: keys.auth }
+            )
             return context.json({ on: true as const }, 200)
         }
     )

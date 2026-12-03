@@ -77,7 +77,7 @@ one that leaks can't have someone's sent to another browser.
 | Route                           | What it does                                                                                                                                                                             |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/push/key`             | The server's public key, `{ public_key }`, which a browser subscribes with                                                                                                               |
-| `PUT /api/push/subscription`    | Notifications on in this browser, `{ endpoint, keys: { p256dh, auth } }`, for whoever's logged in: one someone else turned on is theirs now                                              |
+| `PUT /api/push/subscription`    | Notifications on in this browser, `{ endpoint, keys: { p256dh, auth } }`, for whoever's logged in, while this session lasts: one someone else turned on is theirs now                    |
 | `DELETE /api/push/subscription` | Off in this browser, `{ endpoint }`: only its own person's, and already off is off. Logging out does it first                                                                            |
 | `POST /api/push/test`           | A test notification to this browser, `{ endpoint }`: 404 `not-found` when it isn't theirs, 410 `gone` when its push service dropped it, which forgets it, 502 `failed` for anything else |
 
@@ -100,10 +100,17 @@ Both in the `internal` schema (`database/schema/foundation.ts`):
   makes a new pair, and every browser's subscription is made again with it
   the next time its person opens the admin.
 - **`internal.push_subscriptions`**: each browser that's on, by its
-  endpoint, with its person and its keys. A row goes when they turn them
-  off or log out in it, when its push service says it's gone (404 or 410),
-  when they're taken off the team or their slug is listed with a new
-  address (`backend/users/sync.ts`), and with its user.
+  endpoint, with its person, the session it was turned on in
+  (`session_hash`, the session's `token_hash`) and its keys. A browser
+  gets notifications only as long as that session lasts: the row goes with
+  it (`on delete cascade`), however it ends, logged out there, logged out
+  from another browser's account page ("Where you're logged in"), someone
+  else logging in there, cleared away once it has run out, or its person
+  taken off the team or their slug listed with a new address
+  (`backend/users/sync.ts`). It goes too when they turn them off, when its
+  push service says it's gone (404 or 410), and with its user. Logging in
+  there again turns them back on for whoever did, as the admin opens
+  (`keepPushCurrent`, `frontend/notifications/push.ts`).
 
 The endpoint is the browser's secret, since anyone holding it and its keys
 can send to it, so it's never logged: a failure logs its push service's
