@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import {
     CheckIcon,
+    CopyIcon,
     GripVerticalIcon,
     InfoIcon,
     MessageSquarePlusIcon
@@ -24,7 +25,8 @@ import {
 import { useSession } from "@/frontend/queries/auth"
 import { commentBoardQuery } from "@/frontend/queries/comments"
 import type { CommentedElement } from "@/utilities/schemas/comments"
-import { Composer } from "./composer"
+import { Composer, type FiledNote } from "./composer"
+import { copyNow } from "./copy"
 import { describeElement } from "./describe"
 import { elementFacts } from "./element"
 import { Outline, usePicker } from "./picker"
@@ -52,8 +54,22 @@ type Mode =
           pick: number
       }
 
-/** How long "Saved" shows after a comment is kept, in milliseconds. */
-const SAVED_FOR = 2500
+/**
+ * The note a comment just became, which the toolbar names: its name on the
+ * board, and whether it's on the clipboard: `copying` while that's still
+ * settling, `copied`, `failed`, which offers Copy, or `off`, with Copy name
+ * unchecked, so the name shows to be read off.
+ */
+type Filed = {
+    name: string
+    copy: "copying" | "copied" | "failed" | "off"
+}
+
+/**
+ * How long the toolbar names a note after it's filed, in milliseconds:
+ * long enough to read once it's copied, and to read off or copy when not
+ */
+const FILED_FOR = { copied: 4000, uncopied: 10_000 }
 
 /**
  * The toolbar, for the team, drawn by the root route on every page, on a
@@ -97,7 +113,7 @@ function useMouse() {
 function LoggedInToolbar() {
     const [mode, setMode] = useState<Mode>({ kind: "idle" })
     const [draft, setDraft] = useState("")
-    const [saved, setSaved] = useState(false)
+    const [filed, setFiled] = useState<Filed | null>(null)
     // Whether the ⓘ's note on what the toolbar is for is open
     const [about, setAbout] = useState(false)
     const pill = useRef<HTMLDivElement>(null)
@@ -110,9 +126,25 @@ function LoggedInToolbar() {
         comment_button.current?.focus()
     }, [])
     const start = useCallback(() => {
-        setSaved(false)
+        setFiled(null)
         setAbout(false)
         setMode({ kind: "picking" })
+    }, [])
+
+    // A note filed: named at once, and copied or not as the clipboard
+    // answers, unless another's been filed since
+    const named = useCallback((note: FiledNote) => {
+        setFiled({
+            name: note.name,
+            copy: note.copied === null ? "off" : "copying"
+        })
+        note.copied?.then((copied) =>
+            setFiled((current) =>
+                current?.name === note.name && current.copy === "copying"
+                    ? { name: note.name, copy: copied ? "copied" : "failed" }
+                    : current
+            )
+        )
     }, [])
 
     const hovered = usePicker({
@@ -136,14 +168,17 @@ function LoggedInToolbar() {
         }
     })
 
-    // "Saved" shows a moment, then the toolbar's as it was
+    // The note's name shows a moment, then the toolbar's as it was
     useEffect(() => {
-        if (!saved) {
+        if (filed === null) {
             return
         }
-        const timer = setTimeout(() => setSaved(false), SAVED_FOR)
+        const timer = setTimeout(
+            () => setFiled(null),
+            filed.copy === "copied" ? FILED_FOR.copied : FILED_FOR.uncopied
+        )
         return () => clearTimeout(timer)
-    }, [saved])
+    }, [filed])
 
     const active = mode.kind !== "idle"
     const at_top = placement.pin.startsWith("top")
@@ -168,9 +203,9 @@ function LoggedInToolbar() {
                         draft={draft}
                         toolbar_at_top={at_top}
                         onDraftChange={setDraft}
-                        onFiled={() => {
+                        onFiled={(note) => {
                             setDraft("")
-                            setSaved(true)
+                            named(note)
                             stop()
                         }}
                         onCancel={() => setMode({ kind: "picking" })}
@@ -218,14 +253,14 @@ function LoggedInToolbar() {
                             "bg-background text-foreground hover:bg-background/90"
                     )}
                 >
-                    {saved ? (
+                    {filed !== null ? (
                         <CheckIcon className="size-4" />
                     ) : (
                         <MessageSquarePlusIcon className="size-4" />
                     )}
-                    <span aria-live="polite">
-                        {saved
-                            ? "Saved"
+                    <span aria-live="polite" className="max-w-80 truncate">
+                        {filed !== null
+                            ? `${filed.copy === "copied" ? "Copied" : "Saved"} ${filed.name}`
                             : active
                               ? "Pick an element"
                               : "Comment"}
@@ -237,6 +272,27 @@ function LoggedInToolbar() {
                         />
                     )}
                 </button>
+                {filed?.copy === "failed" && (
+                    <button
+                        type="button"
+                        aria-label={`Copy ${filed.name}`}
+                        onClick={async () => {
+                            const copied = await copyNow(filed.name)
+                            setFiled((current) =>
+                                current?.name === filed.name
+                                    ? {
+                                          name: filed.name,
+                                          copy: copied ? "copied" : "failed"
+                                      }
+                                    : current
+                            )
+                        }}
+                        className={cn(PILL_BUTTON, "gap-1.5 px-3")}
+                    >
+                        <CopyIcon className="size-4" />
+                        Copy
+                    </button>
+                )}
                 <Popover open={about} onOpenChange={setAbout}>
                     <PopoverTrigger
                         aria-label="What this toolbar is for"

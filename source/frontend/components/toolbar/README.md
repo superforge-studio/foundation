@@ -42,7 +42,9 @@ loaded asks again.
    **Save**, or **⌘↵**, posts it to the app's own `POST /api/comments`
    (`backend/comments/routes.ts`), which sends it on to Infra with the
    key and who's logged in (`backend/infra/README.md`, "Comments").
-   The toolbar says **Saved**, and comment mode ends.
+   Comment mode ends, and the toolbar names the note it became on the
+   app's board, copied with **Copy name** checked: **Copied Atomic
+   Wraps #6** (below).
 4. **Escape**, which the Comment button shows while comment mode is
    on, closes the box and goes back to picking; again, it ends comment
    mode.
@@ -53,6 +55,36 @@ Escape, closes it.
 
 A comment that didn't save keeps what was written, and says why: logged
 out, or Infra not answering.
+
+## Copying the note's name
+
+Each comment becomes a note on the app's board, numbered there, and
+**its name is the app's project name on Infra, then its number**, like
+"Atomic Wraps #6", since numbers repeat across boards. It's how whoever
+filed it hands it to Claude Code: "Take Atomic Wraps #6". Infra answers
+it as it keeps the comment, and `/api/comments` passes it back (`item`,
+with its `number` and `name`).
+
+**Copy name**, in the comment box, copies it as it's filed. It's checked
+unless someone unchecked it in this browser, which keeps that in
+localStorage, a convenience, so a browser that won't keep it starts
+checked again (`copy.ts`). After a save:
+
+- **Checked**, and copied: the toolbar says **Copied Atomic Wraps #6**
+  for a few seconds.
+- **Checked**, and the browser refused: it says **Saved Atomic Wraps #6**
+  with a **Copy** button, a click of its own, for ten seconds.
+- **Unchecked**: it says **Saved Atomic Wraps #6** for ten seconds, to be
+  read off.
+
+The name is known only once the server answers, after the click that
+saved it, and **Safari lets a page write the clipboard only inside a
+click**. So the copy starts in the click, or the ⌘↵ that saves it,
+before anything is awaited: a `ClipboardItem` whose text is a promise
+that settles with the name, which Safari and Chrome wait on. Where that's
+refused, or there's no `ClipboardItem`, the name is written as text once
+it's known, as Chrome and Firefox allow after a click, and failing that,
+the toolbar offers Copy. A save that failed copies nothing.
 
 ## Moving it
 
@@ -138,14 +170,16 @@ files one, onto their own board.
 - `placement.ts`: dragging it by its handle, and the glide to its pin.
 - `picker.tsx`: picking an element, the outline round it, and where it is
   as the page scrolls.
-- `composer.tsx`: the comment box, and saving through
+- `composer.tsx`: the comment box, with Copy name, and saving through
   `queries/comments.ts`.
+- `copy.ts`: copying the note's name as it's filed, Copy's copy, and
+  keeping Copy name unchecked in localStorage.
 - `element.ts`: what the page says about the element picked, read off it.
 - `describe.ts`: what the comment says about it, from that, without the
   page.
 
 `describe.ts` and `pins.ts` don't touch the page, so their tests run in
-Node (`tests/`).
+Node (`tests/`), as `copy.ts`'s do, with a clipboard of their own.
 
 The outline's color is the `--highlight` token (`styles.css`), apart from
 the business's colors so it shows on any of them. The toolbar and the

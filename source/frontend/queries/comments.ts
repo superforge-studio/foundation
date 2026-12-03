@@ -38,11 +38,15 @@ export const commentBoardQuery = queryOptions({
     staleTime: Number.POSITIVE_INFINITY
 })
 
-/** A comment Infra kept: its ID, and when. */
+/**
+ * A comment Infra kept: its ID and when, and the note it became on the
+ * app's board, `item`, with its number there and its name, like "Atomic
+ * Wraps #6".
+ */
 export type FiledComment = InferResponseType<
     typeof client.api.comments.$post,
     201
->["comment"]
+>
 
 /** Filing a comment on an element of the page: POST /api/comments. */
 export const fileComment = mutationOptions({
@@ -50,8 +54,7 @@ export const fileComment = mutationOptions({
     mutationFn: async (comment: PageComment): Promise<FiledComment> => {
         const response = await client.api.comments.$post({ json: comment })
         if (response.status === 201) {
-            const { comment: filed } = await response.json()
-            return filed
+            return await response.json()
         } else {
             throw new FailedRequest(await readFailure(response))
         }
