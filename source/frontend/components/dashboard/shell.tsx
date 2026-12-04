@@ -141,7 +141,15 @@ export function DashboardFrame({
     )
     return (
         <phone.Provider value={phone.setHiding}>
-            <div className="flex h-dvh min-h-[32rem] flex-col md:flex-row">
+            {/* The frame is the window, and nothing in it makes the page
+                any taller: what's absolutely positioned in a screen with no
+                positioned box between it and here, like a screen reader's
+                sr-only words, would otherwise sit where it falls in the
+                screen's scroll, below the window, and the page would scroll
+                past the frame to blank. `relative` makes the frame what
+                it's placed in, and `overflow-clip` cuts it off there, without
+                the frame becoming something that scrolls */}
+            <div className="relative flex h-dvh min-h-[32rem] flex-col overflow-clip md:flex-row">
                 {/* A computer's sidebar */}
                 <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
                     <div className="flex h-14 shrink-0 items-center border-b px-4">
@@ -332,7 +340,7 @@ export function Panes({
             </div>
             <div
                 className={cn(
-                    "min-h-0 flex-1 overflow-y-auto md:block",
+                    "relative min-h-0 flex-1 overflow-y-auto md:block",
                     chosen ? "block" : "hidden"
                 )}
             >

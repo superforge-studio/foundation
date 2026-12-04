@@ -39,7 +39,12 @@ by a screen. A screen is what goes in its `<main>`.
   More.
 - **The frame is the window's height and never scrolls.** A screen
   scrolls itself, so its outermost element is `Screen` (`layout.tsx`),
-  or `Panes`, whose two halves each scroll.
+  or `Panes`, whose two halves each scroll. Nothing in it makes the page
+  taller either: the frame is `relative overflow-clip`, so what's
+  absolutely positioned, like `sr-only` words, can't fall below the
+  window. A box a screen scrolls of its own, like a list's, is
+  `relative overflow-y-auto`, as `Screen`'s and `Panes`'s are, so what's
+  absolutely positioned in it scrolls with it.
 
 **The sections** are a `Navigation`: groups, each with its sections, each
 section its address (`to`), its `name`, its `icon` from `lucide-react`,
