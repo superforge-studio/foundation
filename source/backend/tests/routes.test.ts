@@ -13,6 +13,7 @@ import type { ApiEnvironment } from "@/backend/context"
 import { testApi } from "@/backend/tests/support/api"
 import { APP_ANYONE, appSaysWhoMayCall } from "@/backend/tests/support/app"
 import { logInAs } from "@/backend/tests/support/login"
+import { BUILD, BUILD_HEADER } from "@/utilities/build"
 import { api_failure } from "@/utilities/schemas/failures"
 
 // Who may call each route, said at the route: every route under /api names
@@ -45,6 +46,20 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
 beforeEach(() => {
     vi.spyOn(console, "info").mockImplementation(() => {})
+})
+
+test("every answer names the build that sent it, a failure's too", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { api } = await testApi()
+    expect(BUILD).toMatch(/^[0-9a-z]+$/)
+    for (const [path, status] of [
+        ["/api/health", 200],
+        ["/api/nowhere", 404]
+    ] as const) {
+        const response = await api.request(path)
+        expect(response.status).toBe(status)
+        expect(response.headers.get(BUILD_HEADER)).toBe(BUILD)
+    }
 })
 
 test("every route says who may call it", async () => {

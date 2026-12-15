@@ -9,6 +9,7 @@ import {
 import { type ReactNode, useEffect } from "react"
 import { ConsentBanner } from "@/frontend/components/site/consent-banner"
 import { Toolbar } from "@/frontend/components/toolbar/toolbar"
+import { watchForNewVersion } from "@/frontend/new-version"
 import appCss from "@/frontend/styles.css?url"
 import { startVisitors } from "@/frontend/visitors"
 import { APPLE_TOUCH_ICON, MANIFEST_PATH } from "@/utilities/manifest"
@@ -57,11 +58,16 @@ export const Route = createRootRouteWithContext<{
 // database, from an effect, so only ever in the browser, and asks first,
 // in the banner, when the server says to (frontend/visitors/). Whoever's logged in gets the toolbar on every page,
 // to comment on what they see, wherever Infra keeps what they file
-// (components/toolbar/).
+// (components/toolbar/). And every page listens for a newer build than its
+// own, which a move to another page then loads (frontend/new-version.ts).
 function Root() {
     const { queryClient } = Route.useRouteContext()
     const router = useRouter()
     useEffect(() => startVisitors(router), [router])
+    useEffect(
+        () => watchForNewVersion(router.history, queryClient),
+        [router, queryClient]
+    )
     return (
         <QueryClientProvider client={queryClient}>
             <Outlet />

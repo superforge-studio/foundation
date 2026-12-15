@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { Screen, ScreenHeader } from "./layout"
+import { NewVersion } from "./new-version"
 import {
     PhoneTabs,
     phoneTabs,
@@ -167,6 +168,7 @@ export function DashboardFrame({
                 </aside>
 
                 <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <NewVersion />
                     {children}
                 </main>
 

@@ -4,10 +4,18 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { holdLocalDatabase } from "./source/database/local/hold.ts"
 
+// Which build this is (source/utilities/build.ts), made once for the whole
+// build: Start builds the browser's code and the server's apart, reading
+// this file again for each, and the server tells pages which build it is,
+// so the two must agree. A dev server makes one each time it starts
+process.env.APP_BUILD ??= Date.now().toString(36)
+
 // The server runs in Node, in the dev server and in a build alike
 // (source/node.ts)
 export default defineConfig({
     resolve: { tsconfigPaths: true },
+    // A new value for every build (source/utilities/build.ts)
+    define: { __BUILD__: JSON.stringify(process.env.APP_BUILD) },
     // Start builds into subfolders of this (output/client, output/server).
     build: { outDir: "output" },
     // The prerender (below) fetches every page from a Vite preview server

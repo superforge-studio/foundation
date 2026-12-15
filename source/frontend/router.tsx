@@ -7,7 +7,9 @@ import { routeTree } from "./routeTree.gen"
 // have: load the page again for the new build's, rather than leave its
 // navigation failing until a reload. Only once the page has been open a
 // while, so code missing from the build itself can't reload it over and
-// over, and with nothing kept on the device to tell
+// over, and with nothing kept on the device to tell. Most never get here:
+// once the API names a newer build, a move to another page loads it
+// (frontend/new-version.ts)
 const RELOAD_AFTER_MS = 10_000
 
 if (typeof window !== "undefined") {
