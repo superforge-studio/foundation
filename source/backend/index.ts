@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit"
 import { createMiddleware } from "hono/factory"
 import { appDatabase } from "@/database"
 import { appStorage } from "@/database/storage"
+import { BUILD, BUILD_HEADER } from "@/utilities/build"
 import { SETTINGS } from "@/utilities/settings"
 import { traceRoutes } from "@/utilities/tracing"
 import { accountRoutes } from "./account/routes"
@@ -55,11 +56,16 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // notification to a browser on `context.var.push`, and whatever
             // this app adds of its own (./app.ts). Nothing under /api is kept in
             // Railway's cache (source/node.ts), so each request reaches the
-            // server.
+            // server. And every answer, a failure's too, names the build
+            // that sent it, so a page left open across a deploy knows a
+            // newer one is out (frontend/new-version.ts)
             .use(withVariables(variables))
             .use(async (context, next) => {
                 await next()
                 context.header("Cache-Control", "no-store")
+                if (BUILD !== null) {
+                    context.header(BUILD_HEADER, BUILD)
+                }
             })
 
             // Webhooks other services post, under /webhooks, ahead of the

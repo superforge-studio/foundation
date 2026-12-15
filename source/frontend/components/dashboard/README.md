@@ -45,6 +45,14 @@ by a screen. A screen is what goes in its `<main>`.
   window. A box a screen scrolls of its own, like a list's, is
   `relative overflow-y-auto`, as `Screen`'s and `Panes`'s are, so what's
   absolutely positioned in it scrolls with it.
+- **A newer version, once one's out**, is a strip across the top of
+  `<main>`, above the screen (`new-version.tsx`): "A new version of the
+  app is out." and Reload. It shows once an answer from the API names a
+  newer build than the page's (`frontend/new-version.ts`), which happens
+  to a tab left open across a deploy, and stays until the page loads
+  again. On a computer it's as tall as the sidebar's head, so the two line
+  up. Until someone reloads, moving to another screen loads the new
+  version by itself.
 
 **The sections** are a `Navigation`: groups, each with its sections, each
 section its address (`to`), its `name`, its `icon` from `lucide-react`,
@@ -280,6 +288,7 @@ the right.
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                |
 | `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
+| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                              |
 | `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                 |
 | `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                             |
 | `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                             |

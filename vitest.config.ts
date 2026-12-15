@@ -9,6 +9,9 @@ import { defineConfig } from "vitest/config"
 // long each takes, rather than by vitest's hash of their paths.
 export default defineConfig({
     resolve: { tsconfigPaths: true },
+    // A build of the run's own, as vite.config.ts makes one, which the
+    // API names on its answers (source/utilities/build.ts)
+    define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
     test: {
         include: ["source/**/*.test.ts"],
         // The template database every test's is a copy of, with every

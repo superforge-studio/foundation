@@ -440,7 +440,12 @@ it, and browsers, may keep:
 
 **Each deploy purges every page from the edge** (`purgeOnDeploy: "html"`,
 Railway's default, written out in the file), so there's no purge job. The assets stay, so a page
-still open across a deploy can fetch the old ones it asks for. Browsers ask
+still open across a deploy can fetch the old ones it asks for. And the
+page learns there's a newer build from the first answer the API gives it,
+which names its build (`App-Build`, `source/utilities/build.ts`): from then
+on the admin offers a reload, and moving to another page loads the new
+build (`source/frontend/new-version.ts`). An old asset the edge never kept
+reloads the page into the new build too (`router.tsx`). Browsers ask
 for a page again on every visit (`max-age=0`), and the edge answers. A
 changed favicon, icon or app name takes up to an hour to show; `railway cdn purge all` clears
 it sooner. The service worker is never kept, so a browser checking for a
