@@ -13,3 +13,13 @@ onlyBuiltDependencies:
     - lightningcss
     - sharp
     - squawk-cli
+
+# Patched versions of what other packages bring in, for Dependabot's
+# security alerts: its own update fails on these, and a failed run on a
+# commit to main stops Railway deploying it. Each range ends below the
+# patched version, so once the package that brings one in updates past
+# it, its override matches nothing and can go.
+overrides:
+    cross-spawn@<7.1.1: ^7.1.2
+    minimatch@<11.0.8: ^11.0.13
+    esbuild@<0.25.0: ^0.25.12
