@@ -20,7 +20,11 @@
 //      tables once it has (source/backend/workflows/engine.ts)
 //   6. with no INFRA_SECRET_KEY, login answers 503, never the stand-in a
 //      dev server logs in with (@superforge/infra's chooseInfra)
-//   7. its traces reach a collector, as they reach Railway's once tracing
+//   7. the live stream (/api/live, source/backend/live/), opened as a
+//      logged-in browser opens it, sends its first event at once, hears a
+//      change said through Postgres, and ends as the server stops
+//      (./smoke-test-live.mjs)
+//   8. its traces reach a collector, as they reach Railway's once tracing
 //      is on (source/tracing.ts): its requests named for their routes,
 //      with their queries inside them, sent as it stops on SIGTERM, sent
 //      to it alone as Railway sends it, and exits 0, which Railway reads
@@ -28,7 +32,8 @@
 //
 // So a start script that crashes, a migration that won't apply from empty,
 // a page the server can't find, a broken cache header, workflows that
-// never start, a build that would show login codes on the page, tracing
+// never start, a build that would show login codes on the page, a live
+// stream held back or left open, tracing
 // that sees nothing or a server that can't stop cleanly fails here, not in
 // the deploy. It drops its database
 // whatever happens.
@@ -39,6 +44,7 @@ import { createServer } from "node:net"
 import { join, relative } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import pg from "pg"
+import { openLiveStream } from "./smoke-test-live.mjs"
 
 const NODE = [process.execPath, "--disable-warning=ExperimentalWarning"]
 const BUILD = "output/client"
@@ -120,7 +126,7 @@ try {
             PORT: String(port),
             // None, whatever the shell has, for step 6
             INFRA_SECRET_KEY: "",
-            // Railway's tracing variables, for step 7
+            // Railway's tracing variables, for step 8
             OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collector_port}`,
             OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
             OTEL_EXPORTER_OTLP_HEADERS: `${COLLECTOR_HEADER}=1`,
@@ -191,9 +197,17 @@ try {
     //    code on the page (@superforge/infra's chooseInfra)
     await expectLoginDown(base)
 
-    // 7. The traces, which the server sends its collector in batches, and
-    //    the last of as it stops: stopped here as Railway stops it
+    // 7. The live stream, open as a browser keeps it, streamed at once and
+    //    ended as the server stops (./smoke-test-live.mjs)
+    const live_ended = await openLiveStream(base, database_url.href, problems)
+
+    // 8. The traces, which the server sends its collector in batches, and
+    //    the last of as it stops: stopped here as Railway stops it, which
+    //    ends the live stream first
     await stopServer()
+    if (!live_ended()) {
+        problems.push("/api/live was still open after the server stopped")
+    }
     expectTraces()
 } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error))

@@ -13,10 +13,12 @@ import { nameRequest } from "./utilities/tracing"
 // What the Node server runs once it's listening (source/node.ts): the
 // team made to follow the list in backend/auth/app.ts
 // (backend/users/sync.ts), and the workflows' start, with their stop as
-// Railway stops the deployment (backend/workflows/engine.ts)
+// Railway stops the deployment (backend/workflows/engine.ts), and the
+// browsers' live streams ended then too (backend/live/listener.ts)
 // And the hosts whose every path comes here, past the build's files, which
 // the app lists (./app.ts)
 export { HOSTS_WITHOUT_FILES } from "./app"
+export { stopLive } from "./backend/live/listener"
 export { syncAppTeam } from "./backend/users/sync"
 export { startWorkflows, stopWorkflows } from "./backend/workflows/engine"
 

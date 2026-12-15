@@ -23,13 +23,14 @@ type ServerEntry = { fetch(request: Request): Promise<Response> }
 
 // A path, not a specifier, so tsc doesn't look for a build that typecheck
 // runs before. Beside Start's entry, the team's sync, the
-// workflows' start and stop, and the hosts with no files of their own
-// (source/server.ts).
+// workflows' start and stop, the end of the browsers' live streams, and
+// the hosts with no files of their own (source/server.ts).
 const built: {
     default: ServerEntry
     syncAppTeam(): Promise<void>
     startWorkflows(): Promise<void>
     stopWorkflows(): Promise<void>
+    stopLive(): Promise<void>
     HOSTS_WITHOUT_FILES: readonly string[]
 } = await import(new URL("../output/server/server.js", import.meta.url).href)
 
@@ -185,7 +186,10 @@ built.syncAppTeam()
 built.startWorkflows()
 
 // Railway stops the old deployment with SIGTERM once a new one is healthy:
-// stop the workflows first, which lets the new one's start, then finish the
+// stop the workflows first, which lets the new one's start, end the
+// browsers' live streams, which would otherwise hold the server open for
+// minutes, so each opens again on the new one
+// (source/backend/live/listener.ts), then finish the
 // requests in flight, send the spans not yet sent (source/tracing.ts), and
 // exit 0, which Railway reads as a clean stop rather than a crash. Once,
 // however many signals come: under `pnpm start`, as `pnpm preview` runs it,
@@ -213,6 +217,11 @@ process.on("SIGTERM", async () => {
         await built.stopWorkflows()
     } catch (error) {
         console.error("The workflows didn't stop cleanly", { error })
+    }
+    try {
+        await built.stopLive()
+    } catch (error) {
+        console.error("The live streams didn't end cleanly", { error })
     }
     server.close(async () => {
         await stopTracing()

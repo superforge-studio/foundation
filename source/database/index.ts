@@ -5,10 +5,10 @@ import { localDatabaseUrl } from "./local"
 import * as schema from "./schema"
 
 // Connections the server keeps open, of the 500 Railway's Postgres allows
-// (`max_connections`). With DBOS's own
-// (backend/workflows/engine.ts, which has the sum), one process holds at
-// most 23, and the two that run while a deploy goes out 46, which leaves
-// room for the migrations and psql.
+// (`max_connections`). With DBOS's own and the one that listens for live
+// changes (backend/workflows/engine.ts, which has the sum), one process
+// holds at most 24, and the two that run while a deploy goes out 48, which
+// leaves room for the migrations and psql.
 const POOL_SIZE = 10
 
 /**

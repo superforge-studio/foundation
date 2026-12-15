@@ -3,6 +3,7 @@ import type { Database } from "@/database"
 import { users } from "@/database/schema"
 import { now } from "@/database/time"
 import type { Infra } from "../infra"
+import { announce } from "../live/announce"
 import { clearConnections, comingBack, keepListed } from "../users/sync"
 import { type Access, listedByEmail, listing } from "./access"
 import { claimLink } from "./login-links"
@@ -88,6 +89,9 @@ export async function logIn(
                 user_agent,
                 made
             )
+            // Settings' Team shows when each person last logged in: every
+            // open admin reads it again once this commits (live/)
+            await announce(transaction, { kind: "team", id })
             const user: TeamMember = { ...row, ...listing(listed) }
             const made_through = made?.made_through ?? null
             return { ok: true, data: { user, token, made_through } }

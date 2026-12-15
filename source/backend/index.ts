@@ -18,6 +18,8 @@ import { fileRoutes } from "./files/routes"
 import { healthRoutes } from "./health/routes"
 import { appInfra, appInfraUsing } from "./infra"
 import { jobRoutes } from "./jobs/routes"
+import { appLive } from "./live/listener"
+import { liveRoutes } from "./live/routes"
 import { pushRoutes } from "./push/routes"
 import { sendWebPush } from "./push/send"
 import { userRoutes } from "./users/routes"
@@ -53,8 +55,9 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // on `context.var.visitor_mode`, what places a visitor on
             // `context.var.locate`, the services that post the app
             // webhooks on `context.var.webhook_sources`, what sends a
-            // notification to a browser on `context.var.push`, and whatever
-            // this app adds of its own (./app.ts). Nothing under /api is kept in
+            // notification to a browser on `context.var.push`, what hears
+            // the app's changes on `context.var.live`, and whatever this
+            // app adds of its own (./app.ts). Nothing under /api is kept in
             // Railway's cache (source/node.ts), so each request reaches the
             // server. And every answer, a failure's too, names the build
             // that sent it, so a page left open across a deploy knows a
@@ -116,6 +119,10 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // Notifications on and off in the logged-in person's browser,
             // and a test one, under /push (push/)
             .route("/", pushRoutes)
+
+            // The app's changes as they're saved, streamed to the
+            // logged-in person's browser, under /live (live/)
+            .route("/", liveRoutes)
 
             // What visitors do on the pages, which the pages' script posts
             // under /visits, kept in the app's own database
@@ -238,7 +245,8 @@ function fromThisHost(origin: string, context: Context) {
  * say (utilities/settings/), visitors placed by the database Railway names
  * (visits/location.ts), the webhook sources webhooks/app.ts lists,
  * notifications sent through each browser's push service (push/send.ts),
- * and this app's own (./app.ts). Whatever else the server answers with the same
+ * this process's listener for the app's changes (live/listener.ts), and
+ * this app's own (./app.ts). Whatever else the server answers with the same
  * things takes this too.
  */
 export function serverVariables(): ApiEnvironment["Variables"] {
@@ -253,6 +261,7 @@ export function serverVariables(): ApiEnvironment["Variables"] {
         locate: appLocate(),
         webhook_sources: APP_SOURCES,
         push: sendWebPush,
+        live: appLive(),
         ...appVariables()
     }
 }
