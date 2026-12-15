@@ -223,6 +223,17 @@ there's nothing to fix, and re-running it wouldn't bring the deploy back
 (⌘K, then Deploy Latest Commit for the `app` service), or it goes out with
 the next merge. A failed run of CI's own is the paragraph above.
 
+**A security update that fails every time it runs** keeps skipping
+deploys until its alert closes. It's usually a package another one brings
+in (a transitive dependency) at a version below the fix, which Dependabot
+can't move without a release of the package that brings it in. Pin the
+patched version in `pnpm-workspace.yaml`'s `overrides`, ranged to match
+only the versions below the fix, as the template does for `cross-spawn`,
+`minimatch` and `esbuild`, then `pnpm install`, and check what loads it
+still works. The alert closes once the lockfile has the patched version,
+so Dependabot's runs stop. Once the package that brings it in updates past
+the fix, the range matches nothing and the override can go.
+
 **Production runs only what's merged.** Its code only changes by merging a
 PR, so every deploy has passed `check` first: there's no `railway up` from
 a checkout, and Deploy Latest Commit, above, deploys only what a merge put
