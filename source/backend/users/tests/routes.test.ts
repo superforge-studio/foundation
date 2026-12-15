@@ -50,6 +50,40 @@ test("whoever may read the team sees it, with the role each is listed with, and 
     }
 })
 
+test("each on the list has the phone it gives them, or null, and someone taken off it none", async () => {
+    const api = await testApi()
+    const owner = await logInAs(api, "ada@example.com")
+    await logInAs(api, "grace@example.com", "member")
+    await logInAs(api, "linus@example.com", "member")
+    // Ada lists her cell, and Linus is taken off the list
+    const team = api.team
+        .filter((listed) => listed.slug !== "linus")
+        .map((listed) =>
+            listed.slug === "ada"
+                ? { ...listed, phone: "+15125550143" }
+                : listed
+        )
+    api.team.splice(0, api.team.length, ...team)
+
+    const listed = await api.client.api.users.$get(
+        {},
+        { headers: { cookie: owner.cookie } }
+    )
+    expect(listed.status).toBe(200)
+    if (listed.status === 200) {
+        const { users } = await listed.json()
+        expect(
+            users
+                .map(({ slug, phone }) => ({ slug, phone }))
+                .sort((one, other) => one.slug.localeCompare(other.slug))
+        ).toEqual([
+            { slug: "ada", phone: "+15125550143" },
+            { slug: "grace", phone: null },
+            { slug: "linus", phone: null }
+        ])
+    }
+})
+
 test("someone whose role can't read the team is refused, saying what it needed", async () => {
     const api = await testApi({
         access: {

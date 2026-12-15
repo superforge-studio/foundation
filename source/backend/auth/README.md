@@ -274,16 +274,27 @@ never meets it. `access.ts`, the template's, has its shape and what reads
 it: `listedByEmail` (by address, trimmed and lowercased, as
 `addressOf` gives a listed person's), `listedBySlug`, `listedAs` (a row,
 by its slug with its address), `roleOf` (a `member` when the role is left
-out), `permissionsOf(access, role)` and `problemsWith`. Every route and
+out), `phoneOf` (their phone, in E.164, or null), `permissionsOf(access,
+role)` and `problemsWith`, which refuses a list with a slug that isn't one,
+a slug or an address listed twice, or a phone that isn't in E.164. Every route and
 middleware reads it from `context.var.access`, never `ACCESS` itself, so a
 test hands its own.
 
 - **A logged-in person is a `TeamMember`** (`sessions.ts`): their row's
   `id`, `slug`, `email`, `name` and `created_at` (`TEAM_ROW_COLUMNS`),
-  with the `name`, `first_name`, `last_name` and `role` the list gives
-  them (`listing()`), which the middleware adds on every request. `users`
-  has no column for a role. So a name or a role changed in `app.ts`
-  holds from the first request after the deploy, whatever the row says.
+  with the `name`, `first_name`, `last_name`, `role` and `phone` the list
+  gives them (`listing()`), which the middleware adds on every request.
+  `users` has no column for a role or a phone. So a name, a role or a
+  phone changed in `app.ts` holds from the first request after the
+  deploy, whatever the row says.
+- **A phone is optional, and the template sends nothing to it.** It's
+  someone's cell, in E.164 (`+15125550143`), for whoever wants the app to
+  ring or text them: Settings' Team and their own account show it. A
+  feature that calls or texts the team, like ringing the team on a call
+  in, offering someone their own cell in a dialer, or texting the team a
+  notification, reads it here, `context.var.user.phone` for whoever's
+  logged in and `phoneOf()` for anyone listed (`context.var.access.team`),
+  never a number of its own, so the team's phones change in one place.
 - **A row is a slug with an address.** The slug is who someone is to the
   code, and never changes, so a new address changes their row rather than
   making another. But the address is what logs in, so a row whose address

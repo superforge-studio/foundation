@@ -2,13 +2,20 @@ import { and, desc, eq, gt, sql } from "drizzle-orm"
 import type { Database } from "@/database"
 import { sessions, users } from "@/database/schema"
 import { now } from "@/database/time"
-import { type Access, listedAs, permissionsOf, roleOf } from "../auth/access"
+import {
+    type Access,
+    listedAs,
+    permissionsOf,
+    phoneOf,
+    roleOf
+} from "../auth/access"
 
 /**
  * The team, for the admin's Settings: everyone auth/app.ts lists,
  * and everyone it once did, who's deactivated, newest first, with their
- * slug, address and name, whether the list has them now, with what role
- * and what it lets them do in each area (both null once they're off it),
+ * slug, address and name, whether the list has them now, with what role,
+ * what it lets them do in each area and their phone (all null once
+ * they're off it, and the phone when the list gives none),
  * when they were deactivated, joined and last logged in, and how many
  * browsers they're logged in on now.
  */
@@ -39,7 +46,8 @@ export async function listUsers(database: Database, access: Access) {
             ...row,
             listed: listed !== undefined,
             role,
-            permissions: role === null ? null : permissionsOf(access, role)
+            permissions: role === null ? null : permissionsOf(access, role),
+            phone: listed === undefined ? null : phoneOf(listed)
         }
     })
 }

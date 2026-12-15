@@ -58,13 +58,15 @@ export type TeamRow = {
 
 /**
  * One of the team, logged in, as every route that needs them sees them:
- * their row, with the name, the first and last names and the role
- * ./app.ts lists them with (`listing()`), which the middleware adds.
+ * their row, with the name, the first and last names, the role and the
+ * phone (null when they have none) ./app.ts lists them with
+ * (`listing()`), which the middleware adds.
  */
 export type TeamMember = TeamRow & {
     first_name: string
     last_name: string
     role: TeamRole
+    phone: string | null
 }
 
 /** The columns a TeamRow is read from. */

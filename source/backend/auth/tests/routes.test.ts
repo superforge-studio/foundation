@@ -537,6 +537,26 @@ test("only the list lets anyone in: taken off it, someone is logged out at their
     expect((await api.client.api.users.$get({}, headers)).status).toBe(200)
 })
 
+test("the session carries the phone the list gives someone, or null, from their next request", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {})
+    const api = await teamApi()
+    const { cookie } = await loggedInUser(api)
+    async function phone() {
+        const session = await api.client.api.auth.session.$get(
+            {},
+            { headers: { cookie } }
+        )
+        if (session.status !== 200) {
+            throw new Error("No session answered")
+        }
+        return (await session.json()).user?.phone
+    }
+    expect(await phone()).toBeNull()
+
+    api.team.splice(0, 1, { ...ADA, phone: "+15125550143" })
+    expect(await phone()).toBe("+15125550143")
+})
+
 // Ada's entry with another address, as an owner edits it in place
 function movedTo(api: Awaited<ReturnType<typeof testApi>>, email: string) {
     api.team.splice(0, 1, { ...ADA, email })
