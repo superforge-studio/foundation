@@ -18,8 +18,9 @@ import { ROLE_NAMES, since } from "../words"
 import { LoginLink } from "./login-link"
 
 // Settings' Team: who logs in to the admin, as the app's code lists them
-// (backend/auth/app.ts), each with their role and when they last logged
-// in, everyone it once listed, taken off, and what each role may do. Nobody
+// (backend/auth/app.ts), each with their role, their phone if the list
+// gives one, and when they last logged in, everyone it once listed, taken
+// off, and what each role may do. Nobody
 // is added or changed here: Add someone writes the prompt that has Claude
 // Code list them, in a pull request, for a role that may change the team.
 // That role may also make someone a login link to text them (./login-link.tsx),
@@ -201,8 +202,16 @@ function TeamRow({
                         </span>
                     )}
                 </span>
-                <span className="truncate text-muted-foreground">
-                    {person.email}
+                <span className="flex min-w-0 flex-wrap gap-x-3 text-muted-foreground">
+                    <span className="truncate">{person.email}</span>
+                    {person.phone !== null && (
+                        <a
+                            href={`tel:${person.phone}`}
+                            className="tabular-nums underline decoration-muted-foreground/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                            {person.phone}
+                        </a>
+                    )}
                 </span>
             </span>
             <RoleMark role={person.role} />

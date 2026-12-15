@@ -20,6 +20,7 @@ const LOGGED_IN: SessionAnswer = {
         first_name: "Ada",
         last_name: "Lovelace",
         role: "owner",
+        phone: null,
         created_at: "2026-11-24T09:00:00.000Z"
     },
     permissions: every("write"),

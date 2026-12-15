@@ -342,7 +342,9 @@ an update: the pages and their look, `PRODUCT.md` and `DESIGN.md`.
 in `ACCESS`, `source/backend/auth/app.ts`, the app's own, each with a slug
 that never changes, a first name, a last name, the address they log in
 with and their role, an `owner` or a `member` (`TEAM_ROLES`), a member
-when it's left out. `auth/access.ts`, the template's, has what a team
+when it's left out, and their cell in E.164 (`phone`, like
+`+15125550143`) if they want the app to ring or text them: a feature that
+calls or texts the team reads it there, never a number of its own. `auth/access.ts`, the template's, has what a team
 member is and the checks on the list. As the template ships, they're the only users there are, and nobody else logs in: an
 address the list doesn't have is refused before Infra is asked to email
 it. It's code, not a Railway variable or a screen, so a dev server logs in

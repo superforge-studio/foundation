@@ -149,6 +149,17 @@ test("this app's list has no mistakes", () => {
     expect(problemsWith(APP_ACCESS)).toEqual([])
 })
 
+test("a phone on the list is in E.164, or the list has a mistake", () => {
+    expect(
+        problemsWith(listing({ ...ADA, phone: "+15125550143" }, GRACE))
+    ).toEqual([])
+    for (const phone of ["512-555-0143", "(512) 555-0143", "15125550143", ""]) {
+        expect(problemsWith(listing({ ...ADA, phone }))).toEqual([
+            `ada's phone, "${phone}", isn't in E.164, like +15125550143`
+        ])
+    }
+})
+
 test("this app's list has an owner, who may do everything", () => {
     expect(APP_ACCESS.team.some((listed) => roleOf(listed) === "owner")).toBe(
         true
@@ -455,7 +466,8 @@ test("a list with a mistake in it changes nothing", async () => {
     for (const mistaken of [
         listing(ADA, { ...GRACE, slug: "ada" }),
         listing(ADA, { ...GRACE, email: "ada@example.com" }),
-        listing({ ...ADA, slug: "Ada Lovelace" })
+        listing({ ...ADA, slug: "Ada Lovelace" }),
+        listing(ADA, { ...GRACE, phone: "512 555 0143" })
     ]) {
         await expect(sync(database, mistaken)).rejects.toThrow(
             /auth\/app\.ts's list has mistakes/

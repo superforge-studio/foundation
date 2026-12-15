@@ -50,7 +50,7 @@ export function AccountPanel({
 /**
  * Who they are, as the app's code lists them (backend/auth/app.ts), so
  * nothing here changes: their names, their slug, the address they log in
- * with, and their role. An owner gets a prompt that has Claude Code change
+ * with, their phone, and their role. An owner gets a prompt that has Claude Code change
  * them; anyone else asks an owner.
  */
 function ListedDetails({ user }: { user: SessionUser }) {
@@ -67,6 +67,21 @@ function ListedDetails({ user }: { user: SessionUser }) {
             value: user.email,
             note: "Your login codes and links go here."
         },
+        user.phone === null
+            ? {
+                  term: "Phone",
+                  value: (
+                      <span className="font-normal text-muted-foreground">
+                          None
+                      </span>
+                  ),
+                  note: "Listing your cell lets anything in the app that calls or texts the team reach you."
+              }
+            : {
+                  term: "Phone",
+                  value: <span className="tabular-nums">{user.phone}</span>,
+                  note: "Your cell, for anything in the app that calls or texts the team."
+              },
         {
             term: "Role",
             value: <RoleMark role={user.role} />,
@@ -118,7 +133,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
                     <CopyPrompt
                         look="text"
                         label="Copy a change for Claude Code"
-                        prompt={`I'm ${user.name ?? user.email}, listed on the team in ACCESS.team in source/backend/auth/app.ts with the slug "${user.slug}". Ask me what to change about my first name, last name or login email, change it there, keeping my slug as it is, and open a pull request.`}
+                        prompt={`I'm ${user.name ?? user.email}, listed on the team in ACCESS.team in source/backend/auth/app.ts with the slug "${user.slug}". Ask me what to change about my first name, last name, login email or cell phone (listed in E.164, like +15125550143), change it there, keeping my slug as it is, and open a pull request.`}
                     />
                 </div>
             ) : (

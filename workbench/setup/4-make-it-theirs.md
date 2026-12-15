@@ -112,7 +112,9 @@ after the owner step 3 listed:
 - **`team`**: each with a slug (their first name, lowercase, like `ada`,
   or with a letter after it when two share one, like `nick-r`), which
   never changes, their first name, last name and the email they'll log in
-  with. Anyone listed without a role is a `member`. They're the only
+  with, and their cell, in E.164 (`phone: "+15125550143"`), for anyone who
+  wants the app to ring or text them, once a feature does. Anyone listed
+  without a role is a `member`. They're the only
   people who log in, and nothing on a screen adds or changes them:
   someone joins or leaves the team with a change here. Someone who takes
   over another's work, even their mailbox, is listed with a slug of their

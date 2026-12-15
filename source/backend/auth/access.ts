@@ -4,7 +4,7 @@ import {
     TEAM_ROLES,
     type TeamRole
 } from "@/utilities/permissions"
-import { user_slug } from "@/utilities/schemas/users"
+import { team_phone, user_slug } from "@/utilities/schemas/users"
 
 export { TEAM_ROLES, type TeamRole }
 
@@ -55,6 +55,15 @@ export type TeamEntry = {
     email: string
     /** Their role (`TEAM_ROLES`): a `member` when it's left out. */
     role?: TeamRole
+    /**
+     * Their cell, in E.164 (`+15125550143`), if they want the app to ring
+     * or text them: the template sends nothing to it, and shows it to the
+     * team, on Settings and their own account. A feature that calls or
+     * texts the team reads it here, on `context.var.user` for whoever's
+     * logged in, or `phoneOf()` for anyone listed, rather than a number
+     * of its own.
+     */
+    phone?: string
 }
 
 /** A listed person's address, as their row keeps it: trimmed and lowercased. */
@@ -99,6 +108,11 @@ export function roleOf(listed: TeamEntry): TeamRole {
     return listed.role ?? "member"
 }
 
+/** A listed person's phone, in E.164, or null when they have none listed. */
+export function phoneOf(listed: TeamEntry) {
+    return listed.phone ?? null
+}
+
 /** What someone in `role` may do, in every area. */
 export function permissionsOf(access: Access, role: TeamRole) {
     return granted(access.roles[role])
@@ -106,23 +120,24 @@ export function permissionsOf(access: Access, role: TeamRole) {
 
 /**
  * What the list says of someone, which their row doesn't keep: their
- * name, their first and last names, and their role. A logged-in team
- * member carries these from the list, so a change to it holds from the
- * next request.
+ * name, their first and last names, their role and their phone. A
+ * logged-in team member carries these from the list, so a change to it
+ * holds from the next request.
  */
 export function listing(listed: TeamEntry) {
     return {
         name: nameOf(listed),
         first_name: listed.first_name.trim(),
         last_name: listed.last_name.trim(),
-        role: roleOf(listed)
+        role: roleOf(listed),
+        phone: phoneOf(listed)
     }
 }
 
 /**
  * What's wrong with a list, or an empty array when nothing is: a slug
- * that isn't lowercase words joined by hyphens, or a slug or an address
- * listed twice. The sync refuses a list that has any
+ * that isn't lowercase words joined by hyphens, a slug or an address
+ * listed twice, or a phone that isn't in E.164. The sync refuses a list that has any
  * (backend/users/sync.ts), and a test checks ACCESS, so a mistake fails
  * `pnpm check` rather than a deploy.
  */
@@ -140,6 +155,14 @@ export function problemsWith(access: Access) {
         }
         if (emails.has(email)) {
             problems.push(`${email} is listed twice`)
+        }
+        if (
+            listed.phone !== undefined &&
+            !team_phone.safeParse(listed.phone).success
+        ) {
+            problems.push(
+                `${listed.slug}'s phone, "${listed.phone}", isn't in E.164, like +15125550143`
+            )
         }
         slugs.add(listed.slug)
         emails.add(email)
