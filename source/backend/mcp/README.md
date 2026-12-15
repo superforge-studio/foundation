@@ -106,6 +106,18 @@ never handles a token.
 | `list_routes` | The routes under `/api` a token of the person's can call: method, path, area and level  |
 | `call_api`    | Calls one, as the person, with a query and a JSON body, and answers its status and JSON |
 
+**A route is in the MCP the moment it says who may call it**, with
+nothing to register. `list_routes` reads the API's routes as it runs.
+A route that names its area (`permitted`) is listed to anyone whose role
+reaches the area, one that's someone's own (`loggedIn`) to everyone on
+the team, and `call_api` calls it. `inBrowser` is the way to keep a route
+of the team's out, for what no token should do. Two tests hold this.
+`backend/tests/routes.test.ts` fails a route that doesn't say who may
+call it. `frontend/tests/headless.test.ts` fails a page that reaches the
+data any other way than the API: an import from `database/`, a value
+from `backend/` other than the typed client, or a TanStack server
+function. So nothing a screen shows is out of Claude's reach.
+
 So every route a feature adds is a tool already. Changing many rows at
 once goes through a job (`backend/jobs/`): `GET /api/jobs`, then a dry
 run with `POST /api/jobs/:name`, and the run itself once the person says

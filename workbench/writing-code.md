@@ -102,6 +102,25 @@ do](#the-team-and-what-each-role-may-do)).
   through the same route what a person does on the site. A workflow, which
   runs inside the server, calls the operation behind it directly, not the
   route over HTTP.
+- **Two tests hold it, so whatever a screen shows, Claude can read too.**
+  `source/frontend/tests/headless.test.ts` reads every file a page may
+  run, `frontend/`'s and `utilities/`', tests aside. It fails one that
+  imports anything from `database/`, even a type. It also fails one that
+  imports a value from `backend/` other than `client.ts`, or from the
+  server's own files at the top of `source/` (`server.ts`, `app.ts`). And
+  it fails one that uses a TanStack server function (`createServerFn`,
+  `createServerOnlyFn`, `useServerFn`, their `createMiddleware`, or
+  `@tanstack/react-start/server`). The failure names the file, the line
+  and the import, and what to do instead: an operation, a route that calls
+  it, and the typed client. A value both sides need goes in `utilities/`.
+  With `verbatimModuleSyntax`, only `import type` ships nothing:
+  `import { type X }` still loads its module, so it counts as a value.
+  Then `source/backend/tests/routes.test.ts` fails a route that doesn't
+  say who may call it
+  ([what each role may do](#the-team-and-what-each-role-may-do)). So the
+  moment a route says, the MCP's `list_routes` lists it to whoever's role
+  reaches it, unless it takes `inBrowser`, the one way to keep a route of
+  the team's out of the MCP (`backend/mcp/`).
 
 One layer of operations means one place for the checks, the authorization
 and the tests, whichever way in.
@@ -120,7 +139,8 @@ matters:
   (`client.ts`). **`frontend/` imports nothing from `backend/` except
   `client.ts` and types** (`import type`). `client.ts` only takes the API's
   types, so no server code reaches the browser bundle; importing anything
-  else from `backend/` would ship it.
+  else from `backend/` would ship it, and `frontend/tests/headless.test.ts`
+  fails it ([Headless](#headless)).
 
   ```text
   backend/
