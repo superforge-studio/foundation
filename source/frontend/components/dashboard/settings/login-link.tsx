@@ -50,7 +50,12 @@ export function LoginLink({
                 <h3 id={`${ids}-title`} className={sectionHeading}>
                     A login link for {who}
                 </h3>
-                <button type="button" className={textButton} onClick={onClose}>
+                <button
+                    data-track="settings-login-link-close"
+                    type="button"
+                    className={textButton}
+                    onClick={onClose}
+                >
                     Close
                 </button>
             </div>
@@ -85,6 +90,7 @@ export function LoginLink({
                             </div>
                         )}
                         <Button
+                            data-track="settings-login-link-make"
                             className="h-10 px-4"
                             disabled={making.isPending}
                             onClick={() =>
@@ -122,6 +128,7 @@ export function LoginLink({
                     />
                     <div className="flex flex-wrap items-center gap-3">
                         <CopyPrompt
+                            track="settings-login-link-copy"
                             prompt={making.data.link}
                             label="Copy link"
                         />
@@ -161,6 +168,7 @@ function ShareLink({ link, who }: { link: string; who: string }) {
     }
     return (
         <Button
+            data-track="settings-login-link-share"
             size="sm"
             variant="outline"
             onClick={() =>

@@ -12,6 +12,7 @@ import {
     useHidePhoneTabs,
     usePhoneTabsHidden
 } from "./phone"
+import { navTrack } from "./track"
 
 // The dashboard's frame: on a computer, a sidebar down the left with its
 // sections and, at its foot, who's logged in, which opens their account,
@@ -219,6 +220,7 @@ function SectionGroups({
                     )}
                     {sections.map((section) => (
                         <Link
+                            data-track={navTrack(section.to)}
                             key={section.to}
                             to={section.to}
                             activeOptions={{ exact: section.exact ?? false }}
@@ -259,6 +261,7 @@ function AccountLink({
     const name = person.name ?? person.email ?? "Your account"
     return (
         <Link
+            data-track="nav-account"
             to={to}
             activeOptions={{ exact: true }}
             onClick={onFollow}
@@ -287,6 +290,7 @@ function AccountLink({
 function SettingsLink({ onFollow }: { onFollow?: () => void }) {
     return (
         <Link
+            data-track="nav-settings"
             to="/admin/settings"
             aria-label="Settings"
             title="Settings"
@@ -362,6 +366,7 @@ export function BackToList({
 }) {
     return (
         <Link
+            data-track="nav-back"
             to={to}
             className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring md:hidden"
         >
@@ -382,7 +387,11 @@ export function NotPermitted({ name }: { name: string }) {
                 title={`Your role can't see ${name}`}
                 description="Each role on the team sees what the app's code gives it, in backend/auth/app.ts. Ask the owner if you need this."
             />
-            <Link to="/admin/account" className={cn(textButton, "w-fit")}>
+            <Link
+                data-track="not-permitted-role"
+                to="/admin/account"
+                className={cn(textButton, "w-fit")}
+            >
                 See what your role can do
             </Link>
         </Screen>
@@ -402,7 +411,11 @@ export function AdminNotFound() {
                 title="There's nothing here"
                 description="No page of the admin is at this address."
             />
-            <Link to="/admin" className={cn(textButton, "w-fit")}>
+            <Link
+                data-track="admin-not-found-back"
+                to="/admin"
+                className={cn(textButton, "w-fit")}
+            >
                 Back to the admin
             </Link>
         </Screen>
@@ -445,6 +458,7 @@ export function CouldNotLoad({
                 {what} didn't load. The server may be restarting.
             </p>
             <button
+                data-track="dashboard-retry"
                 type="button"
                 className={cn(textButton, "w-fit")}
                 onClick={onRetry}

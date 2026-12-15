@@ -130,6 +130,7 @@ function NewToken({
                     className="h-10 font-mono text-xs"
                 />
                 <Button
+                    data-track="account-token-copy"
                     type="button"
                     variant="outline"
                     onClick={copy}
@@ -149,6 +150,7 @@ function NewToken({
                 </p>
             )}
             <button
+                data-track="account-token-done"
                 type="button"
                 className={`${textButton} w-fit`}
                 onClick={onDone}
@@ -233,6 +235,7 @@ function TokenRow({ token }: { token: AccountApiToken }) {
                 </div>
                 {!asking && (
                     <button
+                        data-track="account-token-revoke"
                         type="button"
                         className={textButton}
                         onClick={() => setAsking(true)}
@@ -247,6 +250,7 @@ function TokenRow({ token }: { token: AccountApiToken }) {
                         Revoke {token.name}? Whatever holds it stops working.
                     </span>
                     <Button
+                        data-track="account-token-revoke-confirm"
                         size="sm"
                         variant="destructive"
                         disabled={revoke.isPending}
@@ -255,6 +259,7 @@ function TokenRow({ token }: { token: AccountApiToken }) {
                         {revoke.isPending ? "Revoking…" : "Revoke it"}
                     </Button>
                     <button
+                        data-track="account-token-revoke-cancel"
                         type="button"
                         className={textButton}
                         disabled={revoke.isPending}
@@ -345,6 +350,7 @@ function MakeTokenForm({
             </div>
             <Choice
                 legend="It may"
+                track="account-token-access"
                 options={ACCESS_CHOICES.map((key) => ({
                     key,
                     name: ACCESS[key].name
@@ -354,6 +360,7 @@ function MakeTokenForm({
             />
             <Choice
                 legend="It runs out"
+                track="account-token-lifetime"
                 options={LIFETIMES.map(({ days, name }) => ({
                     key: days,
                     name
@@ -372,6 +379,7 @@ function MakeTokenForm({
                 <EmailLoginNeeded to="make an API token" />
             )}
             <Button
+                data-track="account-token-make"
                 type="submit"
                 disabled={make.isPending}
                 className="h-10 w-fit px-4"
@@ -385,11 +393,14 @@ function MakeTokenForm({
 /** Choices side by side, one pressed, as the People screen's roles are. */
 function Choice<Key extends string | number | null>({
     legend,
+    track,
     options,
     chosen,
     onChoose
 }: {
     legend: string
+    // Each choice's click's name begins with it, and ends with the choice
+    track: string
     options: { key: Key; name: string }[]
     chosen: Key
     onChoose: (key: Key) => void
@@ -400,6 +411,7 @@ function Choice<Key extends string | number | null>({
             <div className="inline-flex w-fit flex-wrap rounded-lg border bg-muted p-0.5">
                 {options.map((option) => (
                     <button
+                        data-track={`${track}-${String(option.key ?? "never")}`}
                         key={String(option.key)}
                         type="button"
                         aria-pressed={option.key === chosen}

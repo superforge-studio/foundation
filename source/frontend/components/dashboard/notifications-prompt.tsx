@@ -94,6 +94,7 @@ export function NotificationsPrompt() {
                 {shown === "off" && trouble === null ? (
                     <>
                         <Button
+                            data-track="notifications-prompt-turn-on"
                             disabled={push.busy}
                             className="flex-1 sm:flex-none sm:px-4"
                             onClick={async () => {
@@ -114,6 +115,7 @@ export function NotificationsPrompt() {
                             {push.busy ? "Turning on…" : "Turn on"}
                         </Button>
                         <Button
+                            data-track="notifications-prompt-not-now"
                             variant="outline"
                             disabled={push.busy}
                             className="flex-1 sm:flex-none sm:px-4"
@@ -124,6 +126,7 @@ export function NotificationsPrompt() {
                     </>
                 ) : (
                     <Button
+                        data-track="notifications-prompt-close"
                         variant="outline"
                         className="flex-1 sm:flex-none sm:px-4"
                         onClick={close}

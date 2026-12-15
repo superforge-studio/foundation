@@ -59,6 +59,7 @@ function SheetContent({
                 {showCloseButton && (
                     <SheetPrimitive.Close
                         data-slot="sheet-close"
+                        data-track="sheet-close"
                         render={
                             <Button
                                 variant="ghost"

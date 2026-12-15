@@ -1180,6 +1180,21 @@ misses, and `--filter "looks meant for the app"` the ones that matter.
 Railway's own record of every request, with its status but none of what
 says who sent it, is `railway logs --http --filter "@httpStatus:404"`.
 
+### Name every click on the dashboards
+
+**Every button, link, menu's item, tab, switch and checkbox on the
+dashboards carries a `data-track`, `<screen>-<action>` in kebab case**,
+like `settings-team-add`. The pages' script counts a click by that name
+(`source/frontend/visitors/`), and keeps no text inside `data-private`, so
+an unnamed button on the admin is only `button` in the analytics.
+`components/dashboard/tests/naming.test.ts` fails a dashboard file with a
+clickable that has none. A component that draws a button from its props
+takes a required `track` prop and passes it on as `data-track={track}`.
+`components/dashboard/README.md`, "Every click has a name", has the
+details. On the public pages a `data-track` is how a funnel's step names a
+click, and a `data-section` names a part of a page, which a click and a
+leave say they were in (`source/frontend/visitors/README.md`).
+
 ### File naming and structure
 
 - **kebab-case** for every file name.

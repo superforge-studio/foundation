@@ -103,20 +103,23 @@ self.addEventListener("notificationclick", (event) => {
 })
 
 // Where a notification opens: the address its message named, only ever
-// on this site, or the admin
+// on this site, or the admin, with `from=push`, which the pages' script
+// keeps on the page's view as `opened_from` (frontend/visitors/)
 function destination(url) {
     const origin = self.location.origin
-    const home = new URL(HOME, origin).href
-    if (typeof url !== "string") {
-        return home
-    }
+    const home = new URL(HOME, origin)
+    let target = home
     // Not `URL.canParse`, which an iPhone before iOS 17 doesn't have
     try {
-        const target = new URL(url, origin)
-        return target.origin === origin ? target.href : home
+        if (typeof url === "string") {
+            const named = new URL(url, origin)
+            target = named.origin === origin ? named : home
+        }
     } catch {
-        return home
+        target = home
     }
+    target.searchParams.set("from", "push")
+    return target.href
 }
 
 // The admin's window, brought forward and told where to go, which it does

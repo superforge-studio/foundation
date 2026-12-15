@@ -6,11 +6,11 @@ in the app's own Postgres**, and no other service has any part in it: the
 pages send their events to the site's own address, the server keeps them,
 and anything that reads them queries two tables.
 
-| Kept in                           | What                                                                                    |
-| --------------------------------- | --------------------------------------------------------------------------------------- |
-| `analytics_visits`                | A visit a row: who came, from where, to which page, on what, and if they stayed         |
-| `analytics_events`                | An event a row: a page's `view`, `leave`, `click`, `error` or its own, and the server's |
-| `visitor-salt/today.json`, a file | Today's salt, in the Storage bucket, which counts visitors who aren't remembered        |
+| Kept in                           | What                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `analytics_visits`                | A visit a row: who came, from where, to which page, on what, and if they stayed                                     |
+| `analytics_events`                | An event a row: a page's `view`, `leave`, `click`, `rage-click`, `dead-click`, `error` or its own, and the server's |
+| `visitor-salt/today.json`, a file | Today's salt, in the Storage bucket, which counts visitors who aren't remembered                                    |
 
 No screen shows them as the template ships. To look, ask the database:
 production's in the Postgres service's Data tab on Railway

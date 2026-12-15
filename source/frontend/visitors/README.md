@@ -36,18 +36,21 @@ instead, which no script can read (below).
 
 ## What's recorded
 
-| Event   | When                                                        | Properties                                                                                                                                                                                                                                                                     |
-| ------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `view`  | Each page the router resolves, the first one once           | `title`, the page's. On the first: `referrer`, the other site's hostname; every `utm_` parameter in the address, the first ten; a click ID (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`, `ttclid`, `li_fat_id`); `screen`, like `1920x1080`; and `language`, like `en-US` |
-| `leave` | Leaving a page: another page, or the page hiding or closing | `scroll`, how far down it was scrolled (0 to 100), and `visible_ms`, how long it was visible                                                                                                                                                                                   |
-| `click` | A link, a button, `role="button"` or anything `data-track`  | `target`, its `data-track` or else its tag; `text`, its label or what it shows; a link's `href`                                                                                                                                                                                |
-| `error` | An uncaught error or rejected promise, ten a page at most   | `message`, and where: `source`, `line`, `column`                                                                                                                                                                                                                               |
+| Event        | When                                                                                                              | Properties                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view`       | Each page the router resolves, the first one once, and a page opened from somewhere, like a notification          | `title`, the page's; `viewport`, the window's size, like `390x844`; `opened_from`, when its address says (`?from=push`). On the first: `referrer`, the other site's hostname; every `utm_` parameter in the address, the first ten; a click ID (`gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`, `ttclid`, `li_fat_id`); `screen`, like `1920x1080`; and `language`, like `en-US` |
+| `leave`      | Leaving a page: another page, or the page hiding or closing                                                       | `scroll`, how far down it was scrolled (0 to 100); `visible_ms`, how long it was visible; `active_ms`, how long of that it was read; `sections`, each part seen and for how long; and how fast it was: `lcp_ms`, `cls` and `inp_ms`                                                                                                                                                |
+| `click`      | A link, a button, a menu's item, a tab, a choice, a switch, a checkbox, or anything `data-track`                  | `target`, its `data-track` or else its tag; `text`, its label or what it shows; a link's `href`; `section`, the part of the page; and on a public page, where: `x` and `y`, `viewport` and `viewport_class`                                                                                                                                                                        |
+| `rage-click` | Three or more clicks in one place, each within 700 ms of the last, anywhere: once a burst                         | What a `click` says of the first, and `clicks`, how many                                                                                                                                                                                                                                                                                                                           |
+| `dead-click` | A click on what looks clickable that did nothing within a second: once for that second's clicks                   | What a `click` says, and `clicks`, how many                                                                                                                                                                                                                                                                                                                                        |
+| `error`      | An uncaught error, a rejected promise, or an image, a script or a stylesheet that didn't load, ten a page at most | `kind`: `error`, `rejection` or `resource`; `message`; and where: `source`, `line`, `column`                                                                                                                                                                                                                                                                                       |
 
 Each has its page's path and when it happened, and nothing of who the
 visitor is: the server adds that, and works out their visits itself, a
 new one after 30 minutes with nothing happening. A page whose tab is
-hidden and comes back has a `leave` each time it's left, each with the
-time it was visible since the last; `scroll` is the deepest so far. A
+hidden and comes back has a `leave` each time it's left, each with what
+happened since the last: the time it was visible and read, the parts
+seen, and how fast it was; `scroll` is the deepest so far. A
 change to only the query or the fragment isn't a new page. Everything
 stays within what the server takes: at most 32 properties, and a string
 of at most 1,000 characters.
@@ -65,6 +68,87 @@ them: what hasn't gone when the page closes is lost. The server keeps a
 batch whole or not at all, so one it couldn't keep, like while its
 database is down, comes back as a 5xx and is sent again.
 
+### How long a page is read: `active_ms`
+
+`visible_ms` counts a tab left open in front of someone who's gone.
+`active_ms` counts only the time the page was visible and the visitor had
+typed, scrolled, pressed or moved the pointer in the 15 seconds before
+(`ACTIVE_FOR`, `record.ts`); landing on a page and coming back to it count
+as doing something.
+
+### The parts of a page: `data-section`
+
+**A part of a public page is named by its `data-section`**, lowercase
+words joined by hyphens, like `hero`, `pricing` or `faq`, on the element
+that holds it:
+
+```tsx
+;<section data-section="pricing">…</section>
+```
+
+A part counts as seen while at least half of it is in the window, or it
+fills half the window, which a part taller than two windows only ever
+can. A `leave`'s `sections` lists each part seen since the last leave, in
+the order they came, with its whole seconds, like `hero:12,pricing:4,faq:0`,
+at most 1,000 characters. A click and a rage or dead click say the part
+they were in (`section`). A name that isn't one is ignored.
+
+### Where a click was
+
+On a public page, a pointer's click keeps where it was: `x` and `y`, a
+percentage of the page's width and height from its top left, rounded to
+the nearest one, the window's `viewport`, and `viewport_class`, `mobile`
+under 768 pixels wide, `tablet` under 1,024 and `desktop` past, since a
+page is laid out differently on each. A Galaxy Fold is `mobile` folded
+(339 wide) and `tablet` open (708), as its User-Agent can't say. A click
+from the keyboard has no place, and **nothing on a dashboard keeps one**:
+a page with `data-private` anywhere on it isn't public.
+
+### Rage and dead clicks
+
+Both are worked out in the browser, so a plain click on a page's text or
+picture is never sent, only what one tells:
+
+- **A rage click** is three or more clicks within 24 pixels of the first,
+  each within 700 ms of the last (`BURST_GAP`, `BURST_REACH`, `record.ts`),
+  on anything, sent once the burst ends, or as the page hides, with how
+  many there were.
+- **A dead click** is a click on what looks clickable that did nothing
+  in the second after (`browser.ts`): a button, a menu's item, a link
+  to `#`, anything with a pointer for its cursor, or a picture. Nothing
+  on the page changed but its own `data-` state, the address stayed the
+  same, nothing else took the focus, the window kept it, and no field
+  said it was invalid. A link that goes somewhere, a field, and a click
+  with a key held, which opens a tab, are never watched. More clicks on
+  it in that second are one dead click, with how many.
+
+### How fast a page is
+
+A `leave` carries Google's web vitals where the browser measures them
+(Chrome, Edge and Firefox for some; Safari for few), each for what
+happened since the last leave:
+
+- **`lcp_ms`**, the largest paint, once, on the first leave of the page
+  the visitor landed on after it painted, since a page the router draws
+  has none.
+- **`cls`**, how much the layout moved by itself: the worst window of
+  shifts, a window closing after a second with none or five seconds in,
+  leaving out a shift just after the visitor did something. 0 where the
+  browser measures shifts and there were none, and absent where it
+  doesn't.
+- **`inp_ms`**, how long the slowest interaction took to show its result,
+  leaving out one in fifty, absent with none.
+
+A report takes the 75th percentile of each, as Google does.
+
+### A page opened from a notification: `opened_from`
+
+A team member's notification opens the admin at its address with
+`?from=push` (`public/service-worker.js`), which the page's view keeps as
+`opened_from`, a view of its own even when the admin was already showing
+that page. Any address can say where it was opened from with `from`, a
+lowercase word or two, like a text's link `?from=text`.
+
 ## What's never recorded
 
 - **A query string or a fragment**, in a path, a link or an error, which
@@ -81,6 +165,13 @@ database is down, comes back as a 5xx and is sent again.
   `href`.
 - **A click inside `data-untracked`**, which isn't the visitor's own,
   like the toolbar the business's own people see (`components/toolbar/`).
+- **Where on a dashboard a click was**: a place is kept on a public page
+  only.
+- **What a page looks like**: no recording of the screen, no video of a
+  visit, and no copy of the page. What a visit did is its events, in
+  order.
+- **Anything sent to another site**: every event goes to the app's own
+  `/api/visits`, and nowhere else.
 - **Who's logged in, from the page.** The server adds their user ID to
   every batch from its own session (`backend/visits/routes.ts`), and
   keeps it only of a visitor the site remembers.
@@ -155,6 +246,10 @@ named by its `data-track`, on the link or button itself:
 ```
 
 Without one, a click is named by its tag (`a`, `button`), with its text.
+**On the dashboards every clickable has one**, `<screen>-<action>`, since
+inside `data-private` a click keeps no text, and
+`components/dashboard/tests/naming.test.ts` fails a file with one that
+hasn't (`components/dashboard/README.md`, "Every click has a name").
 
 ## The app's own events: `track()`
 
@@ -165,7 +260,7 @@ track("booked-a-call", { plan: "monthly", seats: 3 })
 ```
 
 A name is lowercase words joined by hyphens, at most 64 characters, and
-not one of the four above; properties are flat, at most 32, each a
+not one of the six above (`SCRIPT_EVENTS`, `utilities/visitors.ts`); properties are flat, at most 32, each a
 string of at most 1,000 characters, a number, a boolean or null. One
 that doesn't fit is dropped with a warning in the console. They go like
 the script's own, for every visitor, and are kept under whoever the
@@ -179,12 +274,14 @@ in `backend/visits/record.ts`), in the feature where it happens.
   banner's `askingConsent`, `onAskingChange` and `answerConsent`.
 - `record.ts`: the recorder, which turns what the browser says into
   events and sends them, with the clock and the senders handed to it, so
-  its tests run in Node.
+  its tests run in Node: the time a page is read, the parts seen, the
+  vitals and the bursts of clicks among it.
 - `browser.ts`: the recorder wired to the page and the router, and the
   calls to `/api/visits` and `/api/visits/consent`, through the API's
-  typed client.
-- `describe.ts`: what an event says about a page, a landing, a click or
-  an error, scrubbed.
+  typed client: the listeners, the observers of a page's parts and its
+  vitals, and the watch for dead clicks.
+- `describe.ts`: what an event says about a page, a landing, a click and
+  where it was, a page's parts or an error, scrubbed.
 - `queue.ts`: the batches, in memory.
 - `tests/`: the recorder, the batches and the scrubbing, in Node.
 
