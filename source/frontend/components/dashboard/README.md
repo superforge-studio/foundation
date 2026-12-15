@@ -173,8 +173,10 @@ them where they meant to go.
    `frontend/routeTree.gen.ts`. Until then a `Link` to it doesn't
    typecheck. Commit that file with the route.
 5. **Its components**, here, in a folder of its own once there are a few,
-   laid out with `layout.tsx`'s pieces ("A screen's layout", below). Draw
-   with the shared pieces below before making a new one.
+   laid out with `layout.tsx`'s pieces ("A screen's layout", below), and
+   every button, link, menu's item and tab named ("Every click has a
+   name", below). Draw with the shared pieces below before making a new
+   one.
 6. **Its place in the sidebar**: a group in `APP_NAVIGATION` (`app.ts`),
    or a line in one, with the same `area` its routes name. That one line
    hides it from a role that can't read the area, and draws
@@ -197,7 +199,11 @@ writes its own.
     <ScreenHeader
         title="Bookings"
         description="Every booking in the last 30 days."
-        actions={<Button onClick={book}>New booking</Button>}
+        actions={
+            <Button data-track="bookings-new" onClick={book}>
+                New booking
+            </Button>
+        }
     />
     <Parts busy={bookings.isPlaceholderData}>
         <Section title="This week" note="Soonest first.">
@@ -302,6 +308,45 @@ the right.
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`
   (`utilities/permissions/app.ts`), which `ROLE_NAMES`, the one list every
   screen names a role from, takes after the template's.
+
+## Every click has a name
+
+**Every button, link, menu's item, tab, switch and checkbox on the
+dashboards carries a `data-track`, `<screen>-<action>` in kebab case**,
+like `settings-team-add` or `contacts-add-tag`: the screen's word, then
+what the click does. The pages' script counts a click by it
+(`frontend/visitors/README.md`), and inside `data-private` it keeps no
+text, so without a name every button on the admin is only `button`, and
+Usage can't tell Send from Redraft.
+
+```tsx
+;<Button data-track="needs-send" onClick={send}>
+    Send
+</Button>
+```
+
+- **`tests/naming.test.ts` holds every file to it**: each `.tsx` under
+  this folder and under every folder of `routes/` whose `route.tsx` wraps
+  its pages in `data-private`, the admin's and an app's own alike. A
+  button, a `Link`, a menu's item, a trigger, a tab, a switch, a checkbox,
+  anything with a clickable `role`, and any element with an `onClick` has
+  a `data-track`, and a name written out keeps to `<screen>-<action>`. It
+  fails listing each one that doesn't, by its line.
+- **A trigger drawn as a button** (`render={<Button />}`) is named on
+  either, once.
+- **A component that draws a button from its props** takes a required
+  `track: string` and passes it on, `data-track={track}`, as `CopyPrompt`
+  and `PromptChip` (`prompt.tsx`) do, so TypeScript holds every use of it
+  to a name. A name worked out in code, like a section's
+  (`track.ts`'s `navTrack`, `nav-admin-settings`) or a choice's
+  (`` `${track}-${option.key}` ``), is taken as it is.
+- **A name says what was pressed, never who or what it was pressed on**:
+  the screen's path already says where, and a contact's name or an
+  order's number in a name would put it in the analytics.
+- **A clickable the rule shouldn't hold to** says why, on its line or in
+  the three above: `naming-exception: <why>`.
+- **The primitives' own close buttons** are named already:
+  `dialog-close` and `sheet-close` (`components/primitives/`).
 
 ## Before it's done
 

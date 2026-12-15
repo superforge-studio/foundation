@@ -72,6 +72,7 @@ export function Team() {
                 may_add &&
                 !adding && (
                     <Button
+                        data-track="settings-team-add"
                         variant="outline"
                         size="sm"
                         onClick={() => setAdding(true)}
@@ -206,6 +207,7 @@ function TeamRow({
                     <span className="truncate">{person.email}</span>
                     {person.phone !== null && (
                         <a
+                            data-track="settings-team-call"
                             href={`tel:${person.phone}`}
                             className="tabular-nums underline decoration-muted-foreground/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
                         >
@@ -221,6 +223,7 @@ function TeamRow({
                 </span>
                 {onLink !== undefined && (
                     <button
+                        data-track="settings-team-login-link"
                         type="button"
                         className={cn(
                             textButton,
@@ -297,7 +300,12 @@ function AddSomeone({
                 <h3 id={`${ids}-title`} className={sectionHeading}>
                     Add someone
                 </h3>
-                <button type="button" className={textButton} onClick={onClose}>
+                <button
+                    data-track="settings-team-add-close"
+                    type="button"
+                    className={textButton}
+                    onClick={onClose}
+                >
                     Close
                 </button>
             </div>
@@ -366,7 +374,10 @@ function AddSomeone({
                     <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
                         {prompt}
                     </pre>
-                    <CopyPrompt prompt={prompt} />
+                    <CopyPrompt
+                        track="settings-team-copy-add"
+                        prompt={prompt}
+                    />
                 </Step>
                 <Step number={2}>
                     <p className="text-pretty text-sm">

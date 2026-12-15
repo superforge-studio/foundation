@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { MINUTE, SECOND } from "@/utilities/primitives/durations"
 import type { PageBatch, VisitorConsent } from "@/utilities/schemas/visits"
-import { recorder, SEND_EVERY, type Sent } from "../record"
+import {
+    ACTIVE_FOR,
+    BURST_GAP,
+    recorder,
+    SEND_EVERY,
+    type Sent
+} from "../record"
 
 // The recorder on a clock and senders of the test's own: what goes to the
 // app's /api/visits, how it's sent, when the banner asks, and that nothing
@@ -15,6 +21,7 @@ const LANDING = {
     referrer: "https://news.ycombinator.com/",
     title: "Pricing",
     screen: { width: 1920, height: 1080 },
+    viewport: { width: 1280, height: 720 },
     language: "en-US",
     visible: true
 }
@@ -25,10 +32,18 @@ const BUTTON = {
     label: null,
     text: "Book a call",
     href: null,
-    private: false
+    private: false,
+    section: null,
+    place: null
 }
 
-const ERROR = { message: "Boom", source: null, line: null, column: null }
+const ERROR = {
+    kind: "error" as const,
+    message: "Boom",
+    source: null,
+    line: null,
+    column: null
+}
 
 // What the server answers when a test doesn't say: taken, and no asking
 const TAKEN: Sent = { status: 200, ask: false }
@@ -130,6 +145,7 @@ test("every event goes, with only what happened: who the visitor is, the server 
             referrer: "news.ycombinator.com",
             utm_source: "newsletter",
             screen: "1920x1080",
+            viewport: "1280x720",
             language: "en-US"
         }
     })
@@ -322,8 +338,8 @@ test("a leave says how far down the page went, and how long it was visible", asy
 
     const leaves = sent().filter((event) => event.name === "leave")
     expect(leaves.map((event) => event.properties)).toEqual([
-        { scroll: 80, visible_ms: 12 * SECOND },
-        { scroll: 80, visible_ms: 3 * SECOND }
+        { scroll: 80, visible_ms: 12 * SECOND, active_ms: 12 * SECOND },
+        { scroll: 80, visible_ms: 3 * SECOND, active_ms: 3 * SECOND }
     ])
     // What was waiting as the page hid went at once, to outlive it
     expect(calls[0]?.keepalive).toBe(true)
@@ -352,11 +368,12 @@ test("the app's events are checked as Infra checks them, and never take the scri
     visitors.begin(LANDING)
     visitors.track("Booked a call", {})
     visitors.track("view", {})
+    visitors.track("rage-click", {})
     visitors.track("booked-a-call", { notes: "x".repeat(1001) })
     visitors.track("booked-a-call", { plan: "monthly", seats: 3 })
     await vi.advanceTimersByTimeAsync(SEND_EVERY)
     expect(sent().map((event) => event.name)).toEqual(["view", "booked-a-call"])
-    expect(console.warn).toHaveBeenCalledTimes(3)
+    expect(console.warn).toHaveBeenCalledTimes(4)
 })
 
 test("events go every five seconds, at most 100 a call", async () => {
@@ -416,4 +433,172 @@ test("while the server is down, a hiding page tries once more, and what didn't g
         "view",
         "leave"
     ])
+})
+
+test("a page is read while the visitor does something, and for 15 seconds after, never while it sits idle", async () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    // Landing counts as doing something; then nothing for 40 seconds
+    tick(40 * SECOND)
+    visitors.active()
+    tick(5 * SECOND)
+    visitors.active()
+    tick(2 * MINUTE)
+    visitors.navigated("/about", "About")
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+
+    const leave = sent().find((event) => event.name === "leave")
+    expect(leave?.properties).toMatchObject({
+        visible_ms: 40 * SECOND + 5 * SECOND + 2 * MINUTE,
+        active_ms: ACTIVE_FOR + 5 * SECOND + ACTIVE_FOR
+    })
+})
+
+test("a leave lists each part of the page seen, for how long, and only while it showed", async () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    visitors.sectionsInView(["hero"])
+    tick(4 * SECOND)
+    visitors.sectionsInView(["hero", "pricing"])
+    tick(2 * SECOND)
+    visitors.sectionsInView(["pricing", "Not A Name"])
+    tick(6 * SECOND)
+    visitors.hidden()
+    // Hidden for a minute, still on the pricing, then back for three
+    // seconds
+    tick(MINUTE)
+    visitors.shown()
+    tick(3 * SECOND)
+    visitors.navigated("/about", "About")
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+
+    const leaves = sent().filter((event) => event.name === "leave")
+    expect(leaves.map((event) => event.properties.sections)).toEqual([
+        "hero:6,pricing:8",
+        "pricing:3"
+    ])
+    // A page with no parts says none
+    expect(sent().at(-1)?.properties).not.toHaveProperty("sections")
+})
+
+test("a leave says how fast the page was: its largest paint once, its worst window of shifts, and its slowest interaction", async () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin({ ...LANDING, measures: { shifts: true } })
+    visitors.painted(900)
+    visitors.painted(1840.6)
+    // One window of shifts, 0.15 in all; a second, after a second's gap,
+    // of 0.05; and one just after the visitor did something, left out
+    visitors.shifted(0.1, 2000, false)
+    visitors.shifted(0.05, 2500, false)
+    visitors.shifted(0.05, 4000, false)
+    visitors.shifted(0.4, 4100, true)
+    visitors.interacted(1, 80)
+    visitors.interacted(1, 120)
+    visitors.interacted(2, 64)
+    visitors.interacted(0, 900)
+    tick(10 * SECOND)
+    visitors.hidden()
+    tick(SECOND)
+    visitors.shown()
+    tick(SECOND)
+    visitors.navigated("/about", "About")
+    // Another page's paint isn't the landing's
+    visitors.painted(300)
+    tick(SECOND)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+
+    const leaves = sent().filter((event) => event.name === "leave")
+    expect(leaves[0]?.properties).toMatchObject({
+        lcp_ms: 1841,
+        cls: 0.15,
+        inp_ms: 120
+    })
+    // What was measured since the last leave: none of it again
+    expect(leaves[1]?.properties).toMatchObject({ cls: 0 })
+    expect(leaves[1]?.properties).not.toHaveProperty("lcp_ms")
+    expect(leaves[1]?.properties).not.toHaveProperty("inp_ms")
+    expect(leaves[2]?.properties).not.toHaveProperty("lcp_ms")
+})
+
+test("a page whose browser can't measure shifts says nothing of them", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(sent()[1]?.properties).not.toHaveProperty("cls")
+})
+
+test("three or more clicks in one place, each within 700 ms of the last, are one rage click, sent as the burst ends", async () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    const press = (x: number) => {
+        visitors.pressed(
+            { screen_x: x, screen_y: 300, element: BUTTON },
+            LANDING.url
+        )
+    }
+    for (const x of [100, 104, 98, 110]) {
+        press(x)
+        tick(200)
+        vi.advanceTimersByTime(200)
+    }
+    // Ended once 700 ms pass with no more
+    vi.advanceTimersByTime(BURST_GAP)
+    // Two clicks, then a third too far away: no burst
+    press(500)
+    tick(100)
+    press(505)
+    tick(100)
+    press(600)
+    vi.advanceTimersByTime(BURST_GAP)
+    // Three far apart in time: none either
+    for (let each = 0; each < 3; each++) {
+        tick(BURST_GAP + 1)
+        press(800)
+    }
+    // A burst the page hides in the middle of is sent as it hides
+    for (let each = 0; each < 3; each++) {
+        tick(50)
+        press(20)
+    }
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+
+    const rages = sent().filter((event) => event.name === "rage-click")
+    expect(rages.map((event) => event.properties)).toEqual([
+        { target: "book-a-call", text: "Book a call", clicks: 4 },
+        { target: "book-a-call", text: "Book a call", clicks: 3 }
+    ])
+})
+
+test("clicks that did nothing are one dead click, with how many there were", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.deadClicked(
+        { ...BUTTON, name: null, text: "Next" },
+        LANDING.url,
+        2
+    )
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(sent()[1]).toMatchObject({
+        name: "dead-click",
+        properties: { target: "button", text: "Next", clicks: 2 }
+    })
+})
+
+test("a page opened from a notification is a view of its own, even of the page already showing", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.navigated("/pricing", "Pricing", {
+        viewport: { width: 390, height: 844 },
+        from: "push"
+    })
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(sent().map((event) => event.name)).toEqual(["view", "leave", "view"])
+    expect(sent()[2]?.properties).toEqual({
+        title: "Pricing",
+        viewport: "390x844",
+        opened_from: "push"
+    })
 })

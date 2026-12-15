@@ -6,10 +6,13 @@ import {
     errorProperties,
     type Landing,
     landingProperties,
+    openedFrom,
     pagePath,
     rejectionError,
     scrub,
-    viewProperties
+    sectionsProperty,
+    viewProperties,
+    viewportClass
 } from "../describe"
 
 // What an event says about the page: never a query, a fragment or an
@@ -24,6 +27,7 @@ function landing(overrides: Partial<Landing>): Landing {
         referrer: "",
         title: "",
         screen: null,
+        viewport: null,
         language: "",
         ...overrides
     }
@@ -37,6 +41,8 @@ function link(overrides: Partial<ClickedElement>): ClickedElement {
         text: "",
         href: null,
         private: false,
+        section: null,
+        place: null,
         ...overrides
     }
 }
@@ -172,9 +178,10 @@ test("everything a landing can say stays within what Infra takes", () => {
         referrer: "https://news.ycombinator.com/",
         title: "t".repeat(2000),
         screen: { width: 1920, height: 1080 },
+        viewport: { width: 1920, height: 960 },
         language: "en-US"
     })
-    expect(Object.keys(properties)).toHaveLength(21)
+    expect(Object.keys(properties)).toHaveLength(22)
     expect(event_properties.safeParse(properties).success).toBe(true)
 })
 
@@ -233,20 +240,41 @@ test("an address that isn't one is left out", () => {
 test("an error keeps its message, short, and where it happened", () => {
     expect(
         errorProperties({
+            kind: "error",
             message: `TypeError: ${"x".repeat(600)}`,
             source: "https://example.com/assets/index-abc.js?v=2",
             line: 12,
             column: 34
         })
     ).toEqual({
+        kind: "error",
         message: `TypeError: ${"x".repeat(489)}`,
         source: "https://example.com/assets/index-abc.js",
         line: 12,
         column: 34
     })
     expect(
-        errorProperties({ message: "", source: null, line: null, column: null })
-    ).toEqual({ message: "(no message)" })
+        errorProperties({
+            kind: "rejection",
+            message: "",
+            source: null,
+            line: null,
+            column: null
+        })
+    ).toEqual({ kind: "rejection", message: "(no message)" })
+    expect(
+        errorProperties({
+            kind: "resource",
+            message: "An image didn't load",
+            source: "https://example.com/media/hero.webp?width=800",
+            line: null,
+            column: null
+        })
+    ).toEqual({
+        kind: "resource",
+        message: "An image didn't load",
+        source: "https://example.com/media/hero.webp"
+    })
 })
 
 test("a rejection says what it was, and where its stack starts", () => {
@@ -254,6 +282,7 @@ test("a rejection says what it was, and where its stack starts", () => {
     error.stack =
         "TypeError: Failed to fetch\n    at load (https://example.com/assets/index-abc.js?v=2:10:20)"
     expect(rejectionError(error)).toEqual({
+        kind: "rejection",
         message: "TypeError: Failed to fetch",
         source: "https://example.com/assets/index-abc.js?v=2",
         line: 10,
@@ -272,4 +301,89 @@ test("free text is never cut inside an emoji, and loses any U+0000", () => {
     const cut = scrub(text, 80)
     expect(cut).toBe("a".repeat(79))
     expect(scrub("before\u0000after", 80)).toBe("beforeafter")
+})
+
+test("a view says the window it was drawn in, and where it was opened from", () => {
+    expect(
+        viewProperties("Inbox", {
+            viewport: { width: 390.4, height: 844 },
+            from: "push"
+        })
+    ).toEqual({ title: "Inbox", viewport: "390x844", opened_from: "push" })
+    expect(viewProperties("", { viewport: { width: 0, height: 0 } })).toEqual(
+        {}
+    )
+    expect(
+        landingProperties(
+            landing({
+                url: "https://example.com/admin/inbox?from=push",
+                viewport: { width: 1280, height: 720 }
+            })
+        )
+    ).toEqual({ viewport: "1280x720", opened_from: "push" })
+})
+
+test("where a page was opened from is a short lowercase word, or nothing", () => {
+    expect(openedFrom("https://example.com/admin?from=push")).toBe("push")
+    expect(openedFrom("https://example.com/admin?from=text-message")).toBe(
+        "text-message"
+    )
+    expect(openedFrom("https://example.com/admin")).toBeNull()
+    expect(openedFrom("https://example.com/admin?from=ada@x.com")).toBeNull()
+    expect(openedFrom(`https://example.com/?from=${"a".repeat(40)}`)).toBeNull()
+})
+
+test("a window is a phone's, a tablet's or a computer's by its width, as a Galaxy Fold's folded and open", () => {
+    expect(viewportClass(339)).toBe("mobile")
+    expect(viewportClass(767)).toBe("mobile")
+    expect(viewportClass(708)).toBe("mobile")
+    expect(viewportClass(768)).toBe("tablet")
+    expect(viewportClass(1023)).toBe("tablet")
+    expect(viewportClass(1024)).toBe("desktop")
+})
+
+test("a click on a public page keeps where it was, as a percentage, and the part of the page", () => {
+    expect(
+        clickProperties(
+            link({
+                name: "book-a-call",
+                section: "pricing",
+                place: {
+                    x: 51.6,
+                    y: 102,
+                    viewport: { width: 390, height: 844 }
+                }
+            }),
+            PAGE
+        )
+    ).toEqual({
+        target: "book-a-call",
+        section: "pricing",
+        x: 52,
+        y: 100,
+        viewport: "390x844",
+        viewport_class: "mobile"
+    })
+    // A part's name that isn't one is left out
+    expect(
+        clickProperties(link({ name: "x", section: "Pricing Plans" }), PAGE)
+    ).toEqual({ target: "x" })
+})
+
+test("a leave's parts are listed in the order seen, in whole seconds, within what Infra takes", () => {
+    expect(
+        sectionsProperty(
+            new Map([
+                ["hero", 12_400],
+                ["pricing", 3_600],
+                ["faq", 200]
+            ])
+        )
+    ).toBe("hero:12,pricing:4,faq:0")
+    const many = new Map(
+        Array.from({ length: 200 }, (_, index) => [`part-${index}`, 1000])
+    )
+    const listed = sectionsProperty(many)
+    expect(listed.length).toBeLessThanOrEqual(1000)
+    expect(listed.endsWith(":1")).toBe(true)
 })

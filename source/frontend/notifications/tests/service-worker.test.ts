@@ -171,7 +171,7 @@ describe("a push", () => {
 })
 
 describe("a click", () => {
-    test("takes the admin's window there, brought forward", async () => {
+    test("takes the admin's window there, brought forward, saying it was opened from a notification", async () => {
         const public_page = appWindow("/pricing")
         const admin = appWindow("/admin/account")
         const sw = worker(CHROME, [public_page, admin])
@@ -182,7 +182,7 @@ describe("a click", () => {
         expect(admin.focus).toHaveBeenCalledOnce()
         expect(admin.postMessage).toHaveBeenCalledWith({
             type: "open",
-            url: `${ORIGIN}/admin/orders/1`
+            url: `${ORIGIN}/admin/orders/1?from=push`
         })
         expect(public_page.postMessage).not.toHaveBeenCalled()
         expect(sw.opened).not.toHaveBeenCalled()
@@ -193,7 +193,17 @@ describe("a click", () => {
 
         await sw.click("/admin/orders/1")
 
-        expect(sw.opened).toHaveBeenCalledWith(`${ORIGIN}/admin/orders/1`)
+        expect(sw.opened).toHaveBeenCalledWith(
+            `${ORIGIN}/admin/orders/1?from=push`
+        )
+    })
+
+    test("keeps the address's own query beside `from`", async () => {
+        const sw = worker(CHROME)
+        await sw.click("/admin/inbox?contact=1&from=email")
+        expect(sw.opened).toHaveBeenCalledWith(
+            `${ORIGIN}/admin/inbox?contact=1&from=push`
+        )
     })
 
     test("opens only this site: anywhere else, or nowhere, is the admin", async () => {
@@ -206,7 +216,7 @@ describe("a click", () => {
             const sw = worker(CHROME)
             await sw.click(url)
             expect(sw.opened, String(url)).toHaveBeenCalledWith(
-                `${ORIGIN}/admin`
+                `${ORIGIN}/admin?from=push`
             )
         }
     })

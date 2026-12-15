@@ -9,6 +9,7 @@ import type {
     PageEvent,
     VisitorConsent
 } from "@/utilities/schemas/visits"
+import { SCRIPT_EVENTS } from "@/utilities/visitors"
 import {
     type ClickedElement,
     clickProperties,
@@ -17,6 +18,9 @@ import {
     landingProperties,
     type PageError,
     pagePath,
+    type Size,
+    sectionName,
+    sectionsProperty,
     viewProperties
 } from "./describe"
 import { KEEPALIVE_BYTES, queued, takeBatch } from "./queue"
@@ -37,8 +41,31 @@ export const LONGEST_WAIT = 5 * MINUTE
 /** The most errors a page sends, so one in a loop isn't sent forever. */
 export const ERRORS_A_PAGE = 10
 
-/** What the script sends on its own, which the app's events can't be named. */
-const OWN_EVENTS = ["view", "leave", "click", "error"]
+/**
+ * How long after the visitor last typed, scrolled, pressed or moved the
+ * pointer a visible page counts as being read: its `active_ms`.
+ */
+export const ACTIVE_FOR = 15 * SECOND
+
+/**
+ * Clicks in one place, each within this long of the last, are a burst:
+ * three or more of them, a rage click.
+ */
+export const BURST_GAP = 700
+
+/** How far from a burst's first click, in CSS pixels, another can be. */
+export const BURST_REACH = 24
+
+/** How many clicks in a burst make it a rage click. */
+export const RAGE_CLICKS = 3
+
+// A layout shift ends its window after a second with none, or five
+// seconds after the window began, as Google's CLS counts them
+const SHIFT_GAP = SECOND
+const SHIFT_WINDOW = 5 * SECOND
+
+// INP leaves out the slowest interaction of every fifty, as Google's does
+const INTERACTIONS_PER_OUTLIER = 50
 
 /**
  * What the app's server answered a batch: its status, and whether the page
@@ -59,7 +86,9 @@ export type Send = (batch: PageBatch, keepalive: boolean) => Promise<Sent>
  */
 export type SendConsent = (consent: VisitorConsent) => Promise<boolean>
 
-// The page being looked at, and what's been seen of it
+// The page being looked at, and what's been seen of it. What a leave
+// sends is what happened since the last, so a page left and come back to
+// sends each stretch once.
 type Page = {
     path: string
     // Whether its view has a leave still to come
@@ -70,6 +99,53 @@ type Page = {
     deepest: number
     // How many of its errors were sent
     errors: number
+    // Whether it's the page the visitor landed on, the one page whose
+    // largest paint is its own, and that paint once measured, until its
+    // first leave sends it
+    landing: boolean
+    largest_paint: number | null
+    // How long it's been read since the last leave, and the stretch it's
+    // being read in now: from when, and until when unless the visitor
+    // does something
+    active_ms: number
+    active_since: number | null
+    active_until: number
+    // Its parts in the window now, each since when, or null while the page
+    // is hidden; and each part seen since the last leave, for how long
+    in_view: Map<string, number | null>
+    seen: Map<string, number>
+    // Its layout shifts since the last leave: the worst window's total,
+    // and the window open now
+    shifts: number
+    shift_window: { total: number; began: number; last: number } | null
+    // Its interactions since the last leave, each by its ID, and the
+    // longest any of its events took
+    interactions: Map<number, number>
+}
+
+// A burst of clicks in one place: where the first was, on the screen, the
+// last's time, how many, and the first's event, to send as a rage click
+type Burst = {
+    x: number
+    y: number
+    last: number
+    clicks: number
+    properties: EventProperties
+}
+
+/** A press anywhere on the page, which the script looks for bursts in. */
+export type Press = {
+    // Where on the screen, in CSS pixels
+    screen_x: number
+    screen_y: number
+    // What it was on: a link or a button, or else what was under it
+    element: ClickedElement
+}
+
+/** What the browser can measure of a page beyond the rest. */
+export type Measures = {
+    // Whether it reports layout shifts, so a page with none has a `cls` of 0
+    shifts: boolean
 }
 
 export type Recorder = ReturnType<typeof recorder>
@@ -85,6 +161,9 @@ export function recorder({
 }) {
     let queue: PageEvent[] = []
     let page: Page | null = null
+    let burst: Burst | null = null
+    let burst_timer: ReturnType<typeof setTimeout> | null = null
+    let measures: Measures = { shifts: false }
     let visible = true
     let failures = 0
     let sending = false
@@ -108,28 +187,134 @@ export function recorder({
         schedule(SEND_EVERY)
     }
 
-    function view(path: string, properties: EventProperties) {
+    function view(path: string, properties: EventProperties, landing: boolean) {
+        const at = now()
         page = {
             path: pagePath(path),
             open: true,
-            visible_since: visible ? now() : null,
+            visible_since: visible ? at : null,
             deepest: 0,
-            errors: 0
+            errors: 0,
+            landing,
+            largest_paint: null,
+            active_ms: 0,
+            active_since: visible ? at : null,
+            active_until: at + ACTIVE_FOR,
+            in_view: new Map(),
+            seen: new Map(),
+            shifts: 0,
+            shift_window: null,
+            interactions: new Map()
         }
         add("view", properties)
     }
 
+    // The stretch the page is being read in, ended at `at` and counted
+    function endStretch(current: Page, at: number) {
+        if (current.active_since !== null) {
+            current.active_ms += Math.max(
+                Math.min(at, current.active_until) - current.active_since,
+                0
+            )
+            current.active_since = null
+        }
+    }
+
+    // The visitor did something on a page that's showing: it's being read
+    // for ACTIVE_FOR from now
+    function activeAt(current: Page, at: number) {
+        if (current.active_since !== null && at <= current.active_until) {
+            current.active_until = at + ACTIVE_FOR
+        } else {
+            endStretch(current, at)
+            current.active_since = at
+            current.active_until = at + ACTIVE_FOR
+        }
+    }
+
+    // The time each part in the window was seen until `at`, counted, and
+    // each held until the page shows again
+    function endSeeing(current: Page, at: number) {
+        for (const [name, since] of current.in_view) {
+            if (since !== null) {
+                current.seen.set(
+                    name,
+                    (current.seen.get(name) ?? 0) + at - since
+                )
+                current.in_view.set(name, null)
+            }
+        }
+    }
+
+    // The slowest of a page's interactions but one of every fifty, its INP
+    function slowest(interactions: Map<number, number>) {
+        const durations = [...interactions.values()].sort((a, b) => b - a)
+        const index = Math.min(
+            Math.floor(durations.length / INTERACTIONS_PER_OUTLIER),
+            durations.length - 1
+        )
+        return durations[index]
+    }
+
+    // What a leave says it measured since the last: its largest paint, on
+    // the page landed on and only once, its worst window of layout shifts,
+    // and its slowest interaction
+    function vitals(current: Page): EventProperties {
+        const properties: EventProperties = {}
+        if (current.landing && current.largest_paint !== null) {
+            properties.lcp_ms = Math.round(current.largest_paint)
+            current.landing = false
+        }
+        const inp = slowest(current.interactions)
+        if (inp !== undefined) {
+            properties.inp_ms = Math.round(inp)
+        }
+        if (measures.shifts) {
+            properties.cls = Math.round(current.shifts * 1000) / 1000
+        }
+        current.interactions = new Map()
+        current.shifts = 0
+        current.shift_window = null
+        return properties
+    }
+
     // The page's leave, once a view or a return to it: how far down it was
-    // scrolled, and how long it was visible since
+    // scrolled, how long it was visible and read since, the parts of it
+    // seen and how fast it was
     function leave() {
         if (page === null || !page.open) {
             return
         }
+        const at = now()
         const visible_ms =
-            page.visible_since === null ? 0 : now() - page.visible_since
-        add("leave", { scroll: page.deepest, visible_ms })
+            page.visible_since === null ? 0 : at - page.visible_since
+        endStretch(page, at)
+        endSeeing(page, at)
+        const properties: EventProperties = {
+            scroll: page.deepest,
+            visible_ms,
+            active_ms: Math.min(page.active_ms, visible_ms)
+        }
+        if (page.seen.size > 0) {
+            properties.sections = sectionsProperty(page.seen)
+        }
+        add("leave", { ...properties, ...vitals(page) })
         page.open = false
         page.visible_since = null
+        page.active_ms = 0
+        page.seen = new Map()
+    }
+
+    // The burst of clicks going on, ended: a rage click, if it was one
+    function endBurst() {
+        if (burst_timer !== null) {
+            clearTimeout(burst_timer)
+            burst_timer = null
+        }
+        if (burst !== null && burst.clicks >= RAGE_CLICKS) {
+            add("rage-click", { ...burst.properties, clicks: burst.clicks })
+        }
+        burst = null
     }
 
     function schedule(wait: number) {
@@ -246,12 +431,20 @@ export function recorder({
 
     // A page the router resolved: the last one's leave and this one's
     // view, unless only its query or fragment changed
-    function navigated(path: string, title: string) {
-        if (page !== null && page.path === pagePath(path)) {
+    function navigated(
+        path: string,
+        title: string,
+        {
+            viewport = null,
+            from = null
+        }: { viewport?: Size | null; from?: string | null } = {}
+    ) {
+        if (page !== null && page.path === pagePath(path) && from === null) {
             return
         }
+        endBurst()
         leave()
-        view(path, viewProperties(title))
+        view(path, viewProperties(title, { viewport, from }), false)
     }
 
     return {
@@ -260,21 +453,122 @@ export function recorder({
          * from and what on. Called again, as a dev server's strict mode
          * does, it only catches up with the path.
          */
-        begin(landing: Landing & { path: string; visible: boolean }) {
+        begin(
+            landing: Landing & {
+                path: string
+                visible: boolean
+                measures?: Measures
+            }
+        ) {
             if (page !== null) {
-                navigated(landing.path, landing.title)
+                navigated(landing.path, landing.title, {
+                    viewport: landing.viewport
+                })
                 return
             }
             visible = landing.visible
-            view(landing.path, landingProperties(landing))
+            measures = landing.measures ?? measures
+            view(landing.path, landingProperties(landing), true)
         },
 
         /**
-         * The router resolved a page, with this title: the last one's
-         * leave and this one's view, unless only its query or fragment
-         * changed.
+         * The router resolved a page, with this title, in a window this
+         * size: the last one's leave and this one's view, unless only its
+         * query or fragment changed and its address says it wasn't opened
+         * from somewhere (`from`), like a notification.
          */
         navigated,
+
+        /**
+         * The visitor typed, scrolled, pressed or moved the pointer: the
+         * page is being read for ACTIVE_FOR from now, while it's showing.
+         */
+        active() {
+            if (page !== null && visible && page.open) {
+                activeAt(page, now())
+            }
+        },
+
+        /**
+         * The parts of the page (`data-section`) in the window now: each
+         * with at least half of it in the window, or filling half the
+         * window.
+         */
+        sectionsInView(names: string[]) {
+            if (page === null) {
+                return
+            }
+            const at = now()
+            const named = new Set(
+                names.flatMap((name) => sectionName(name) ?? [])
+            )
+            for (const [name, since] of page.in_view) {
+                if (!named.has(name)) {
+                    if (since !== null) {
+                        page.seen.set(
+                            name,
+                            (page.seen.get(name) ?? 0) + at - since
+                        )
+                    }
+                    page.in_view.delete(name)
+                }
+            }
+            for (const name of named) {
+                if (!page.in_view.has(name)) {
+                    const showing = visible && page.open
+                    page.in_view.set(name, showing ? at : null)
+                    if (showing) {
+                        page.seen.set(name, page.seen.get(name) ?? 0)
+                    }
+                }
+            }
+        },
+
+        /**
+         * The page landed on painted its largest part this many
+         * milliseconds after it began loading: its LCP so far.
+         */
+        painted(milliseconds: number) {
+            if (page?.landing && Number.isFinite(milliseconds)) {
+                page.largest_paint = milliseconds
+            }
+        },
+
+        /**
+         * The layout shifted by `value`, `at` milliseconds into the page's
+         * life, by the browser's clock: counted into its CLS unless the
+         * visitor had just done something, which moves the page by design.
+         */
+        shifted(value: number, at: number, after_input: boolean) {
+            if (page === null || after_input || !Number.isFinite(value)) {
+                return
+            }
+            const open = page.shift_window
+            if (
+                open !== null &&
+                at - open.last < SHIFT_GAP &&
+                at - open.began < SHIFT_WINDOW
+            ) {
+                open.total += value
+                open.last = at
+            } else {
+                page.shift_window = { total: value, began: at, last: at }
+            }
+            page.shifts = Math.max(page.shifts, page.shift_window?.total ?? 0)
+        },
+
+        /**
+         * An interaction, a click, a tap or a key, by its ID, took this
+         * many milliseconds to show its result: counted into the page's INP.
+         */
+        interacted(id: number, milliseconds: number) {
+            if (page !== null && id > 0 && Number.isFinite(milliseconds)) {
+                page.interactions.set(
+                    id,
+                    Math.max(page.interactions.get(id) ?? 0, milliseconds)
+                )
+            }
+        },
 
         /** How far down the page is scrolled now, 0 to 100. */
         scrolled(percent: number) {
@@ -289,6 +583,7 @@ export function recorder({
         /** The page hid: its leave, and what's waiting sent. */
         hidden() {
             visible = false
+            endBurst()
             leave()
             sendAsPageHides()
         },
@@ -300,15 +595,77 @@ export function recorder({
             }
             visible = true
             if (page !== null) {
+                const at = now()
                 page.open = true
-                page.visible_since = now()
+                page.visible_since = at
+                activeAt(page, at)
+                for (const name of page.in_view.keys()) {
+                    page.in_view.set(name, at)
+                    page.seen.set(name, page.seen.get(name) ?? 0)
+                }
             }
             schedule(SEND_EVERY)
         },
 
-        /** A click on a link, a button or anything named with `data-track`. */
+        /**
+         * A click on a link, a button, a menu's item, a tab, a switch, a
+         * checkbox or anything named with `data-track`.
+         */
         clicked(element: ClickedElement, page_url: string) {
             add("click", clickProperties(element, page_url))
+        },
+
+        /**
+         * A press anywhere on the page, clickable or not: three or more in
+         * one place, each within BURST_GAP of the last, are one rage click,
+         * sent once the burst ends.
+         */
+        pressed(press: Press, page_url: string) {
+            if (page === null) {
+                return
+            }
+            const at = now()
+            if (
+                burst !== null &&
+                at - burst.last <= BURST_GAP &&
+                Math.hypot(
+                    press.screen_x - burst.x,
+                    press.screen_y - burst.y
+                ) <= BURST_REACH
+            ) {
+                burst.clicks += 1
+                burst.last = at
+            } else {
+                endBurst()
+                burst = {
+                    x: press.screen_x,
+                    y: press.screen_y,
+                    last: at,
+                    clicks: 1,
+                    properties: clickProperties(press.element, page_url)
+                }
+            }
+            if (burst_timer !== null) {
+                clearTimeout(burst_timer)
+            }
+            burst_timer = setTimeout(() => {
+                burst_timer = null
+                endBurst()
+            }, BURST_GAP)
+        },
+
+        /**
+         * Clicks on what looks clickable that did nothing within a second:
+         * nothing on the page changed, it went nowhere, and nothing else
+         * took the focus. `clicks` is how many there were in that second.
+         */
+        deadClicked(element: ClickedElement, page_url: string, clicks: number) {
+            if (page !== null) {
+                add("dead-click", {
+                    ...clickProperties(element, page_url),
+                    clicks
+                })
+            }
         },
 
         /** An error on the page: the first ten of each page's. */
@@ -329,7 +686,7 @@ export function recorder({
                     "Visitors: an event's name is lowercase words joined by hyphens, at most 64 characters",
                     { name }
                 )
-            } else if (OWN_EVENTS.includes(name)) {
+            } else if (SCRIPT_EVENTS.some((own) => own === name)) {
                 console.warn("Visitors: the script sends this event itself", {
                     name
                 })
@@ -381,11 +738,15 @@ export function recorder({
             }
         },
 
-        /** Stops the timer, as a test's end does. */
+        /** Stops the timers, as a test's end does. */
         stop() {
             if (timer !== null) {
                 clearTimeout(timer)
                 timer = null
+            }
+            if (burst_timer !== null) {
+                clearTimeout(burst_timer)
+                burst_timer = null
             }
         }
     }

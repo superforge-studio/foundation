@@ -14,6 +14,21 @@ export type VisitorMode = (typeof VISITOR_MODES)[number]
  */
 export const EVENT_SOURCES = ["browser", "server"] as const
 
+/**
+ * The events the pages' script sends itself (frontend/visitors/), which
+ * the app's own events can't be named: a page viewed and left, a click,
+ * a burst of clicks in one place (`rage-click`), a click on what looks
+ * clickable that did nothing (`dead-click`), and an error.
+ */
+export const SCRIPT_EVENTS = [
+    "view",
+    "leave",
+    "click",
+    "rage-click",
+    "dead-click",
+    "error"
+] as const
+
 /** The kinds of device a visitor's browser says it's on. */
 export const DEVICES = ["mobile", "tablet", "desktop"] as const
 export type Device = (typeof DEVICES)[number]

@@ -39,10 +39,13 @@ function useCopied(prompt: string) {
  */
 export function CopyPrompt({
     prompt,
+    track,
     label = "Copy for Claude Code",
     look = "button"
 }: {
     prompt: string
+    // The click's name, `<screen>-<action>` (tests/naming.test.ts)
+    track: string
     label?: string
     look?: "button" | "text"
 }) {
@@ -50,12 +53,13 @@ export function CopyPrompt({
     return (
         <span className="flex flex-wrap items-center gap-3">
             {look === "button" ? (
-                <Button size="sm" onClick={copy}>
+                <Button data-track={track} size="sm" onClick={copy}>
                     <Copy aria-hidden />
                     {label}
                 </Button>
             ) : (
                 <button
+                    data-track={track}
                     type="button"
                     className={cn(
                         textButton,
@@ -91,15 +95,19 @@ export function CopyPrompt({
  */
 export function PromptChip({
     prompt,
+    track,
     className
 }: {
     prompt: string
+    // The click's name, `<screen>-<action>` (tests/naming.test.ts)
+    track: string
     className?: string
 }) {
     const { said, copy } = useCopied(prompt)
     return (
         <span className={cn("flex flex-col gap-2", className)}>
             <button
+                data-track={track}
                 type="button"
                 onClick={copy}
                 className="group/chip inline-flex w-fit max-w-full items-start gap-2 rounded-lg border bg-background px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"

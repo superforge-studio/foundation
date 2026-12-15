@@ -19,6 +19,7 @@ import {
 } from "@/frontend/components/primitives/sheet"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import type { Section } from "./shell"
+import { navTrack } from "./track"
 
 // The dashboard's frame on a phone, below 768 pixels: no bar across the
 // top, since every screen draws its own heading, and tabs along the
@@ -143,6 +144,7 @@ export function PhoneTabs({
         >
             {tabs.map((section) => (
                 <Link
+                    data-track={navTrack(section.to)}
                     key={section.to}
                     to={section.to}
                     activeOptions={{ exact: section.exact ?? false }}
@@ -156,7 +158,7 @@ export function PhoneTabs({
                 </Link>
             ))}
             <Sheet open={more} onOpenChange={setMore}>
-                <SheetTrigger className={TAB}>
+                <SheetTrigger data-track="nav-more" className={TAB}>
                     <TabFace icon={Ellipsis} name="More" current={elsewhere} />
                 </SheetTrigger>
                 <SheetContent

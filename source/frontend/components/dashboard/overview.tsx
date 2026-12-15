@@ -9,6 +9,7 @@ import { Card, card, Screen, ScreenHeader, Section } from "./layout"
 import { ADMIN_NAVIGATION } from "./navigation"
 import { PromptChip } from "./prompt"
 import { settingsShownTo } from "./settings/screen"
+import { trackName } from "./track"
 
 // The admin's Overview, where /admin opens: its home, which says the
 // dashboard is the business's to build, and how. It comes with the team,
@@ -96,7 +97,13 @@ export function OverviewScreen() {
                                         {suggestion.what}
                                     </p>
                                 </div>
-                                <PromptChip prompt={suggestion.prompt} />
+                                <PromptChip
+                                    track={trackName(
+                                        "overview-suggestion",
+                                        suggestion.name
+                                    )}
+                                    prompt={suggestion.prompt}
+                                />
                             </li>
                         ))}
                     </ul>
@@ -108,6 +115,7 @@ export function OverviewScreen() {
                     <>
                         The team is in{" "}
                         <Link
+                            data-track="overview-settings"
                             to="/admin/settings"
                             className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
                         >
@@ -118,6 +126,7 @@ export function OverviewScreen() {
                 )}
                 Your name opens{" "}
                 <Link
+                    data-track="overview-account"
                     to="/admin/account"
                     className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
                 >
@@ -161,7 +170,7 @@ function NewSection() {
                 <p className="text-muted-foreground text-sm">
                     Then give this to Claude Code:
                 </p>
-                <PromptChip prompt={prompt} />
+                <PromptChip track="overview-copy-section" prompt={prompt} />
             </div>
         </Card>
     )

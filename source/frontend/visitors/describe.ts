@@ -1,9 +1,11 @@
 import type { EventProperties } from "@/utilities/schemas/events"
+import type { Device } from "@/utilities/visitors"
 
 // What an event says about the page, from what the browser tells the
 // script: the path and the title, where a visitor came from, what they
-// clicked and what went wrong. Nothing here touches the page itself (browser.ts does), so
-// the tests run it in Node. A query string or a fragment can hold a token
+// clicked and where, and what went wrong. Nothing here touches the page
+// itself (browser.ts does), so the tests run it in Node. A query string or
+// a fragment can hold a token
 // or an address, so none is ever kept, and neither is anything shaped like
 // an email address.
 
@@ -27,6 +29,27 @@ const LONGEST_NAME = 64
 
 /** The longest a browser's language, like `en-US`, is kept. */
 const LONGEST_LANGUAGE = 35
+
+/** The longest the list of a page's sections, on a leave, is kept. */
+const LONGEST_SECTIONS = 1000
+
+/**
+ * A part of a page's name, its `data-section`, like `pricing`: lowercase
+ * words joined by hyphens, at most 48 characters. One that isn't is
+ * ignored, as if the part had none.
+ */
+const SECTION_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const LONGEST_SECTION = 48
+
+/**
+ * Where a page was opened from, its address's `from`, like `push` from a
+ * notification: a word or two, lowercase.
+ */
+const OPENED_FROM = /^[a-z][a-z0-9-]{0,31}$/
+
+/** The widest a window is that's a phone's, and then a tablet's, in CSS pixels. */
+const PHONE_WIDEST = 767
+const TABLET_WIDEST = 1023
 
 /**
  * A campaign's parameter in a landing's address: `utm_`, then its name,
@@ -101,14 +124,77 @@ function parsedUrl(text: string, base?: string) {
     }
 }
 
-/** What every view says about its page: its `title`, scrubbed. */
-export function viewProperties(title: string): EventProperties {
-    const scrubbed = scrub(title, LONGEST_TITLE)
-    if (scrubbed === "") {
-        return {}
+/** A width and a height in CSS pixels, like the window's. */
+export type Size = { width: number; height: number }
+
+/** A size as an event keeps it, like `390x844`. */
+export function sizeOf({ width, height }: Size) {
+    return `${Math.round(width)}x${Math.round(height)}`
+}
+
+/**
+ * What kind of device a window this wide is drawn for, by Tailwind's
+ * breakpoints, in the words a visit's device is: a phone's is narrower
+ * than 768, a tablet's than 1,024. A Galaxy Fold is `tablet` open (708
+ * wide) and `mobile` folded (339), as its User-Agent can't say.
+ */
+export function viewportClass(width: number): Device {
+    if (width <= PHONE_WIDEST) {
+        return "mobile"
+    } else if (width <= TABLET_WIDEST) {
+        return "tablet"
     } else {
-        return { title: scrubbed }
+        return "desktop"
     }
+}
+
+/** A part's `data-section` as an event keeps it, or null for none. */
+export function sectionName(name: string | null) {
+    if (
+        name === null ||
+        name.length > LONGEST_SECTION ||
+        !SECTION_NAME.test(name)
+    ) {
+        return null
+    } else {
+        return name
+    }
+}
+
+/**
+ * Where an address says the page was opened from, its `from`, like `push`
+ * from a notification the team clicked (public/service-worker.js), or
+ * null when it says none.
+ */
+export function openedFrom(url: string) {
+    const from = parsedUrl(url)?.searchParams.get("from") ?? ""
+    return OPENED_FROM.test(from) ? from : null
+}
+
+/**
+ * What every view says about its page: its `title`, scrubbed, the size
+ * of the window it was drawn in (`viewport`, like `390x844`), and where it
+ * was opened from (`opened_from`), when its address says.
+ */
+export function viewProperties(
+    title: string,
+    {
+        viewport = null,
+        from = null
+    }: { viewport?: Size | null; from?: string | null } = {}
+): EventProperties {
+    const properties: EventProperties = {}
+    const scrubbed = scrub(title, LONGEST_TITLE)
+    if (scrubbed !== "") {
+        properties.title = scrubbed
+    }
+    if (viewport !== null && viewport.width > 0 && viewport.height > 0) {
+        properties.viewport = sizeOf(viewport)
+    }
+    if (from !== null) {
+        properties.opened_from = from
+    }
+    return properties
 }
 
 /** What the script reads off the page a visitor landed on (browser.ts). */
@@ -120,7 +206,9 @@ export type Landing = {
     // `document.title`
     title: string
     // The screen's size in CSS pixels, or null where it can't be read
-    screen: { width: number; height: number } | null
+    screen: Size | null
+    // The window's, which a page is drawn in, or null where it can't be
+    viewport: Size | null
     // `navigator.language`, like `en-US`
     language: string
 }
@@ -134,7 +222,10 @@ export type Landing = {
  * `language`).
  */
 export function landingProperties(landing: Landing): EventProperties {
-    const properties: EventProperties = viewProperties(landing.title)
+    const properties: EventProperties = viewProperties(landing.title, {
+        viewport: landing.viewport,
+        from: openedFrom(landing.url)
+    })
     const landed = parsedUrl(landing.url)
     const from = landing.referrer === "" ? null : parsedUrl(landing.referrer)
     if (
@@ -148,8 +239,7 @@ export function landingProperties(landing: Landing): EventProperties {
         Object.assign(properties, addressProperties(landed.searchParams))
     }
     if (landing.screen !== null) {
-        const { width, height } = landing.screen
-        properties.screen = `${Math.round(width)}x${Math.round(height)}`
+        properties.screen = sizeOf(landing.screen)
     }
     const language = scrub(landing.language, LONGEST_LANGUAGE)
     if (language !== "") {
@@ -200,6 +290,47 @@ export type ClickedElement = {
     // Whether it may show something private, so its text isn't kept: it's
     // a form's field, or inside `data-private`, as the dashboard is
     private: boolean
+    // The `data-section` of the part of the page it's in, or null
+    section: string | null
+    // Where on the page it was clicked, on a public page only, or null
+    place: ClickPlace | null
+}
+
+/**
+ * Where on a public page a click was, never on the dashboards: `x` and
+ * `y` as a percentage of the page's width and height, from its top left,
+ * and the window it was drawn in, since a page is laid out differently on
+ * a phone. Null for a click from the keyboard, which has no place.
+ */
+export type ClickPlace = { x: number; y: number; viewport: Size }
+
+// A percentage, a whole number from 0 to 100
+function percent(value: number) {
+    return Math.min(Math.max(Math.round(value), 0), 100)
+}
+
+/**
+ * Where a click was, as its event keeps it: `section`, the part of the
+ * page, and on a public page `x` and `y`, a percentage of the page's width
+ * and height, `viewport`, the window's size, and `viewport_class`, the
+ * kind of device it's drawn for.
+ */
+export function placeProperties(
+    section: string | null,
+    place: ClickPlace | null
+): EventProperties {
+    const properties: EventProperties = {}
+    const name = sectionName(section)
+    if (name !== null) {
+        properties.section = name
+    }
+    if (place !== null) {
+        properties.x = percent(place.x)
+        properties.y = percent(place.y)
+        properties.viewport = sizeOf(place.viewport)
+        properties.viewport_class = viewportClass(place.viewport.width)
+    }
+    return properties
 }
 
 /**
@@ -222,7 +353,7 @@ export function clickProperties(
     }
     const to = element.href === null ? null : parsedUrl(element.href, page_url)
     if (to === null) {
-        return properties
+        // No link
     } else if (to.protocol !== "http:" && to.protocol !== "https:") {
         properties.href = to.protocol
     } else if (to.origin === parsedUrl(page_url)?.origin) {
@@ -230,25 +361,57 @@ export function clickProperties(
     } else {
         properties.href = `${to.origin}${to.pathname}`
     }
-    return properties
+    return {
+        ...properties,
+        ...placeProperties(element.section, element.place)
+    }
 }
+
+/**
+ * A leave's `sections`: each part of the page seen with at least half of
+ * it in the window, or filling half the window, and for how many seconds,
+ * in the order they were first seen, like `hero:12,pricing:4,faq:0`. At
+ * most 1,000 characters: a part past them is left out.
+ */
+export function sectionsProperty(seen: Map<string, number>) {
+    let listed = ""
+    for (const [name, milliseconds] of seen) {
+        const part = `${name}:${Math.round(milliseconds / 1000)}`
+        const next = listed === "" ? part : `${listed},${part}`
+        if (next.length > LONGEST_SECTIONS) {
+            break
+        }
+        listed = next
+    }
+    return listed
+}
+
+/**
+ * What went wrong: an uncaught error, a promise rejected with nothing to
+ * catch it, or an image, a script or a stylesheet that didn't load.
+ */
+export const ERROR_KINDS = ["error", "rejection", "resource"] as const
+export type ErrorKind = (typeof ERROR_KINDS)[number]
 
 /** What the script reads off an error (browser.ts). */
 export type PageError = {
+    kind: ErrorKind
     message: string
-    // The script's address, and where in it
+    // The script's address, or what didn't load, and where in it
     source: string | null
     line: number | null
     column: number | null
 }
 
 /**
- * An error's properties: `message`, scrubbed, and where it happened:
- * `source`, the script's address without its query, `line` and `column`.
+ * An error's properties: its `kind`, `message`, scrubbed, and where it
+ * happened: `source`, the script's address, or what didn't load, without
+ * its query, `line` and `column`.
  */
 export function errorProperties(error: PageError): EventProperties {
     const message = scrub(error.message, LONGEST_MESSAGE)
     const properties: EventProperties = {
+        kind: error.kind,
         message: message === "" ? "(no message)" : message
     }
     if (error.source !== null && error.source !== "") {
@@ -277,6 +440,7 @@ export function rejectionError(reason: unknown): PageError {
     const stack = reason instanceof Error ? (reason.stack ?? "") : ""
     const place = /(https?:\/\/[^\s)]+?):(\d+):(\d+)/.exec(stack)
     return {
+        kind: "rejection",
         message,
         source: place?.[1] ?? null,
         line: place?.[2] === undefined ? null : Number(place[2]),

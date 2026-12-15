@@ -24,6 +24,7 @@ export function NewVersion() {
                         A new version of the app is out.
                     </span>
                     <Button
+                        data-track="new-version-reload"
                         variant="outline"
                         size="sm"
                         onClick={loadNewVersion}

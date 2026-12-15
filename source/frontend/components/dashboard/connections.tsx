@@ -65,6 +65,7 @@ export function Connections() {
                                 </span>
                             </div>
                             <button
+                                data-track="account-connection-end"
                                 type="button"
                                 className={textButton}
                                 disabled={end.isPending}

@@ -131,6 +131,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
                         , so these change there, with a pull request.
                     </p>
                     <CopyPrompt
+                        track="account-copy-change"
                         look="text"
                         label="Copy a change for Claude Code"
                         prompt={`I'm ${user.name ?? user.email}, listed on the team in ACCESS.team in source/backend/auth/app.ts with the slug "${user.slug}". Ask me what to change about my first name, last name, login email or cell phone (listed in E.164, like +15125550143), change it there, keeping my slug as it is, and open a pull request.`}
@@ -184,6 +185,7 @@ function Sessions() {
             actions={
                 has_others && (
                     <button
+                        data-track="account-log-out-others"
                         type="button"
                         className={textButton}
                         disabled={others.isPending}
@@ -235,6 +237,7 @@ function Sessions() {
                                 </div>
                                 {!session.current && (
                                     <button
+                                        data-track="account-log-out-browser"
                                         type="button"
                                         className={textButton}
                                         disabled={end.isPending}
@@ -257,6 +260,7 @@ function Sessions() {
                 </p>
             )}
             <Button
+                data-track="account-log-out"
                 variant="outline"
                 disabled={leave.isPending}
                 onClick={() => leave.mutate()}

@@ -72,6 +72,7 @@ export function Notifications() {
             actions={
                 state === "on" && (
                     <button
+                        data-track="account-notifications-off"
                         type="button"
                         className={textButton}
                         disabled={busy}
@@ -88,6 +89,7 @@ export function Notifications() {
             {state === "install-first" && <HomeScreenSteps />}
             {state === "off" && (
                 <Button
+                    data-track="account-notifications-on"
                     variant="outline"
                     disabled={busy}
                     className="h-10 w-fit px-4"
@@ -103,6 +105,7 @@ export function Notifications() {
             )}
             {state === "on" && (
                 <Button
+                    data-track="account-notifications-test"
                     variant="outline"
                     disabled={busy}
                     className="h-10 w-fit px-4"

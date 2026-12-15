@@ -54,7 +54,10 @@ function LineHome() {
                 <EnvironmentChip />
             </header>
 
-            <section className="flex max-w-2xl flex-col gap-3">
+            <section
+                data-section="intro"
+                className="flex max-w-2xl flex-col gap-3"
+            >
                 <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight sm:text-4xl">
                     One codebase, from the page to the database.
                 </h1>
@@ -71,12 +74,18 @@ function LineHome() {
                 </p>
             </section>
 
-            <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div
+                data-section="line"
+                className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]"
+            >
                 <LineMap />
                 <NextStops className="lg:sticky lg:top-10 lg:self-start" />
             </div>
 
-            <footer className="flex flex-col gap-4 border-t pt-6 text-muted-foreground text-sm sm:flex-row sm:items-start sm:justify-between">
+            <footer
+                data-section="docs"
+                className="flex flex-col gap-4 border-t pt-6 text-muted-foreground text-sm sm:flex-row sm:items-start sm:justify-between"
+            >
                 <ul className="flex flex-col gap-1.5">
                     {DOCS.map((doc) => (
                         <li key={doc.path}>
