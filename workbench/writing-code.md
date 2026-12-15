@@ -195,8 +195,10 @@ once, and no update changes it:
 | Settings: the site's title, whom it remembers, its privacy policy, how long things are kept, Your files' limits | `source/utilities/settings/app.ts`            | `settings/index.ts`                    |
 | Events, and queues                                                                                              | `source/backend/workflows/app-events.ts`      | `events.ts`, `queues.ts`               |
 | Services that post it webhooks                                                                                  | `source/backend/webhooks/app.ts`              | `webhooks/sources.ts`                  |
+| Kinds of live change                                                                                            | `source/backend/live/app.ts`                  | `live/announce.ts`                     |
 | Its Railway project's names, region, domains and variables                                                      | `.railway/app.ts`                             | `.railway/railway.ts`                  |
 | The admin's sections, and Settings' parts                                                                       | `source/frontend/components/dashboard/app.ts` | `navigation.ts`, `settings/screen.tsx` |
+| What each kind of live change reads again                                                                       | `source/frontend/live/app.ts`                 | `live/queries.ts`                      |
 | Answers of its own, asked before the rest                                                                       | `source/app.ts`                               | `source/server.ts`                     |
 | Stand-ins a test gets for the app's own                                                                         | `source/backend/tests/support/app.ts`         | `tests/support/api.ts`                 |
 | The upgrade test's samples of its columns                                                                       | `source/database/tests/support/app.ts`        | `tests/support/fill.ts`                |
@@ -326,6 +328,14 @@ an update: the pages and their look, `PRODUCT.md` and `DESIGN.md`.
   It never throws, so the step never tries again over it. Each person turns
   notifications on in each browser they want them in, from their account
   page (`source/frontend/notifications/README.md`).
+- **A screen that should change as the data does**, while someone has
+  it open → `announce(database, { kind, id })` with the write
+  (`backend/live/announce.ts`), the kind in `APP_LIVE_KINDS`
+  (`backend/live/app.ts`), and what it reads again in `APP_LIVE_QUERIES`
+  (`frontend/live/app.ts`): every browser with the admin open reads the
+  queries that show it again at once (`source/backend/live/README.md`,
+  "Adding a kind"). Never a `refetchInterval` of a screen's own to keep
+  up.
 - **A webhook from another service** → a source, in a file of its own in
   `backend/webhooks/`, listed in `APP_SOURCES` (`backend/webhooks/app.ts`),
   posting to
@@ -1181,6 +1191,8 @@ anything there, and keep it current in the same change:
 | What the pages' script records                 | `source/frontend/visitors/README.md`             |
 | Sending the team notifications                 | `source/backend/push/README.md`                  |
 | Turning notifications on, an iPhone's too      | `source/frontend/notifications/README.md`        |
+| Screens kept current as the data changes       | `source/backend/live/README.md`                  |
+| What a live change reads again                 | `source/frontend/live/README.md`                 |
 | Claude connecting to the app                   | `source/backend/mcp/README.md`                   |
 | Calling Superforge Infra, and login through it | `source/backend/infra/README.md`                 |
 | The toolbar and its comments                   | `source/frontend/components/toolbar/README.md`   |

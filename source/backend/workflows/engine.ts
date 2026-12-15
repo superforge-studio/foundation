@@ -28,9 +28,10 @@ export const APPLICATION = "app"
 
 // Connections, of the 500 Railway's Postgres allows (`max_connections`):
 // the app's pool keeps 10 (database/index.ts), DBOS's 10 (its LISTEN among
-// them), the client's 2 (only while DBOS hasn't launched here), and the
-// gate 1. So a process holds at most 23, and the two that run while a
-// deploy goes out 46.
+// them), the client's 2 (only while DBOS hasn't launched here), the gate 1,
+// and the live changes' LISTEN 1, once a browser has opened its stream
+// (backend/live/listener.ts). So a process holds at most 24, and the two
+// that run while a deploy goes out 48.
 const DBOS_POOL_SIZE = 10
 const CLIENT_POOL_SIZE = 2
 

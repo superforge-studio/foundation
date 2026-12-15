@@ -271,8 +271,9 @@ Never delete DBOS's rows by hand, nor write to its tables.
   (`pruneFinishedRuns`).
 - **Connections**, of the 500 Railway's Postgres allows: the app's pool
   keeps 10, DBOS's 10, its client 2 (only until DBOS has launched there),
-  and the gate 1. So a process holds at most 23, and the two running while
-  a deploy goes out 46. A run queued with a write goes through that
+  the gate 1, and the live changes' 1 (`backend/live/`). So a process
+  holds at most 24, and the two running while a deploy goes out 48. A run
+  queued with a write goes through that
   write's transaction's connection, and opens none.
 
 ## Reading runs

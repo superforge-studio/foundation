@@ -15,6 +15,7 @@ import {
     NotPermitted
 } from "@/frontend/components/dashboard/shell"
 import { roleName } from "@/frontend/components/dashboard/words"
+import { useLive } from "@/frontend/live"
 import { useAppNotifications } from "@/frontend/notifications"
 import { type SessionUser, useSession } from "@/frontend/queries/auth"
 import { allows, type Permissions } from "@/utilities/permissions"
@@ -65,7 +66,9 @@ function Admin() {
 
 // The admin, for whoever's logged in, with its side of notifications
 // (frontend/notifications/): the service worker registered, this browser
-// kept as theirs, and asking once, if the app's settings say to
+// kept as theirs, and asking once, if the app's settings say to; and its
+// screens kept as the app's data is, read again as it changes
+// (frontend/live/)
 function LoggedIn({
     user,
     permissions,
@@ -76,6 +79,7 @@ function LoggedIn({
     pathname: string
 }) {
     useAppNotifications()
+    useLive()
     const section = adminSectionAt(pathname)
     // `data-private`: the admin shows people's names and the business's own
     // data, so a click here never sends the text it showed
