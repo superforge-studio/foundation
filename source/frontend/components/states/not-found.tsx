@@ -8,7 +8,7 @@ import { BusinessMark } from "@/frontend/components/site/business-mark"
  */
 export function NotFound() {
     return (
-        <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-10 px-6 py-6 sm:py-10">
+        <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-10 px-safe-6 pt-6 pb-safe-6 sm:py-10">
             <header>
                 <BusinessMark />
             </header>

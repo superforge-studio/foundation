@@ -26,9 +26,16 @@ export const Route = createRootRouteWithContext<{
             // source only, never on the page. Keep it: it's what Superforge
             // asks in return for the template (utilities/template.ts)
             { name: "generator", content: GENERATOR },
+            // `viewport-fit=cover` lets the page reach a phone's edges and
+            // gives `env(safe-area-inset-*)` its values, which whatever sits
+            // on an edge pads itself by: without it they're 0, and an
+            // installed app's tabs sit under the iPhone's home indicator.
+            // Safari's own tab keeps the page above its bars, whatever this
+            // says (styles.css, "Safe areas")
             {
                 name: "viewport",
-                content: "width=device-width, initial-scale=1"
+                content:
+                    "width=device-width, initial-scale=1, viewport-fit=cover"
             },
             // The business's name and what it does, for a page that sets
             // neither: the app's settings (utilities/settings/), which

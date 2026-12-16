@@ -77,6 +77,12 @@ again:
   browser's defaults.
 - **Motion.** At most one deliberate moment, easing out, and nothing moves
   under `prefers-reduced-motion`.
+- **Edges.** On a phone, what sits on the screen's edge stays clear of
+  the home indicator and, held sideways, the notch: a page's gutters, a
+  bar or card fixed to an edge, a bottom sheet, a page's last row. The
+  safe-area classes in `styles.css` ("Safe areas") do it, like
+  `px-safe-4 sm:px-safe-6` for gutters and `pb-safe-6` for a page's end.
+  Look at a phone's width held sideways too.
 - **Copy.** Buttons say what they do ("Book a visit", not "Submit"). Errors
   say what went wrong and how to fix it.
 

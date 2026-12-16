@@ -30,8 +30,18 @@ by a screen. A screen is what goes in its `<main>`.
 - **A screen can have a phone's bottom edge**: `useHidePhoneTabs(true)`
   (`phone.tsx`) hides the tabs while it's drawn, as `Panes` does for its
   detail, so a bar of the screen's own, like a reply box under a
-  conversation, sits on the edge. It pads itself for
-  `env(safe-area-inset-bottom)`, as the tabs do.
+  conversation, sits at the bottom. Something keeps it above an iPhone's
+  home indicator, by `env(safe-area-inset-bottom)`, as the tabs keep
+  themselves: in `Panes`' detail, the detail does, so a bar in it doesn't
+  pad by the inset too, or it pads twice; a screen of its own that hides
+  the tabs pads its bar.
+- **The page reaches a phone's edges** (`viewport-fit=cover`,
+  `routes/__root.tsx`), so every `env(safe-area-inset-*)` has its value:
+  the home indicator's at the bottom, and, held sideways, the notch's on
+  the left or right, where an iPhone has the sidebar. The sidebar grows by
+  the notch's inset, `<main>` pads by the right one (and the left one
+  where there's no sidebar), and the frame by the top one. Whatever else sits on an edge keeps out of them, with the
+  safe-area classes in `styles.css` ("Safe areas"), like `px-safe-4`.
 - **Who's logged in** is their initials, their name and their role
   (`roleName`, `words.ts`), and opens `/admin/account`. **The gear**
   opens `/admin/settings`, for a role that may read some part of it
