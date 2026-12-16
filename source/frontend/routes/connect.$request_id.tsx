@@ -167,7 +167,7 @@ function Heading({ title, lead }: { title: string; lead: string }) {
 
 function Frame({ children }: { children: ReactNode }) {
     return (
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 py-6 sm:py-10">
+        <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 pt-6 pb-safe-6 sm:py-10">
             <header>
                 <BusinessMark />
             </header>

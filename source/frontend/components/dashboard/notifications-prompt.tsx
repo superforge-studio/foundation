@@ -72,7 +72,7 @@ export function NotificationsPrompt() {
     return (
         <section
             aria-labelledby="notifications-prompt-heading"
-            className="fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg md:bottom-4 md:left-auto md:max-w-sm"
+            className="fixed inset-x-safe-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg md:bottom-safe-4 md:left-auto md:max-w-sm"
         >
             <div className="flex flex-col gap-1">
                 {/* layout-exception: a prompt's title over the screen, not a part of it */}

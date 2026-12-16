@@ -34,7 +34,7 @@ export function ConsentBanner() {
         return (
             <section
                 aria-label="Remembering this browser"
-                className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg sm:right-auto sm:max-w-sm"
+                className="fixed inset-x-safe-4 bottom-safe-4 z-40 flex flex-col gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg sm:right-auto sm:max-w-sm"
             >
                 <p className="text-pretty text-sm leading-relaxed">
                     May this site remember your browser between visits? It only

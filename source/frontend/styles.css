@@ -161,6 +161,38 @@
     }
 }
 
+/*
+ * Safe areas: with `viewport-fit=cover` (routes/__root.tsx) the page reaches
+ * the screen's edges, under an iPhone's home indicator and, held sideways,
+ * its notch, and `env(safe-area-inset-*)` says how much of each edge they
+ * take (0 on a computer). Whatever sits on an edge keeps out of them: a bar
+ * along the bottom pads by `pb-[env(safe-area-inset-bottom)]`, and where
+ * some spacing is wanted anyway, these take whichever is larger, the
+ * spacing or the inset: `px-safe-4 sm:px-safe-6` for a page's gutters,
+ * `pb-safe-6` for the end of a page, `inset-x-safe-4` and `bottom-safe-4`
+ * for a card floating over one.
+ */
+@utility px-safe-* {
+    padding-left: max(--spacing(--value(number)), env(safe-area-inset-left));
+    padding-right: max(--spacing(--value(number)), env(safe-area-inset-right));
+}
+@utility pt-safe-* {
+    padding-top: max(--spacing(--value(number)), env(safe-area-inset-top));
+}
+@utility pb-safe-* {
+    padding-bottom: max(--spacing(--value(number)), env(safe-area-inset-bottom));
+}
+@utility inset-x-safe-* {
+    left: max(--spacing(--value(number)), env(safe-area-inset-left));
+    right: max(--spacing(--value(number)), env(safe-area-inset-right));
+}
+@utility bottom-safe-* {
+    bottom: max(--spacing(--value(number)), env(safe-area-inset-bottom));
+}
+@utility right-safe-* {
+    right: max(--spacing(--value(number)), env(safe-area-inset-right));
+}
+
 /* The toolbar's comment mode: a crosshair over the page while someone
    picks the element a comment is on, and the toolbar's own pointer over
    the toolbar (components/toolbar/) */

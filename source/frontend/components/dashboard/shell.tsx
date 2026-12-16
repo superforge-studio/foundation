@@ -151,9 +151,11 @@ export function DashboardFrame({
                 past the frame to blank. `relative` makes the frame what
                 it's placed in, and `overflow-clip` cuts it off there, without
                 the frame becoming something that scrolls */}
-            <div className="relative flex h-dvh min-h-[32rem] flex-col overflow-clip md:flex-row">
-                {/* A computer's sidebar */}
-                <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+            <div className="relative flex h-dvh min-h-[32rem] flex-col overflow-clip pt-[env(safe-area-inset-top)] md:flex-row">
+                {/* A computer's sidebar, and a phone's held sideways,
+                    wider by the notch's inset there, so its color runs
+                    under the notch and what's in it stays out */}
+                <aside className="hidden w-[calc(15rem+env(safe-area-inset-left))] shrink-0 flex-col border-r bg-sidebar pl-[env(safe-area-inset-left)] md:flex">
                     <div className="flex h-14 shrink-0 items-center border-b px-4">
                         <BusinessMark />
                     </div>
@@ -163,12 +165,12 @@ export function DashboardFrame({
                     >
                         <SectionGroups navigation={navigation} />
                     </nav>
-                    <div className="mt-auto flex items-center gap-1 border-t p-2">
+                    <div className="mt-auto flex items-center gap-1 border-t p-2 pb-safe-2">
                         {foot()}
                     </div>
                 </aside>
 
-                <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <main className="flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)]">
                     <NewVersion />
                     {children}
                 </main>
@@ -321,8 +323,9 @@ export function initials(person: {
  * The two panes of a list screen: the list, and the detail of what's
  * chosen. On a phone, only one shows: the list until something is chosen,
  * then its detail, with the way back (`BackToList`), and without the tabs,
- * so a detail with a bar of its own, like a reply box, sits on the bottom
- * edge.
+ * so a detail with a bar of its own, like a reply box, sits at the bottom.
+ * The detail pads itself above the home indicator, which the tabs did, so
+ * that bar and the end of what scrolls stay clear of it.
  */
 export function Panes({
     list,
@@ -338,7 +341,7 @@ export function Panes({
         <div className="flex min-h-0 flex-1">
             <div
                 className={cn(
-                    "min-h-0 w-full flex-col border-r bg-sidebar md:flex md:w-[22rem] md:shrink-0",
+                    "min-h-0 w-full flex-col border-r bg-sidebar md:flex md:w-[22rem] md:shrink-0 md:pb-[env(safe-area-inset-bottom)]",
                     chosen ? "hidden" : "flex"
                 )}
             >
@@ -346,7 +349,7 @@ export function Panes({
             </div>
             <div
                 className={cn(
-                    "relative min-h-0 flex-1 overflow-y-auto md:block",
+                    "relative min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] md:block",
                     chosen ? "block" : "hidden"
                 )}
             >

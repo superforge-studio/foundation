@@ -101,7 +101,7 @@ function LoginPage() {
     const cause = link.error === null ? undefined : failureOf(link.error).cause
 
     return (
-        <main className="mx-auto flex min-h-screen max-w-md flex-col gap-10 px-5 py-6 sm:py-10">
+        <main className="mx-auto flex min-h-screen max-w-md flex-col gap-10 px-5 pt-6 pb-safe-6 sm:py-10">
             <header>
                 <BusinessMark />
             </header>

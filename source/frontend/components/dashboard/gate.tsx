@@ -13,13 +13,16 @@ import { LoginForm } from "@/frontend/components/site/login-form"
  */
 export function DashboardLoading() {
     return (
-        <div aria-hidden className="flex h-dvh flex-col md:flex-row">
-            <div className="hidden w-60 shrink-0 border-r bg-sidebar md:block" />
+        <div
+            aria-hidden
+            className="flex h-dvh flex-col pt-[env(safe-area-inset-top)] md:flex-row"
+        >
+            <div className="hidden w-[calc(15rem+env(safe-area-inset-left))] shrink-0 border-r bg-sidebar md:block" />
             <div className="flex flex-1 flex-col gap-4 p-8">
                 <div className="h-8 w-1/2 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
                 <div className="h-48 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
             </div>
-            <div className="h-14 shrink-0 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden" />
+            <div className="box-content h-14 shrink-0 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden" />
         </div>
     )
 }
@@ -47,7 +50,7 @@ function Notice({
 }) {
     return (
         // layout-exception: a page of its own, before the admin's frame
-        <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 py-6 sm:py-10">
+        <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-10 px-5 pt-6 pb-safe-6 sm:py-10">
             <header>
                 <BusinessMark />
             </header>
