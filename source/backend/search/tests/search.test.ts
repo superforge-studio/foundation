@@ -7,6 +7,7 @@ import { file_folders, files, users } from "@/database/schema"
 import {
     FOUNDATION_SEARCH_VECTORS,
     searchQuery,
+    searchSnippet,
     typedTerms
 } from "@/database/search"
 import { defineSearchKind } from "../define"
@@ -179,6 +180,26 @@ describe("what's typed", () => {
         expect(await read("the wrap ")).toBe("'wrap' | 'wrap'")
         expect(await read("will ")).toBe("'will'")
         expect(await read("-wrap")).toBe("!( 'wrap' | 'wrap' )")
+    })
+
+    test("a snippet's only `**` are what matched, never the text's own bold", async () => {
+        const api = await testApi()
+        const snippet = async (text: string, typed: string) => {
+            const answered = await api.database.execute<{ snippet: string }>(
+                sql`select ${searchSnippet(sql`${text}::text`, searchQuery(typed))} as snippet`
+            )
+            return answered.rows[0]?.snippet
+        }
+        expect(
+            await snippet(
+                "**Follow up on the chrome delete** for her F150, ***soon***",
+                "chrome "
+            )
+        ).toBe("Follow up on the **chrome** delete for her F150, soon")
+        // A lone `*` is left as it is
+        expect(
+            await snippet("A 5* review of the chrome delete", "chrome ")
+        ).toBe("A 5* review of the **chrome** delete")
     })
 })
 
