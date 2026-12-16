@@ -87,7 +87,8 @@ Three queries, whatever it finds (`find.ts`):
    name's match, which weighs most, comes before a word in a long message.
 3. **How the page's few show**, a query for each kind among them, with
    their snippets (`searchSnippet`, `ts_headline`), which read the whole
-   text again, made for those few alone.
+   text again, made for those few alone, with the text's own runs of `*`
+   taken out first, so the only `**` in one are what matched.
 
 Every kind's match goes through its own index, which the tests check
 (`tests/search.test.ts`): a vector that isn't its index's very expression

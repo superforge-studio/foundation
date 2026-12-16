@@ -194,7 +194,9 @@ const WHOLE_MOST_CHARACTERS = 200
  * in `**`, or its start when none does. It reads `text` as a vector reads
  * a part (`searchable`), in English unless it says, so a phone number in
  * it shows as its ten digits and a code without its hyphen, which is how
- * they matched. Only for the few results a page returns: it reads the
+ * they matched. Any run of two or more `*` already in the text, like a
+ * note's Markdown bold, is taken out first, so the only `**` a snippet has
+ * are what matched. Only for the few results a page returns: it reads the
  * whole text again.
  */
 export function searchSnippet(
@@ -202,7 +204,7 @@ export function searchSnippet(
     query: SQL,
     reading: SearchReading = "words"
 ): SQL<string> {
-    const read = searchable(sql`coalesce(${text}, '')`)
+    const read = sql`regexp_replace(${searchable(sql`coalesce(${text}, '')`)}, ${literal(String.raw`\*{2,}`)}, '', 'g')`
     const config = literal(CONFIGS[reading])
     return sql<string>`case when length(${read}) <= ${sql.raw(String(WHOLE_MOST_CHARACTERS))} then ts_headline(${config}, ${read}, ${query}, ${literal(WHOLE)}) else ts_headline(${config}, ${read}, ${query}, ${literal(SNIPPET)}) end`
 }
