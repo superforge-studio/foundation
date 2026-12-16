@@ -26,6 +26,7 @@ import { USER_SLUG_PATTERN } from "../../utilities/schemas/users"
 import { DEVICES, EVENT_SOURCES } from "../../utilities/visitors"
 import { WEBHOOK_OUTCOMES } from "../../utilities/webhooks"
 import { id, oneOf, timestamp } from "../columns"
+import { FOUNDATION_SEARCH_VECTORS } from "../search"
 import { auth, internal } from "./namespaces"
 
 // The Postgres schemas beside `public`, from a file of their own, so
@@ -73,7 +74,13 @@ export const users = pgTable(
         // An address is one active person's at a time
         uniqueIndex("users_email_index")
             .on(table.email)
-            .where(sql`${table.deactivated_at} is null`)
+            .where(sql`${table.deactivated_at} is null`),
+        // Their name and address's words, which the search finds them by
+        // (database/search.ts, backend/search/)
+        index("users_search_index").using(
+            "gin",
+            FOUNDATION_SEARCH_VECTORS.team_member(table)
+        )
     ]
 )
 
@@ -209,7 +216,12 @@ export const file_folders = pgTable(
     (table) => [
         index("file_folders_parent_id_index").on(table.parent_id),
         index("file_folders_created_by_index").on(table.created_by),
-        index("file_folders_trashed_at_index").on(table.trashed_at)
+        index("file_folders_trashed_at_index").on(table.trashed_at),
+        // Its name's words, which the search finds it by
+        index("file_folders_search_index").using(
+            "gin",
+            FOUNDATION_SEARCH_VECTORS.folder(table)
+        )
     ]
 )
 
@@ -249,7 +261,12 @@ export const files = pgTable(
         index("files_folder_id_index").on(table.folder_id),
         index("files_uploaded_by_index").on(table.uploaded_by),
         index("files_trashed_at_index").on(table.trashed_at),
-        oneOf("files_state_check", table.state, FILE_STATES)
+        oneOf("files_state_check", table.state, FILE_STATES),
+        // Its name's words, which the search finds it by
+        index("files_search_index").using(
+            "gin",
+            FOUNDATION_SEARCH_VECTORS.file(table)
+        )
     ]
 )
 

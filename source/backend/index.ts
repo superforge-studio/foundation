@@ -22,6 +22,7 @@ import { appLive } from "./live/listener"
 import { liveRoutes } from "./live/routes"
 import { pushRoutes } from "./push/routes"
 import { sendWebPush } from "./push/send"
+import { searchRoutes } from "./search/routes"
 import { userRoutes } from "./users/routes"
 import { appLocate } from "./visits/location"
 import { visitRoutes } from "./visits/routes"
@@ -145,6 +146,10 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // Everything in the app's bucket, under /files: Your files, the
             // team's own, and the folders the app keeps for itself (files/)
             .route("/", fileRoutes)
+
+            // Everything there is, found by its words, each kind for a role
+            // that may read it, under /search (search/)
+            .route("/", searchRoutes)
 
             // Claude connecting to the app's MCP: the Allow page, under
             // /connect, and someone's connections, under
