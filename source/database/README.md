@@ -22,6 +22,18 @@ nothing of ours, so the two files of tables can point at each other
 whichever loads first. drizzle-kit reads these files without the app's
 `@/` paths, so what they import, they import by a relative path.
 
+## `search.ts`
+
+**What the search reads** (`backend/search/`). Each searched table's words
+as one `tsvector`, which a GIN index of the table is built on, in its
+schema, and the search matches: the index is on the expression, never a
+column of its own, which would rewrite the table as its migration ran, and
+Postgres uses an index only for the very expression it was built on, so the
+schema and the search build it from the same function. Foundation's are in
+`FOUNDATION_SEARCH_VECTORS`. Changing what one says builds its index again,
+which holds the table's writes while it does. `backend/search/README.md`
+has the model.
+
 ## `columns.ts` and `time.ts`
 
 **What every table is written with.** `columns.ts` has the column types

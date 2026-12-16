@@ -216,6 +216,7 @@ once, and no update changes it:
 | Events, and queues                                                                                              | `source/backend/workflows/app-events.ts`              | `events.ts`, `queues.ts`               |
 | Services that post it webhooks                                                                                  | `source/backend/webhooks/app.ts`                      | `webhooks/sources.ts`                  |
 | Kinds of live change                                                                                            | `source/backend/live/app.ts`                          | `live/announce.ts`                     |
+| Kinds of record the search finds                                                                                | `source/backend/search/app.ts`                        | `search/kinds.ts`                      |
 | Its Railway project's names, region, domains and variables                                                      | `.railway/app.ts`                                     | `.railway/railway.ts`                  |
 | The admin's sections, and Settings' parts                                                                       | `source/frontend/components/dashboard/app.ts`         | `navigation.ts`, `settings/screen.tsx` |
 | What the admin's palette lists, and what it searches on the server                                              | `source/frontend/components/dashboard/palette/app.ts` | `palette/template.ts`                  |

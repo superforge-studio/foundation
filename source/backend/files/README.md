@@ -239,6 +239,9 @@ whoever reaches the area reaches all of them.
   the app's address, which the bucket refuses until its CORS allows that
   address. The template sets none: a copy that needs it puts the rule
   through the bucket's S3 API (`PutBucketCors`) as each deploy goes out.
+- **Paths for the search's files and folders** (`search.ts`), which open
+  nowhere until a Files screen does: `backend/search/app.ts` lists them
+  again with its paths.
 - **A kind of the app's own**, for a file the code writes, in
   `source/database/storage/app.ts`, not a row here.
 
