@@ -83,6 +83,13 @@ again:
   safe-area classes in `styles.css` ("Safe areas") do it, like
   `px-safe-4 sm:px-safe-6` for gutters and `pb-safe-6` for a page's end.
   Look at a phone's width held sideways too.
+- **Touch.** What a finger uses is sized by the pointer, not the width:
+  held sideways, a phone is as wide as a small computer, past `md`. A
+  field's text is 16px on a touch screen (`pointer-coarse:text-base`),
+  since iOS zooms the page into any field under 16px when it's tapped, and
+  a button, a menu's row or a field is 40px tall (`pointer-coarse:h-10`,
+  `pointer-coarse:min-h-10`). The primitives do it already; a field drawn
+  by hand, like a `<select>`, says it itself.
 - **Copy.** Buttons say what they do ("Book a visit", not "Submit"). Errors
   say what went wrong and how to fix it.
 
