@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import type { PaletteSearch } from "../items"
-import { asksFor, stateOf } from "../searches"
+import { askedOf, asksFor, stateOf } from "../searches"
 
 // Where a search stands for what's typed (../searches.ts): what it shows
 // while its answer is on its way, and that an answer for other words never
@@ -107,4 +107,15 @@ test("a search is asked only once what's typed is as long as its shortest", () =
     expect(asksFor({}, "")).toBe(false)
     expect(asksFor({ shortest: 2 }, "s")).toBe(false)
     expect(asksFor({ shortest: 2 }, "sa")).toBe(true)
+    // Its letters, not the space that finishes a word
+    expect(asksFor({ shortest: 2 }, "s ")).toBe(false)
+})
+
+test("a search is asked what's typed from its first word, a finished word's space kept", () => {
+    expect(askedOf("kev")).toBe("kev")
+    expect(askedOf("  kev")).toBe("kev")
+    // The space says the word is finished, so it's no longer a word's start
+    expect(askedOf("kev ")).toBe("kev ")
+    expect(askedOf("kev   ")).toBe("kev ")
+    expect(askedOf("   ")).toBe("")
 })

@@ -113,8 +113,9 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 
 - **What it lists**, in this order: the app's own groups (`palette/app.ts`),
   then the template's **Go to**, the sections someone's role may read and
-  Settings, then what the app's **searches** find on the server, then
-  **You**, their account and Log out (`palette/template.ts`). A screen
+  Settings, then **Results**, what the app's search finds, then what the
+  app's own **searches** find on the server, then **You**, their account
+  and Log out (`palette/template.ts`). A screen
   has no keys of its own: the palette is the one shortcut, and its name is
   the rest of the way.
 - **Matching** is by the starts of words (`palette/match.ts`): each word
@@ -134,13 +135,27 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
   until every search has answered for what's typed, so results arriving
   never push them down, and Enter never picks Log out while a result is on
   its way.
+- **Results** (`palette/results.tsx`) is `GET /api/search`
+  (`backend/search/`), from the second character typed: every kind of
+  record someone's role may read, the template's and the app's own, in one
+  list, the best first, twelve at most. A row is the result's title, what
+  it is ("File", "Text from them") with the words around the match, what
+  matched drawn in the row's own color (`palette/snippet.tsx`), and when
+  it happened, and it opens the result's `path`. A result with no `path`,
+  one the admin has no page for, isn't listed. A kind's icon is the
+  template's or the app's own, `APP_KIND_ICONS` in `palette/app.ts`, and
+  a magnifying glass for a kind with none. A new kind of the app's own
+  needs nothing here but its icon: once its table is registered as a kind
+  on the server, Results finds it.
 - **It's `data-private`**: it's drawn in a portal, outside the admin's
   `data-private`, and lists people's names, so it carries its own. Each row
-  is counted by its `track` (`palette-screen`, never a name), and what's
+  is counted by its `track` (`palette-screen`, a result by its kind,
+  `palette-result-file`, never a name or what it says), and what's
   chosen as `palette-chose`, by its `track`, whether by a click or Enter.
 
-**An app adds to it in `palette/app.ts`**, `useAppPalette()`, a hook the
-palette calls while it's open, so a group can come from a query and an
+**An app adds to it in `palette/app.ts`**: its kinds' icons
+(`APP_KIND_ICONS`), and `useAppPalette()`, a hook the palette calls while
+it's open, so a group can come from a query and an
 item can navigate or run a mutation. It answers `groups` and `searches`
 (`palette/items.ts`):
 
@@ -155,9 +170,14 @@ item can navigate or run a mutation. It answers `groups` and `searches`
   `run`, what it does, with a `confirm` for what Back can't undo.
 - **A search** is a `key`, a `heading`, `find(query, signal)`, which asks
   the API and answers items (pass `signal` on, so a search typing has
-  moved past is let go), the `shortest` query it's asked (1 unless it
+  moved past is let go), asked what's typed from its first word with a
+  space after its last kept, which says that word is finished (trim it for
+  a search that doesn't read it), the `shortest` query it's asked (1 unless it
   says), and `about`, a line under an empty list on what it searches. Keep
-  the list stable, a constant, rather than made on each render.
+  the list stable, a constant, rather than made on each render. A record
+  the app keeps is found by Results once its kind is registered, so a
+  search of its own is for what isn't a record of the app's, like another
+  service's.
 
 ## The template's screens
 

@@ -3,7 +3,13 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
 import { Check, LoaderCircle, Search } from "lucide-react"
-import { type RefObject, useRef, useState, useSyncExternalStore } from "react"
+import {
+    type RefObject,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore
+} from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import {
     DialogClose,
@@ -17,6 +23,7 @@ import { useAppPalette } from "./app"
 import type { PaletteItem } from "./items"
 import { useOnScreenKeyboard } from "./keyboard"
 import { type ListedGroup, type ListedItem, listFor } from "./match"
+import { RESULTS_SEARCH } from "./results"
 import { usePaletteSearches } from "./searches"
 import { type PaletteFrame, useTemplatePalette } from "./template"
 
@@ -108,7 +115,12 @@ function PaletteBody({
     const app = useAppPalette()
     const template = useTemplatePalette(frame)
     const [typed, setTyped] = useState("")
-    const searches = usePaletteSearches(app.searches, typed)
+    // The template's Results first, then the app's own searches
+    const asked = useMemo(
+        () => [RESULTS_SEARCH, ...app.searches],
+        [app.searches]
+    )
+    const searches = usePaletteSearches(asked, typed)
     const searching = searches.some((search) => search.searching)
     const failed = searches.some((search) => search.failed)
     const list = listFor({
@@ -198,7 +210,7 @@ function PaletteBody({
                         typed={typed}
                         searching={searching}
                         failed={failed}
-                        about={app.searches.flatMap((search) =>
+                        about={asked.flatMap((search) =>
                             search.about === undefined ? [] : [search.about]
                         )}
                     />

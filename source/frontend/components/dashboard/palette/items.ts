@@ -58,7 +58,10 @@ export type PaletteSearch = {
     // Over what it finds: "Results"
     heading: string
     // What it finds for what's typed, in the order the server ranks it,
-    // each item listed whatever the words, since the server matched it
+    // each item listed whatever the words, since the server matched it.
+    // It's asked what's typed from its first word, with a space after
+    // its last kept, which says that word is finished: trim it for a
+    // search that doesn't read it
     find: (
         query: string,
         signal: AbortSignal
