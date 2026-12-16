@@ -194,8 +194,30 @@ export function matchesOf(
     wanted: number
 ): SQL {
     const at = kind.at === null ? sql`null::timestamptz` : sql`${kind.at}`
+    // Found by its own words, or, with tables it's found through too, by
+    // any of them, each through its own index, once each, at its best rank
+    const through = kind.through ?? []
+    let from: SQL
+    let matching: SQL | undefined
+    let rank: SQL
+    if (through.length === 0) {
+        from = sql`${kind.from}`
+        matching = sql`${kind.vector} @@ ${query}`
+        rank = searchRank(kind.vector, query)
+    } else {
+        const ways = [
+            sql`select ${kind.id} as id, ${searchRank(kind.vector, query)} as rank from ${kind.from} where ${kind.vector} @@ ${query}`,
+            ...through.map(
+                (other) =>
+                    sql`select ${other.id} as id, ${searchRank(other.vector, query)} as rank from ${other.from} where ${other.vector} @@ ${query}`
+            )
+        ]
+        from = sql`${kind.from} inner join (select way.id, max(way.rank) as rank from (${sql.join(ways, sql` union all `)}) as way group by way.id) as search_found on search_found.id = ${kind.id}`
+        matching = undefined
+        rank = sql`search_found.rank`
+    }
     const where = and(
-        sql`${kind.vector} @@ ${query}`,
+        matching,
         kind.where,
         search.about === undefined || kind.about === null
             ? undefined
@@ -205,9 +227,9 @@ export function matchesOf(
     )
     const name = sql`${kind.kind}::text`
     if (search.order === "newest") {
-        return sql`(select ${name} as kind, ${kind.id}::text as id, ${at} as at, 0::real as rank from ${kind.from} where ${where} order by ${at} desc nulls last limit ${wanted})`
+        return sql`(select ${name} as kind, ${kind.id}::text as id, ${at} as at, 0::real as rank from ${from} where ${where} order by ${at} desc nulls last limit ${wanted})`
     } else {
         const ranked = Math.max(RANKED_MOST, wanted)
-        return sql`(select * from (select ${name} as kind, ${kind.id}::text as id, ${at} as at, ${searchRank(kind.vector, query)}::real as rank from ${kind.from} where ${where} order by ${at} desc nulls last limit ${ranked}) as newest order by rank desc limit ${wanted})`
+        return sql`(select * from (select ${name} as kind, ${kind.id}::text as id, ${at} as at, ${rank}::real as rank from ${from} where ${where} order by ${at} desc nulls last limit ${ranked}) as newest order by rank desc limit ${wanted})`
     }
 }

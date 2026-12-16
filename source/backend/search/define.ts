@@ -29,6 +29,21 @@ export type SearchShown = {
     about: SearchAbout | null
 }
 
+/**
+ * Another table a kind's rows are found through, by that table's own
+ * search index: a contact through one of their email addresses, kept in a
+ * table of its own. Never the kind's own table.
+ */
+export type SearchThrough = {
+    // The table
+    from: SQLWrapper
+    // Its column with the ID of the kind's row each of its rows is for, of
+    // the same type as the kind's `id`: an address's `contact_id`
+    id: AnyPgColumn
+    // Its words: the very expression its search index is built on
+    vector: SQL
+}
+
 /** A kind of record the search finds. */
 export type SearchKind = {
     // What a result and the `kinds` filter call it, in snake_case: `file`
@@ -43,6 +58,9 @@ export type SearchKind = {
     // Its words: the very expression its table's search index is built on
     // (database/search.ts), so the match uses the index
     vector: SQL
+    // Other tables its rows are found through too, each by its own index,
+    // each row once however many ways it's found, ranked by the best
+    through?: SearchThrough[]
     // When it happened, which `order=newest`, the window and the order of
     // equal matches go by, or null for a kind with no such time
     at: AnyPgColumn | SQL | null
