@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.21.4](.superforge/releases/1.21.4.md) (2026-12-16): a row in the palette's Results shows a snippet with no match in it from its start, where it was cut to its last few words as if a match followed (`palette/snippet.tsx`). A patch.
 - [1.21.3](.superforge/releases/1.21.3.md) (2026-12-16): the search's test of files leaves out where a file opens, which a copy with a Files screen gives its own, so it passes in such a copy too. A patch
 - [1.21.2](.superforge/releases/1.21.2.md) (2026-12-16): a kind the search finds through other tables (`through`) with no `where` of its own no longer fails every search with a 500, an empty `where` in its query; it reads every row the join found. A patch
 - [1.21.1](.superforge/releases/1.21.1.md) (2026-12-16): the search finds a kind through other tables too (`through`), each by its own index, a row once at its best rank, as a contact by an address kept apart; and a number typed in pieces (`555-0143`, `555 0143`, `(512) 555`) matches as typed, as its digits as one word or as each group of them. A patch
