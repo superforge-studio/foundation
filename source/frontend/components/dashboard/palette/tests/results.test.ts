@@ -53,6 +53,13 @@ describe("leadTrimmed", () => {
         )
         expect(lead).toEqual({ text: "…you sent over, we ", matched: false })
     })
+
+    test("keeps a snippet with no match from its start", () => {
+        const parts = snippetParts(
+            "Is this for the office's van too, or only the trucks?"
+        )
+        expect(leadTrimmed(parts)).toEqual(parts)
+    })
 })
 
 describe("resultItem", () => {

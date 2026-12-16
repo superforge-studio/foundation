@@ -30,11 +30,18 @@ const LEAD_KEPT = 24
 
 /**
  * The parts with what comes before the first match cut to its last few
- * words, after an ellipsis, so the match shows on a row's one line.
+ * words, after an ellipsis, so the match shows on a row's one line. A
+ * snippet with no match in it, as when only a result's title matched,
+ * is kept from its start.
  */
 export function leadTrimmed(parts: readonly SnippetPart[]): SnippetPart[] {
     const [lead, ...rest] = parts
-    if (lead === undefined || lead.matched || lead.text.length <= LEAD_KEPT) {
+    if (
+        lead === undefined ||
+        lead.matched ||
+        rest.length === 0 ||
+        lead.text.length <= LEAD_KEPT
+    ) {
         return [...parts]
     }
     const tail = lead.text.slice(-LEAD_KEPT)
