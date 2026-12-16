@@ -4,7 +4,12 @@ import { ACCESS } from "@/backend/auth/app"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
 import { file_folders, files, users } from "@/database/schema"
-import { searchQuery, typedTerms } from "@/database/search"
+import {
+    FOUNDATION_SEARCH_VECTORS,
+    searchQuery,
+    typedTerms
+} from "@/database/search"
+import { defineSearchKind } from "../define"
 import { matchesOf } from "../find"
 import { SEARCH_KINDS } from "../kinds"
 
@@ -14,6 +19,11 @@ import { SEARCH_KINDS } from "../kinds"
 // should be, and every kind's match through its own index.
 
 type Api = Awaited<ReturnType<typeof testApi>>
+
+// The template's kinds, by name
+const SEARCH_KINDS_BY_NAME = Object.fromEntries(
+    SEARCH_KINDS.map((kind) => [kind.kind, kind])
+) as Record<"team_member" | "file" | "folder", (typeof SEARCH_KINDS)[number]>
 
 // The search as the route answers it, for whoever `cookie` is
 async function search(api: Api, cookie: string, query: Record<string, string>) {
@@ -118,6 +128,41 @@ describe("what's typed", () => {
                 (term) => term.kind === "word" && term.text
             )
         ).toEqual(["holden", "s"])
+    })
+
+    test("a number in pieces is its words, or its digits as one", () => {
+        const word = (text: string, prefix = false) => ({
+            kind: "word",
+            text,
+            prefix,
+            negated: false
+        })
+        expect(typedTerms("555-0143 ")).toEqual([
+            {
+                kind: "number",
+                digits: "5550143",
+                prefix: false,
+                words: [word("555-0143")],
+                negated: false
+            }
+        ])
+        expect(typedTerms("call 555 01")).toEqual([
+            word("call"),
+            {
+                kind: "number",
+                digits: "55501",
+                prefix: true,
+                words: [word("555"), word("01", true)],
+                negated: false
+            }
+        ])
+        // A whole number, a short one and one left out stay words
+        expect(typedTerms("5550143 wrap 3-5 -555-0143")).toEqual([
+            word("5550143"),
+            word("wrap"),
+            word("3-5"),
+            { ...word("555-0143"), negated: true }
+        ])
     })
 
     test("a query reads each word both ways, and common words alone as names", async () => {
@@ -244,6 +289,90 @@ describe("finding", () => {
                 }
             ])
         }
+    })
+
+    test("a number however it's typed, as written or as its digits", async () => {
+        const api = await testApi()
+        const ada = await logInAs(api, "ada@example.com")
+        const file = {
+            content_type: "text/plain",
+            size: 10,
+            state: "ready" as const
+        }
+        await api.database.insert(files).values([
+            { ...file, name: "Gate code 5550143.txt" },
+            { ...file, name: "Call back 555-0199.txt" }
+        ])
+        for (const q of ["555-0143 ", "555 0143", "555.01", "(555) 014"]) {
+            expect(await found(api, ada.cookie, { q }), q).toEqual([
+                "file: Gate code 5550143.txt"
+            ])
+        }
+        for (const q of ["555-0199 ", "555 0199"]) {
+            expect(await found(api, ada.cookie, { q }), q).toEqual([
+                "file: Call back 555-0199.txt"
+            ])
+        }
+    })
+
+    test("a kind found through another table too, each once, at its best", async () => {
+        const api = await testApi()
+        const ada = await logInAs(api, "ada@example.com")
+        const [spring, receipts] = await api.database
+            .insert(file_folders)
+            .values([
+                { name: "Spring plans", created_by: ada.id },
+                { name: "Receipts", created_by: ada.id }
+            ])
+            .returning({ id: file_folders.id })
+        await api.database.insert(files).values(
+            [
+                { name: "Spring planting.pdf", folder_id: spring?.id },
+                { name: "Spring mulch.pdf", folder_id: receipts?.id },
+                { name: "Lumber.pdf", folder_id: receipts?.id }
+            ].map((file) => ({
+                ...file,
+                content_type: "application/pdf",
+                size: 10,
+                state: "ready" as const
+            }))
+        )
+        // A folder found by its own name or a file's in it
+        const holding = defineSearchKind({
+            ...SEARCH_KINDS_BY_NAME.folder,
+            through: [
+                {
+                    from: files,
+                    id: files.folder_id,
+                    vector: FOUNDATION_SEARCH_VECTORS.file(files)
+                }
+            ]
+        })
+        const matched = async (typed: string) => {
+            const answered = await api.database.execute<{ id: string }>(
+                sql`select id from ${matchesOf(holding, searchQuery(typed), { words: typed, order: "best", limit: 20 }, 21)} as matched`
+            )
+            return answered.rows.map((row) => row.id)
+        }
+        // Spring plans by its name and its file, once, ahead of Receipts,
+        // by a file alone
+        expect(await matched("spring ")).toEqual([spring?.id, receipts?.id])
+        expect(await matched("lumber ")).toEqual([receipts?.id])
+        expect(await matched("plans ")).toEqual([spring?.id])
+
+        // Each table through its own index
+        await api.database.transaction(async (transaction) => {
+            await transaction.execute(sql`set local enable_seqscan = off`)
+            await transaction.execute(sql`set local enable_indexscan = off`)
+            const plan = await transaction.execute<{ "QUERY PLAN": string }>(
+                sql`explain select * from ${matchesOf(holding, searchQuery("spring "), { words: "spring ", order: "best", limit: 20 }, 21)} as matched`
+            )
+            const lines = plan.rows.map((row) => row["QUERY PLAN"]).join("\n")
+            expect(lines).toMatch(
+                /Bitmap Index Scan on file_folders_search_index/
+            )
+            expect(lines).toMatch(/Bitmap Index Scan on files_search_index/)
+        })
     })
 
     test("a phrase finds those words together, and or either", async () => {

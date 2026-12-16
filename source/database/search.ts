@@ -207,15 +207,33 @@ export function searchSnippet(
     return sql<string>`case when length(${read}) <= ${sql.raw(String(WHOLE_MOST_CHARACTERS))} then ts_headline(${config}, ${read}, ${query}, ${literal(WHOLE)}) else ts_headline(${config}, ${read}, ${query}, ${literal(SNIPPET)}) end`
 }
 
+/** A word someone typed, a prefix while it's still being typed. */
+export type TypedWord = {
+    kind: "word"
+    text: string
+    prefix: boolean
+    negated: boolean
+}
+
 /**
  * A piece of what someone typed: a word, `"a phrase"`, either left out
  * (`-word`, `-"a phrase"`), or `or` between two. The last word is a
  * prefix while it's still being typed: when nothing, not even a space,
- * comes after it.
+ * comes after it. Words that are a number in pieces, like a phone number's
+ * last seven digits (`555-0143`, `555 0143`) or its start (`(512) 555`),
+ * are a `number`: those words, their digits as one, or each group of them,
+ * so it's found however a record keeps its digits.
  */
 export type TypedTerm =
-    | { kind: "word"; text: string; prefix: boolean; negated: boolean }
+    | TypedWord
     | { kind: "phrase"; text: string; negated: boolean }
+    | {
+          kind: "number"
+          digits: string
+          prefix: boolean
+          words: TypedWord[]
+          negated: false
+      }
     | { kind: "or" }
 
 /**
@@ -291,7 +309,50 @@ export function typedTerms(typed: string): TypedTerm[] {
             })
         })
     }
-    return terms
+    return numbersIn(terms)
+}
+
+// A word of digits and what a number's written with between them
+const NUMBER_PIECE = /^[0-9().+-]*[0-9][0-9().+-]*$/
+
+// The words that are a number in pieces, each run of them as a `number`:
+// two or more such words, or one with more than its digits in it, of four
+// digits or more, so `555-0143` and `555 0143` are found as `5550143` too,
+// and a range like `3-5` stays as it is
+function numbersIn(terms: TypedTerm[]): TypedTerm[] {
+    const read: TypedTerm[] = []
+    let run: TypedWord[] = []
+    const close = () => {
+        const digits = run.map((word) => word.text.replace(/\D/g, "")).join("")
+        const pieced =
+            run.length > 1 || (run[0] !== undefined && /\D/.test(run[0].text))
+        if (pieced && digits.length >= 4) {
+            read.push({
+                kind: "number",
+                digits,
+                prefix: run.at(-1)?.prefix ?? false,
+                words: run,
+                negated: false
+            })
+        } else {
+            read.push(...run)
+        }
+        run = []
+    }
+    for (const term of terms) {
+        if (
+            term.kind === "word" &&
+            !term.negated &&
+            NUMBER_PIECE.test(term.text)
+        ) {
+            run.push(term)
+        } else {
+            close()
+            read.push(term)
+        }
+    }
+    close()
+    return read
 }
 
 // The last word, being typed, as the words Postgres reads it as, the last
@@ -311,13 +372,27 @@ function prefixPieces(word: string) {
         .filter((piece) => piece !== "")
 }
 
+// A number's digits as a record keeps them: as one word, or each group of
+// them as a word, as a name in pieces has them (`inPieces`), the last a
+// prefix while it's being typed
+function digitsOf(term: Extract<TypedTerm, { kind: "number" }>) {
+    const end = term.prefix ? ":*" : ""
+    const groups = term.words
+        .flatMap((word) => word.text.match(/[0-9]+/g) ?? [])
+        .map((group) => `'${group}'`)
+    return sql`(to_tsquery('simple', ${`'${term.digits}'${end}`}) || to_tsquery('simple', ${`${groups.join(" & ")}${end}`}))`
+}
+
 // One reading's query for a term, as Postgres's own parsers make it
 function termIn(
     term: Exclude<TypedTerm, { kind: "or" }>,
     reading: SearchReading
-) {
+): SQL {
     const config = literal(CONFIGS[reading])
-    if (term.kind === "phrase") {
+    if (term.kind === "number") {
+        const words = term.words.map((word) => termIn(word, reading))
+        return sql`((${sql.join(words, sql` && `)}) || ${digitsOf(term)})`
+    } else if (term.kind === "phrase") {
         return sql`phraseto_tsquery(${config}, ${term.text})`
     } else if (term.prefix) {
         // A lexeme in quotes, which nothing in it can break out of, then
@@ -333,7 +408,11 @@ function termIn(
 // word, which English leaves out, is left out of the query too, so "the
 // wrap" finds "wrap"; a query of only common words is read as names alone
 // (`searchQuery`), so "will" still finds Will.
-function termBoth(term: Exclude<TypedTerm, { kind: "or" }>) {
+function termBoth(term: Exclude<TypedTerm, { kind: "or" }>): SQL {
+    if (term.kind === "number") {
+        const words = term.words.map(termBoth)
+        return sql`((${sql.join(words, sql` && `)}) || ${digitsOf(term)})`
+    }
     const english = termIn(term, "words")
     const both = sql`case when numnode(${english}) = 0 then ''::tsquery else (${english} || ${termIn(term, "names")}) end`
     return term.negated ? sql`(!! ${both})` : both

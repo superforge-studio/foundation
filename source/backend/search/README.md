@@ -22,6 +22,10 @@ a script with a token.
   - `at`, when it happened, and `about`, the record it belongs to, like a
     message's contact, each null for a kind without one;
   - `where`, which of its rows are searched at all, like nothing in Trash;
+  - `through`, other tables its rows are found through, each by its own
+    index: a contact through their email addresses, kept in a table of
+    their own. A row found more than one way is found once, at its best
+    rank;
   - `show`, how the found rows show, asked only for the few a page returns.
 - **A vector** is built from a record's parts, each read one of two ways
   (`searchVector`): `words`, what people write, in English, so a word
@@ -46,6 +50,14 @@ what has it. The difference: **the last word is a prefix while it's being
 typed**, while nothing, not even a space, comes after it, so `kev` finds
 Kevin and `512-55` finds a number starting `51255`. A trailing space, or a
 closing quote, finishes it.
+
+Words that are a number in pieces, like a phone number's last seven digits
+(`555-0143`, `555 0143`) or its start (`(512) 555`), are found as they're
+typed, as their digits as one word (`5550143`), or as each group of them
+(`555`, `0143`), so they match however a record keeps them: a contact's
+number as its digits, a message's as it was written, a file's name in
+pieces. One of fewer than four digits, like a range (`3-5`), stays as it
+is.
 
 `searchQuery` makes one `tsquery` of the terms, each read both ways, in
 English and as written, so it matches a word in what was written and a name
@@ -144,7 +156,9 @@ copy with a Files screen lists them again in `app.ts` with its paths.
    index holds its writes, with `-- squawk-ignore
    require-concurrent-index-creation`, as `0005_search.sql` does.
 3. **Its kind**, in its feature's `search.ts`, with `defineSearchKind`, the
-   same vector over the table itself, and listed in `app.ts`.
+   same vector over the table itself, and listed in `app.ts`. A kind found
+   through another table too gives it in `through`, with that table's own
+   vector and index.
 4. **A test** that it's found, and the index test passes for it as it is.
 
 ## Files
