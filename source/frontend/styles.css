@@ -13,6 +13,19 @@
  */
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
+/*
+ * `split:`, where the dashboard's `Panes` shows its list and the detail
+ * side by side: once the screen's own part of the window, `<main>`, a
+ * container named `main` (components/dashboard/shell.tsx), is 46rem wide,
+ * which leaves the detail 24rem beside the list's 22. It's the room
+ * `<main>` has, not the window's width, since the sidebar and a sideways
+ * iPhone's notch take some of it: a sideways iPhone or an upright iPad has
+ * the sidebar and one pane at a time. `SPLIT_REM` in shell.tsx is the same
+ * width, for code (`usePanesSplit`), and tests/panes.test.ts holds the two
+ * together.
+ */
+@custom-variant split (@container main (width >= 46rem));
+
 @theme inline {
     --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
     --font-heading: var(--font-sans);

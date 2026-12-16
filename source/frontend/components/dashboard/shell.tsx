@@ -1,7 +1,15 @@
 import { Link, type LinkProps, useLocation } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ArrowLeft, type LucideIcon, Settings } from "lucide-react"
-import type { ReactNode } from "react"
+import {
+    createContext,
+    type ReactNode,
+    type RefObject,
+    useContext,
+    useLayoutEffect,
+    useRef,
+    useState
+} from "react"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { Screen, ScreenHeader } from "./layout"
@@ -21,8 +29,10 @@ import { navTrack } from "./track"
 // with tabs along the bottom, the sections marked for a phone and More,
 // a sheet with every section, the account and the gear (./phone.tsx). A
 // list screen splits its part in two, a list and what's chosen from it,
-// side by side, as a mail client lays them out (`Panes`); on a phone the
-// list and the detail are a screen each, the detail without the tabs. The
+// side by side, as a mail client lays them out (`Panes`), once the
+// screen's part of the window, `<main>`, has the room; with less, on a
+// phone, a sideways one or an upright iPad, the list and the detail are a
+// screen each, the detail without a phone's tabs. The
 // admin's sections are in ./navigation.ts, and README.md, beside this
 // file, has how a screen is built in it.
 
@@ -134,6 +144,9 @@ export function DashboardFrame({
     const pathname = useLocation({ select: (location) => location.pathname })
     // What a screen has said hides a phone's tabs (`useHidePhoneTabs`)
     const phone = usePhoneTabsHidden()
+    // Whether `<main>` has the room for `Panes` to split (`usePanesSplit`)
+    const main = useRef<HTMLElement>(null)
+    const split = useRoomToSplit(main)
     // Who's logged in and the gear, at the sidebar's foot and under More
     const foot = (onFollow?: () => void) => (
         <>
@@ -171,10 +184,16 @@ export function DashboardFrame({
                 </aside>
 
                 {/* Clear of the notch on its right, and on its left too
-                    where there's no sidebar to be */}
-                <main className="flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0">
+                    where there's no sidebar to be. A container, `main`,
+                    which `Panes` splits by the width of (`split:`,
+                    styles.css), so what's beside the sidebar decides, not
+                    the window */}
+                <main
+                    ref={main}
+                    className="@container/main flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0"
+                >
                     <NewVersion />
-                    {children}
+                    <Split.Provider value={split}>{children}</Split.Provider>
                 </main>
 
                 {/* A phone's tabs, unless a screen has the bottom edge */}
@@ -323,12 +342,15 @@ export function initials(person: {
 
 /**
  * The two panes of a list screen: the list, and the detail of what's
- * chosen. On a phone, only one shows: the list until something is chosen,
- * then its detail, with the way back (`BackToList`), and without the tabs,
- * so a detail with a bar of its own, like a reply box, sits at the bottom.
- * The detail pads itself above an iPhone's home indicator, as the tabs
- * did, so that bar and the end of what scrolls stay clear of it, and a bar
- * in it pads by nothing of the kind itself, or it would pad twice.
+ * chosen, side by side once `<main>` is 46rem wide (`split:`, styles.css).
+ * With less room, on a phone, a phone held sideways or an upright iPad,
+ * only one shows: the list until something is chosen, then its detail,
+ * with the way back (`BackToList`), and on a phone without the tabs, so a
+ * detail with a bar of its own, like a reply box, sits at the bottom. The
+ * detail pads itself above an iPhone's home indicator, as the tabs did, so
+ * that bar and the end of what scrolls stay clear of it, and a bar in it
+ * pads by nothing of the kind itself, or it would pad twice. The list
+ * pads too where a phone's tabs aren't, from `md`.
  */
 export function Panes({
     list,
@@ -344,7 +366,7 @@ export function Panes({
         <div className="flex min-h-0 flex-1">
             <div
                 className={cn(
-                    "min-h-0 w-full flex-col border-r bg-sidebar md:flex md:w-[22rem] md:shrink-0 md:pb-[env(safe-area-inset-bottom)]",
+                    "min-h-0 w-full flex-col border-r bg-sidebar split:flex split:w-[22rem] split:shrink-0 md:pb-[env(safe-area-inset-bottom)]",
                     chosen ? "hidden" : "flex"
                 )}
             >
@@ -352,7 +374,7 @@ export function Panes({
             </div>
             <div
                 className={cn(
-                    "relative min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] md:block",
+                    "relative min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] split:block",
                     chosen ? "block" : "hidden"
                 )}
             >
@@ -362,7 +384,10 @@ export function Panes({
     )
 }
 
-/** The way back to the list from a detail, on a phone. */
+/**
+ * The way back to the list from a detail, where `Panes` shows one at a
+ * time: gone once it splits.
+ */
 export function BackToList({
     to,
     children
@@ -374,12 +399,69 @@ export function BackToList({
         <Link
             data-track="nav-back"
             to={to}
-            className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring md:hidden"
+            className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring split:hidden"
         >
             <ArrowLeft aria-hidden className="size-4" />
             {children}
         </Link>
     )
+}
+
+/**
+ * How wide `<main>` is, at least, in rem, for `Panes` to show the list and
+ * the detail side by side: the `split:` variant's width (styles.css), for
+ * code. tests/panes.test.ts holds the two to the same number.
+ */
+export const SPLIT_REM = 46
+
+/** Whether `<main>`, `width` pixels wide, splits `Panes` (`SPLIT_REM`). */
+export function splits(width: number, rem: number) {
+    return width >= SPLIT_REM * rem
+}
+
+// Whether `<main>` has the room for `Panes` to split, as the frame
+// measures it. Outside the frame there's no `<main>` to split by, and
+// `split:` never applies, so it's false
+const Split = createContext(false)
+
+/**
+ * Whether `Panes` shows the list and the detail side by side, for code
+ * that does something different by it, like a detail that slides in when
+ * it takes the list's place and only fades in beside it. A class says the
+ * same with `split:`, which is what the layout uses. It follows `<main>`'s
+ * width as it changes.
+ */
+export function usePanesSplit() {
+    return useContext(Split)
+}
+
+// `<main>`'s width as a container query reads it, inside its padding,
+// against `SPLIT_REM`: measured before the frame is first painted, and
+// again whenever it changes, as the window does, or the device turns
+function useRoomToSplit(main: RefObject<HTMLElement | null>) {
+    const [split, setSplit] = useState(false)
+    useLayoutEffect(() => {
+        const element = main.current
+        if (element === null) {
+            return
+        }
+        const measure = () => {
+            const style = getComputedStyle(element)
+            const width =
+                element.getBoundingClientRect().width -
+                Number.parseFloat(style.paddingLeft) -
+                Number.parseFloat(style.paddingRight)
+            const rem = Number.parseFloat(
+                getComputedStyle(document.documentElement).fontSize
+            )
+            setSplit(splits(width, rem))
+        }
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(element)
+        return () => observer.disconnect()
+    }, [main])
+    return split
 }
 
 /**
