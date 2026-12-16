@@ -13,7 +13,7 @@
         "start": "node --disable-warning=ExperimentalWarning --import ./source/tracing.ts source/node.ts",
         "preview": "DATABASE_URL=$(node --disable-warning=ExperimentalWarning source/database/local/server.ts url) PORT=3001 pnpm start",
         "format": "biome check --write .",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit",
         "test": "vitest run",
         "check": "workbench/scripts/check.sh",
         "smoke-test": "node workbench/scripts/smoke-test.mjs",

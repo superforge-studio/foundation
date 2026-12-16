@@ -71,8 +71,12 @@ code() {
     step "Migrations"
     workbench/scripts/check-migrations.sh
 
+    # package.json's `typecheck`, which gives tsc 4 GB of heap. Node's own
+    # limit is about a quarter of the machine's memory, 2 GB on GitHub's
+    # runners for a private repository, and a large copy's typecheck needs
+    # more: past it, tsc dies with "JavaScript heap out of memory"
     step "Typecheck"
-    pnpm exec tsc --noEmit
+    pnpm typecheck
 
     step "Build"
     pnpm exec vite build

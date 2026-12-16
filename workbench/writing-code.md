@@ -857,7 +857,7 @@ on it.
 
 ```bash
 pnpm format       # biome: format, lint, organize imports
-pnpm typecheck    # tsc --noEmit
+pnpm typecheck    # tsc --noEmit, with 4 GB of heap for a large copy
 pnpm test         # vitest, in Node, against the checkout's own Postgres
 pnpm dev          # http://localhost:3000
 pnpm smoke-test   # the build (pnpm build first), migrated, started and probed as Railway runs it
