@@ -42,6 +42,10 @@ by a screen. A screen is what goes in its `<main>`.
   the notch's inset, `<main>` pads by the right one (and the left one
   where there's no sidebar), and the frame by the top one. Whatever else sits on an edge keeps out of them, with the
   safe-area classes in `styles.css` ("Safe areas"), like `px-safe-4`.
+- **`<main>` is a container**, named `main`: the screen's part of the
+  window, beside the sidebar and inside the notch's insets. `Panes` splits
+  by its width, not the window's (`split:`, below), since on a sideways
+  iPhone or an upright iPad the sidebar leaves it too little for two.
 - **Who's logged in** is their initials, their name and their role
   (`roleName`, `words.ts`), and opens `/admin/account`. **The gear**
   opens `/admin/settings`, for a role that may read some part of it
@@ -282,13 +286,25 @@ the right.
   filter is a search parameter too, each typed by `validateSearch`.
   Nothing about what's chosen is in `useState`, so Back, a refresh and a
   shared link keep it.
-- **`Panes`** (`shell.tsx`) takes `list`, `detail` and `chosen`. On a
-  computer both show, the list 22rem wide. On a phone one shows: the list,
-  until `chosen` is true, then the detail, with `BackToList` at its top
-  and without the tabs along the bottom (`useHidePhoneTabs`).
+- **`Panes`** (`shell.tsx`) takes `list`, `detail` and `chosen`. Once
+  `<main>` is 46rem wide, both show side by side, the list 22rem wide and
+  the detail at least 24rem: a computer's window from about 976 pixels,
+  and an iPad held sideways. With less room, one shows: the list, until
+  `chosen` is true, then the detail, with `BackToList` at its top, and on
+  a phone without the tabs along the bottom (`useHidePhoneTabs`). That's a
+  phone, and a phone held sideways or an upright iPad too, which have the
+  sidebar and one pane at a time.
+- **`split:` is where it splits**, a variant in `styles.css` on `<main>`'s
+  width. A detail lays itself out by its own width, `@md:` and the like
+  inside its `ScreenColumn`, never `md:`, the window's, which says nothing
+  of how much of it the detail has. What changes with whether the list is
+  beside it, like `BackToList`, which is `split:hidden`, takes `split:`,
+  and code that does, like a detail that moves in differently, asks
+  `usePanesSplit()`, which the frame measures against the same width
+  (`SPLIT_REM`; `tests/panes.test.ts` holds the two together).
 - **Two things are called chosen.** What the right side draws is the one
-  the address names, or the list's first, so on a computer that side is
-  never empty. What `Panes` is told is whether the address names one, so
+  the address names, or the list's first, so where the panes split that
+  side is never empty. What `Panes` is told is whether the address names one, so
   a phone opens on the list.
 - **A row is a `Link` to the same screen**, with the chosen one in its
   `search`, keeping the filter. The chosen row has `aria-current`, which
@@ -300,19 +316,19 @@ the right.
 
 ## The shared pieces
 
-| File              | What it's for                                                                                                                                                                                                                                  |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                |
-| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
-| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                              |
-| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                 |
-| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                             |
-| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                             |
-| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                      |
-| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                      |
-| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                      |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                               |
-| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                |
+| File              | What it's for                                                                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                                                 |
+| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
+| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                               |
+| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                  |
+| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                              |
+| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                              |
+| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                       |
+| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                       |
+| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                       |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                                |
+| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                                                 |
 
 - **`words.ts`** is where a screen gets its words, never a
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`
