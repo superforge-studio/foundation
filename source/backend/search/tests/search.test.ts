@@ -360,6 +360,13 @@ describe("finding", () => {
         expect(await matched("lumber ")).toEqual([receipts?.id])
         expect(await matched("plans ")).toEqual([spring?.id])
 
+        // And one with nothing else to narrow it, every folder, Trash's too
+        const anywhere = defineSearchKind({ ...holding, where: undefined })
+        const answered = await api.database.execute<{ id: string }>(
+            sql`select id from ${matchesOf(anywhere, searchQuery("lumber "), { words: "lumber ", order: "newest", limit: 20 }, 21)} as matched`
+        )
+        expect(answered.rows.map((row) => row.id)).toEqual([receipts?.id])
+
         // Each table through its own index
         await api.database.transaction(async (transaction) => {
             await transaction.execute(sql`set local enable_seqscan = off`)
