@@ -342,10 +342,11 @@ export function initials(person: {
 
 /**
  * The two panes of a list screen: the list, and the detail of what's
- * chosen, side by side once `<main>` is 46rem wide (`split:`, styles.css).
- * With less room, on a phone, a phone held sideways or an upright iPad,
- * only one shows: the list until something is chosen, then its detail,
- * with the way back (`BackToList`), and on a phone without the tabs, so a
+ * chosen, side by side from `md` once `<main>` is 46rem wide (`split:`,
+ * styles.css). With less room, on a phone, a phone held sideways or an
+ * upright iPad, only one shows: the list until something is chosen, then
+ * its detail, with the way back (`BackToList`), and on a phone without the
+ * tabs, so a
  * detail with a bar of its own, like a reply box, sits at the bottom. The
  * detail pads itself above an iPhone's home indicator, as the tabs did, so
  * that bar and the end of what scrolls stay clear of it, and a bar in it
@@ -414,9 +415,24 @@ export function BackToList({
  */
 export const SPLIT_REM = 46
 
-/** Whether `<main>`, `width` pixels wide, splits `Panes` (`SPLIT_REM`). */
-export function splits(width: number, rem: number) {
-    return width >= SPLIT_REM * rem
+// Tailwind's `md`, from which the frame has the sidebar and no tabs, and
+// below which `Panes` shows one pane at a time however wide `<main>` is
+const WIDE = "(width >= 48rem)"
+
+/**
+ * Whether `Panes` splits: from `md` (`wide`), once `<main>`, `width`
+ * pixels wide, is `SPLIT_REM`.
+ */
+export function splits({
+    wide,
+    width,
+    rem
+}: {
+    wide: boolean
+    width: number
+    rem: number
+}) {
+    return wide && width >= SPLIT_REM * rem
 }
 
 // Whether `<main>` has the room for `Panes` to split, as the frame
@@ -436,8 +452,9 @@ export function usePanesSplit() {
 }
 
 // `<main>`'s width as a container query reads it, inside its padding,
-// against `SPLIT_REM`: measured before the frame is first painted, and
-// again whenever it changes, as the window does, or the device turns
+// against `SPLIT_REM`, from `md`: measured before the frame is first
+// painted, and again whenever it changes, as the window does, or the device
+// turns. Crossing `md` changes it too, as the sidebar comes or goes
 function useRoomToSplit(main: RefObject<HTMLElement | null>) {
     const [split, setSplit] = useState(false)
     useLayoutEffect(() => {
@@ -454,7 +471,9 @@ function useRoomToSplit(main: RefObject<HTMLElement | null>) {
             const rem = Number.parseFloat(
                 getComputedStyle(document.documentElement).fontSize
             )
-            setSplit(splits(width, rem))
+            setSplit(
+                splits({ wide: window.matchMedia(WIDE).matches, width, rem })
+            )
         }
         measure()
         const observer = new ResizeObserver(measure)

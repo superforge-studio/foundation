@@ -286,22 +286,24 @@ the right.
   filter is a search parameter too, each typed by `validateSearch`.
   Nothing about what's chosen is in `useState`, so Back, a refresh and a
   shared link keep it.
-- **`Panes`** (`shell.tsx`) takes `list`, `detail` and `chosen`. Once
-  `<main>` is 46rem wide, both show side by side, the list 22rem wide and
-  the detail at least 24rem: a computer's window from about 976 pixels,
-  and an iPad held sideways. With less room, one shows: the list, until
-  `chosen` is true, then the detail, with `BackToList` at its top, and on
-  a phone without the tabs along the bottom (`useHidePhoneTabs`). That's a
-  phone, and a phone held sideways or an upright iPad too, which have the
-  sidebar and one pane at a time.
-- **`split:` is where it splits**, a variant in `styles.css` on `<main>`'s
-  width. A detail lays itself out by its own width, `@md:` and the like
-  inside its `ScreenColumn`, never `md:`, the window's, which says nothing
-  of how much of it the detail has. What changes with whether the list is
-  beside it, like `BackToList`, which is `split:hidden`, takes `split:`,
-  and code that does, like a detail that moves in differently, asks
-  `usePanesSplit()`, which the frame measures against the same width
-  (`SPLIT_REM`; `tests/panes.test.ts` holds the two together).
+- **`Panes`** (`shell.tsx`) takes `list`, `detail` and `chosen`. From
+  `md`, where the sidebar is, once `<main>` is 46rem wide, both show side
+  by side, the list 22rem wide and the detail at least 24rem: a computer's
+  window from about 976 pixels, and an iPad held sideways. Otherwise one
+  shows: the list, until `chosen` is true, then the detail, with
+  `BackToList` at its top, and on a phone without the tabs along the
+  bottom (`useHidePhoneTabs`). That's a phone, an iPad mini upright, which
+  has the tabs however wide it is, and a phone held sideways or an upright
+  iPad, which have the sidebar and too little room beside it.
+- **`split:` is where it splits**, a variant in `styles.css`: `md` and
+  `<main>`'s width. A detail lays itself out by its own width, `@md:` and
+  the like inside its `ScreenColumn`, never `md:`, the window's, which says
+  nothing of how much of it the detail has. What changes with whether the
+  list is beside it, like `BackToList`, which is `split:hidden`, takes
+  `split:`, and code that does, like a detail that moves in differently,
+  asks `usePanesSplit()`, which the frame measures the same way, from `md`
+  against the same width (`SPLIT_REM`; `tests/panes.test.ts` holds the two
+  together).
 - **Two things are called chosen.** What the right side draws is the one
   the address names, or the list's first, so where the panes split that
   side is never empty. What `Panes` is told is whether the address names one, so
