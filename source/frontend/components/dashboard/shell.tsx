@@ -14,6 +14,7 @@ import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { Screen, ScreenHeader } from "./layout"
 import { NewVersion } from "./new-version"
+import { PaletteBox } from "./palette/palette"
 import {
     PhoneTabs,
     phoneTabs,
@@ -25,7 +26,8 @@ import { navTrack } from "./track"
 // The dashboard's frame: on a computer, a sidebar down the left with its
 // sections and, at its foot, who's logged in, which opens their account,
 // with a gear beside them, for a role that may read some part of Settings,
-// which opens it; and the screen beside it. On a phone, the screen alone,
+// which opens it, under the box that opens the palette, where there is
+// one (./palette/); and the screen beside it. On a phone, the screen alone,
 // with tabs along the bottom, the sections marked for a phone and More,
 // a sheet with every section, the account and the gear (./phone.tsx). A
 // list screen splits its part in two, a list and what's chosen from it,
@@ -171,6 +173,11 @@ export function DashboardFrame({
                 <aside className="hidden w-[calc(15rem+env(safe-area-inset-left))] shrink-0 flex-col border-r bg-sidebar pl-[env(safe-area-inset-left)] md:flex">
                     <div className="flex h-14 shrink-0 items-center border-b px-4">
                         <BusinessMark />
+                    </div>
+                    {/* What opens the palette, where there's one
+                        (./palette/) */}
+                    <div className="shrink-0 px-2 pt-3 empty:hidden">
+                        <PaletteBox />
                     </div>
                     <nav
                         aria-label="Dashboard"

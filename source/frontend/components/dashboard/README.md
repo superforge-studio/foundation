@@ -101,6 +101,64 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
 - **Settings and the account aren't sections.** They're the gear and the
   name at the sidebar's foot.
 
+## The palette
+
+**⌘K (Ctrl+K off a Mac) opens the palette from anywhere in the admin**,
+typing in a field included, unless another dialog is open: one box that
+searches everything there is, as a list that narrows with each key. The
+box at the top of the sidebar opens it too, and on a phone, which has no
+sidebar, Search beside a screen's title (`ScreenHeader`'s and
+`ListHeader`'s), where it fills the screen above the keyboard, with Cancel.
+It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
+
+- **What it lists**, in this order: the app's own groups (`palette/app.ts`),
+  then the template's **Go to**, the sections someone's role may read and
+  Settings, then what the app's **searches** find on the server, then
+  **You**, their account and Log out (`palette/template.ts`). A screen
+  has no keys of its own: the palette is the one shortcut, and its name is
+  the rest of the way.
+- **Matching** is by the starts of words (`palette/match.ts`): each word
+  typed starts one of an item's, its title's or its `keywords`', so "log o"
+  finds Log out, and "ove" never finds Remove. The best match goes first in
+  its group; the groups keep their order. An item the server found is
+  listed whatever the words, in the server's order.
+- **The keys**: arrows move, Enter opens, Escape closes and puts the focus
+  back where it was. What can't be taken back with Back, like logging out,
+  has a `confirm`: Enter turns the row into its question ("Log out?") and a
+  second Enter does it; moving off it or typing puts it back.
+- **A search** is asked once typing pauses for 150 ms
+  (`palette/searches.ts`), never for each key, through TanStack Query, keyed
+  by what was asked. Its answer for the same words with letters added or
+  taken away stays while the next is on its way; an answer for other words
+  never shows, however late it arrives. The groups that go `after` wait
+  until every search has answered for what's typed, so results arriving
+  never push them down, and Enter never picks Log out while a result is on
+  its way.
+- **It's `data-private`**: it's drawn in a portal, outside the admin's
+  `data-private`, and lists people's names, so it carries its own. Each row
+  is counted by its `track` (`palette-screen`, never a name), and what's
+  chosen as `palette-chose`, by its `track`, whether by a click or Enter.
+
+**An app adds to it in `palette/app.ts`**, `useAppPalette()`, a hook the
+palette calls while it's open, so a group can come from a query and an
+item can navigate or run a mutation. It answers `groups` and `searches`
+(`palette/items.ts`):
+
+- **A group** is a `key`, a `heading` and its `items`, listed before the
+  results unless it says `place: "after"` (for what changes something),
+  and while nothing is typed only, with `untilTyped: true` (like what was
+  opened lately, which the searches find themselves once something is).
+- **An item** is an `id`, a `title`, `keywords` it's found by too, an
+  `icon` or a `picture` (like someone's initials), a `detail` line under
+  it (like a result's matching words), a `meta` at its end (like a date),
+  its `track`, and either an `href`, an address in the app it opens, or
+  `run`, what it does, with a `confirm` for what Back can't undo.
+- **A search** is a `key`, a `heading`, `find(query, signal)`, which asks
+  the API and answers items (pass `signal` on, so a search typing has
+  moved past is let go), the `shortest` query it's asked (1 unless it
+  says), and `about`, a line under an empty list on what it searches. Keep
+  the list stable, a constant, rather than made on each render.
+
 ## The template's screens
 
 - **The Overview**, `/admin` (`routes/admin/index.tsx`, `overview.tsx`),
@@ -321,19 +379,20 @@ the right.
 
 ## The shared pieces
 
-| File              | What it's for                                                                                                                                                                                                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                                                 |
-| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
-| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                               |
-| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                  |
-| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                              |
-| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                              |
-| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                       |
-| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                       |
-| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                       |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                                |
-| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                                                 |
+| File              | What it's for                                                                                                                                                                                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                                                          |
+| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws          |
+| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                                        |
+| `palette/`        | The palette (above): `PaletteProvider`, `PaletteBox` and `PaletteButton` (`palette.tsx`), what it lists (`items.ts`, `template.ts`, and the app's own, `app.ts`), how it matches (`match.ts`), its searches (`searches.ts`), its keys (`keys.ts`) and a phone's keyboard (`keyboard.ts`) |
+| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                           |
+| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                                       |
+| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                                       |
+| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                                |
+| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                                |
+| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                                |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                                         |
+| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                                                          |
 
 - **`words.ts`** is where a screen gets its words, never a
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`
