@@ -216,15 +216,22 @@ export function matchesOf(
         matching = undefined
         rank = sql`search_found.rank`
     }
-    const where = and(
-        matching,
-        kind.where,
-        search.about === undefined || kind.about === null
-            ? undefined
-            : sql`${kind.about} = ${search.about}`,
-        search.after === undefined ? undefined : sql`${at} >= ${search.after}`,
-        search.before === undefined ? undefined : sql`${at} < ${search.before}`
-    )
+    // Or every row the join found, for a kind found through other tables
+    // with nothing else to narrow it
+    const where =
+        and(
+            matching,
+            kind.where,
+            search.about === undefined || kind.about === null
+                ? undefined
+                : sql`${kind.about} = ${search.about}`,
+            search.after === undefined
+                ? undefined
+                : sql`${at} >= ${search.after}`,
+            search.before === undefined
+                ? undefined
+                : sql`${at} < ${search.before}`
+        ) ?? sql`true`
     const name = sql`${kind.kind}::text`
     if (search.order === "newest") {
         return sql`(select ${name} as kind, ${kind.id}::text as id, ${at} as at, 0::real as rank from ${from} where ${where} order by ${at} desc nulls last limit ${wanted})`
