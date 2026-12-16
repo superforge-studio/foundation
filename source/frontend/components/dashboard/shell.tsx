@@ -254,7 +254,7 @@ function SectionGroups({
                                 "flex items-center gap-2.5 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground",
                                 roomy
                                     ? "min-h-11 aria-[current=page]:bg-muted"
-                                    : "py-1.5 aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
+                                    : "py-1.5 pointer-coarse:min-h-10 aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
                             )}
                         >
                             <section.icon

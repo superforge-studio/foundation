@@ -76,7 +76,7 @@ export function LoginLink({
                                     onChange={(event) =>
                                         setTo(event.target.value)
                                     }
-                                    className="h-10 min-w-48 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
+                                    className="h-10 min-w-48 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none pointer-coarse:text-base focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
                                 >
                                     {landings.map((landing) => (
                                         <option
@@ -124,7 +124,7 @@ export function LoginLink({
                         aria-label={`Login link for ${who}`}
                         value={making.data.link}
                         onFocus={(event) => event.target.select()}
-                        className="h-10 w-full min-w-0 rounded-lg border border-input bg-muted px-2.5 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+                        className="h-10 w-full min-w-0 rounded-lg border border-input bg-muted px-2.5 font-mono text-sm outline-none pointer-coarse:text-base focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
                     />
                     <div className="flex flex-wrap items-center gap-3">
                         <CopyPrompt
