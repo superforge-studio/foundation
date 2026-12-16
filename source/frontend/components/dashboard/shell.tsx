@@ -170,7 +170,9 @@ export function DashboardFrame({
                     </div>
                 </aside>
 
-                <main className="flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)]">
+                {/* Clear of the notch on its right, and on its left too
+                    where there's no sidebar to be */}
+                <main className="flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0">
                     <NewVersion />
                     {children}
                 </main>
@@ -324,8 +326,9 @@ export function initials(person: {
  * chosen. On a phone, only one shows: the list until something is chosen,
  * then its detail, with the way back (`BackToList`), and without the tabs,
  * so a detail with a bar of its own, like a reply box, sits at the bottom.
- * The detail pads itself above the home indicator, which the tabs did, so
- * that bar and the end of what scrolls stay clear of it.
+ * The detail pads itself above an iPhone's home indicator, as the tabs
+ * did, so that bar and the end of what scrolls stay clear of it, and a bar
+ * in it pads by nothing of the kind itself, or it would pad twice.
  */
 export function Panes({
     list,

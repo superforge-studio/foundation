@@ -98,9 +98,10 @@ export function usePhoneTabsHidden() {
 
 /**
  * Hides a phone's tabs while `hide`, so a screen whose phone layout has a
- * bottom of its own, like a reply box under a conversation, sits on the
- * screen's bottom edge. `Panes` calls it for its detail. Outside the
- * frame, it does nothing.
+ * bottom of its own, like a reply box under a conversation, sits at the
+ * bottom of the screen, above an iPhone's home indicator, which it keeps
+ * clear of by `env(safe-area-inset-bottom)` as the tabs do. `Panes` calls it
+ * for its detail, which pads for it. Outside the frame, it does nothing.
  */
 export function useHidePhoneTabs(hide: boolean) {
     const setHiding = useContext(TabsHidden)
@@ -140,7 +141,7 @@ export function PhoneTabs({
     return (
         <nav
             aria-label="Dashboard"
-            className="flex shrink-0 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
+            className="flex shrink-0 border-t bg-sidebar pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] md:hidden"
         >
             {tabs.map((section) => (
                 <Link

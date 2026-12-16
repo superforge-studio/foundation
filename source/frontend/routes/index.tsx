@@ -31,7 +31,7 @@ function Home() {
 // What a build shows, until the business's own home page replaces it
 function Running() {
     return (
-        <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-3 px-5 py-10 sm:px-8">
+        <main className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-3 px-safe-5 py-10 sm:px-safe-8">
             <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight">
                 This site is running.
             </h1>
@@ -44,7 +44,7 @@ function Running() {
 
 function LineHome() {
     return (
-        <main className="mx-auto flex max-w-5xl flex-col gap-12 px-5 py-6 sm:px-8 sm:py-10">
+        <main className="mx-auto flex max-w-5xl flex-col gap-12 px-safe-5 pt-6 pb-safe-6 sm:px-safe-8 sm:py-10">
             <header className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-2.5">
                     {/* The favicon, which follows the device's theme itself */}

@@ -22,6 +22,8 @@ export function DashboardLoading() {
                 <div className="h-8 w-1/2 animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
                 <div className="h-48 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
             </div>
+            {/* As tall as the tabs: 56 pixels, and the home indicator's
+                inset under them, which `box-content` adds to the height */}
             <div className="box-content h-14 shrink-0 border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden" />
         </div>
     )
