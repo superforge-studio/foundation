@@ -184,13 +184,15 @@ export function DashboardFrame({
                 </aside>
 
                 {/* Clear of the notch on its right, and on its left too
-                    where there's no sidebar to be. A container, `main`,
-                    which `Panes` splits by the width of (`split:`,
-                    styles.css), so what's beside the sidebar decides, not
-                    the window */}
+                    where there's no sidebar to be. `Panes` splits by its
+                    width, so what's beside the sidebar decides, not the
+                    window: marked `data-split` once it has the room
+                    (`split:`, styles.css). Never a container, or a
+                    screen's container query with no container of its own
+                    to measure, like `@md:`, would measure it */}
                 <main
                     ref={main}
-                    className="@container/main flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0"
+                    className="flex min-h-0 min-w-0 flex-1 flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0"
                 >
                     <NewVersion />
                     <Split.Provider value={split}>{children}</Split.Provider>
@@ -410,8 +412,9 @@ export function BackToList({
 
 /**
  * How wide `<main>` is, at least, in rem, for `Panes` to show the list and
- * the detail side by side: the `split:` variant's width (styles.css), for
- * code. tests/panes.test.ts holds the two to the same number.
+ * the detail side by side, from `md`. The frame measures `<main>` against
+ * it, for code (`usePanesSplit`) and for the layout, marking `<main>`
+ * `data-split`, which the `split:` variant reads (styles.css).
  */
 export const SPLIT_REM = 46
 
@@ -451,10 +454,12 @@ export function usePanesSplit() {
     return useContext(Split)
 }
 
-// `<main>`'s width as a container query reads it, inside its padding,
-// against `SPLIT_REM`, from `md`: measured before the frame is first
-// painted, and again whenever it changes, as the window does, or the device
-// turns. Crossing `md` changes it too, as the sidebar comes or goes
+// `<main>`'s width inside its padding, against `SPLIT_REM`, from `md`:
+// measured before the frame is first painted, and again whenever it
+// changes, as the window does, or the device turns. Crossing `md` changes
+// it too, as the sidebar comes or goes. `data-split` is set on `<main>`
+// here, not drawn by React, so the layout follows in the frame it's
+// measured in, before that's painted; code follows it a moment later
 function useRoomToSplit(main: RefObject<HTMLElement | null>) {
     const [split, setSplit] = useState(false)
     useLayoutEffect(() => {
@@ -471,9 +476,13 @@ function useRoomToSplit(main: RefObject<HTMLElement | null>) {
             const rem = Number.parseFloat(
                 getComputedStyle(document.documentElement).fontSize
             )
-            setSplit(
-                splits({ wide: window.matchMedia(WIDE).matches, width, rem })
-            )
+            const room = splits({
+                wide: window.matchMedia(WIDE).matches,
+                width,
+                rem
+            })
+            element.toggleAttribute("data-split", room)
+            setSplit(room)
         }
         measure()
         const observer = new ResizeObserver(measure)

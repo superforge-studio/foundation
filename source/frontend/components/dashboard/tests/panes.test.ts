@@ -6,11 +6,12 @@ import { SPLIT_REM, splits } from "../shell"
 // Where `Panes` shows its list and its detail side by side: from `md`,
 // where the frame has the sidebar, by the room `<main>` has, the window
 // less the sidebar and a sideways iPhone's notch, once it's `SPLIT_REM`
-// wide. The layout says it with `split:`, a variant in styles.css, and
-// code with `usePanesSplit()`, which measures `<main>` against `SPLIT_REM`
-// from `md`: the two must be the same
+// wide. The frame measures it, and gives code the answer with
+// `usePanesSplit()` and the layout with `data-split` on `<main>`, which
+// the `split:` variant in styles.css reads: one measure for both
 
 const STYLES = join(import.meta.dirname, "..", "..", "..", "styles.css")
+const SHELL = join(import.meta.dirname, "..", "shell.tsx")
 
 // A rem, as every browser has it unless the page sets its own
 const REM = 16
@@ -27,12 +28,19 @@ function splitsIn(width: number, notch = 0) {
     return splits({ wide, width: width - sidebar - 2 * notch, rem: REM })
 }
 
-test("the `split:` variant is `md` and the width `usePanesSplit` measures against", () => {
+test("`split:` reads the `data-split` the frame sets as it measures `<main>`", () => {
     const styles = readFileSync(STYLES, "utf8")
-    const variant = styles.match(/@custom-variant split \{[\s\S]*?\n\}/)?.[0]
-    expect(variant).toContain(`@media (width >= ${MD / REM}rem)`)
-    expect(variant).toContain(`@container main (width >= ${SPLIT_REM}rem)`)
-    expect(variant).toContain("@slot;")
+    expect(styles).toContain("@custom-variant split (&:where([data-split] *));")
+    const shell = readFileSync(SHELL, "utf8")
+    expect(shell).toContain('toggleAttribute("data-split", room)')
+})
+
+test("the frame is no container, so a screen's `@md:` never measures `<main>`", () => {
+    // A container query with no name, `@md:`, measures the nearest
+    // container: a screen's own, or none. Were `<main>` one, a part that
+    // has none of its own would lay out by the whole screen's width
+    const shell = readFileSync(SHELL, "utf8")
+    expect(shell).not.toContain("@container")
 })
 
 test("a computer's window splits, and so does an iPad held sideways", () => {

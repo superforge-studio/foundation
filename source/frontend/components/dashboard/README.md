@@ -42,10 +42,13 @@ by a screen. A screen is what goes in its `<main>`.
   the notch's inset, `<main>` pads by the right one (and the left one
   where there's no sidebar), and the frame by the top one. Whatever else sits on an edge keeps out of them, with the
   safe-area classes in `styles.css` ("Safe areas"), like `px-safe-4`.
-- **`<main>` is a container**, named `main`: the screen's part of the
-  window, beside the sidebar and inside the notch's insets. `Panes` splits
-  by its width, not the window's (`split:`, below), since on a sideways
-  iPhone or an upright iPad the sidebar leaves it too little for two.
+- **`<main>` is measured**: the screen's part of the window, beside the
+  sidebar and inside the notch's insets. `Panes` splits by its width, not
+  the window's (`split:`, below), since on a sideways iPhone or an upright
+  iPad the sidebar leaves it too little for two. It's never a container:
+  a container query with no name, like `@md:`, measures the nearest
+  container, so in a part with none of its own it would lay out by the
+  whole screen.
 - **Who's logged in** is their initials, their name and their role
   (`roleName`, `words.ts`), and opens `/admin/account`. **The gear**
   opens `/admin/settings`, for a role that may read some part of it
@@ -296,14 +299,14 @@ the right.
   has the tabs however wide it is, and a phone held sideways or an upright
   iPad, which have the sidebar and too little room beside it.
 - **`split:` is where it splits**, a variant in `styles.css`: `md` and
-  `<main>`'s width. A detail lays itself out by its own width, `@md:` and
-  the like inside its `ScreenColumn`, never `md:`, the window's, which says
-  nothing of how much of it the detail has. What changes with whether the
-  list is beside it, like `BackToList`, which is `split:hidden`, takes
-  `split:`, and code that does, like a detail that moves in differently,
-  asks `usePanesSplit()`, which the frame measures the same way, from `md`
-  against the same width (`SPLIT_REM`; `tests/panes.test.ts` holds the two
-  together).
+  `<main>`'s width, which the frame measures against `SPLIT_REM` and marks
+  on `<main>` as `data-split`. A detail lays itself out by its own width,
+  `@md:` and the like inside its `ScreenColumn`, never `md:`, the
+  window's, which says nothing of how much of it the detail has. What
+  changes with whether the list is beside it, like `BackToList`, which is
+  `split:hidden`, takes `split:`, and code that does, like a detail that
+  moves in differently, asks `usePanesSplit()`, the same measure
+  (`tests/panes.test.ts`).
 - **Two things are called chosen.** What the right side draws is the one
   the address names, or the list's first, so where the panes split that
   side is never empty. What `Panes` is told is whether the address names one, so
