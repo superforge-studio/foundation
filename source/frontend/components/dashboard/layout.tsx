@@ -1,5 +1,6 @@
 import { cn } from "cn"
 import { type ReactNode, useId } from "react"
+import { PaletteButton } from "./palette/palette"
 
 // How a screen of the admin is laid out: the pieces every screen is drawn
 // with, so each has the same width, padding, spacing, headings and
@@ -71,7 +72,8 @@ export function ScreenColumn({
 /**
  * A screen's title, the one `h1` it has, with a line on what it is and,
  * beside them, what acts on the whole screen, like a range or a button.
- * Under them, `children`: what moves between views of it, like tabs. The
+ * Under them, `children`: what moves between views of it, like tabs. On a
+ * phone, Search beside the title opens the palette (./palette/). The
  * detail beside a list passes `level={2}`: the list's `ListHeader` has the
  * screen's `h1`, and the detail's title, as large, is the `h2` under it.
  */
@@ -92,14 +94,21 @@ export function ScreenHeader({
     return (
         <header className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-                    <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
-                        {title}
-                    </Title>
-                    {description !== undefined && (
-                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                            {description}
-                        </p>
+                <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
+                            {title}
+                        </Title>
+                        {description !== undefined && (
+                            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                                {description}
+                            </p>
+                        )}
+                    </div>
+                    {/* A phone's way to the palette, which has no sidebar
+                        to put its box in: beside the screen's title */}
+                    {level === 1 && (
+                        <PaletteButton className="-mr-2 pointer-coarse:-my-1" />
                     )}
                 </div>
                 {actions !== undefined && (
@@ -144,6 +153,8 @@ export function ListHeader({
                     )}
                 </div>
                 {actions}
+                {/* A phone's way to the palette, as beside a screen's title */}
+                <PaletteButton className="-my-2 -mr-2 self-center" />
             </div>
             {children}
         </header>

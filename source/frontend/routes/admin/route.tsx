@@ -8,11 +8,13 @@ import {
     adminSectionAt
 } from "@/frontend/components/dashboard/navigation"
 import { NotificationsPrompt } from "@/frontend/components/dashboard/notifications-prompt"
+import { PaletteProvider } from "@/frontend/components/dashboard/palette/palette"
 import { settingsShownTo } from "@/frontend/components/dashboard/settings/screen"
 import {
     AdminNotFound,
     DashboardFrame,
-    NotPermitted
+    NotPermitted,
+    shownTo
 } from "@/frontend/components/dashboard/shell"
 import { roleName } from "@/frontend/components/dashboard/words"
 import { useLive } from "@/frontend/live"
@@ -27,6 +29,10 @@ import { allows, type Permissions } from "@/utilities/permissions"
  * may read, and the screen beside it, each with its own address so Back,
  * refresh and a shared link keep it. It opens on the Overview (index.tsx),
  * or the app's own section marked `home` (components/dashboard/app.ts).
+ * ⌘K (Ctrl+K off a Mac) opens the palette from anywhere in it, as does
+ * the box at the top of the sidebar, or Search beside a screen's title on
+ * a phone: a search over its screens and whatever the app adds
+ * (components/dashboard/palette/).
  * Who's logged in, at the sidebar's foot, opens their account here
  * (account.tsx), and the gear beside them opens Settings (settings.tsx),
  * for a role that may read a part of it, the team as the template ships.
@@ -81,28 +87,40 @@ function LoggedIn({
     useAppNotifications()
     useLive()
     const section = adminSectionAt(pathname)
+    const settings = settingsShownTo(permissions)
     // `data-private`: the admin shows people's names and the business's own
     // data, so a click here never sends the text it showed
     return (
         <div data-private>
-            <DashboardFrame
-                person={{
-                    name: user.name,
-                    email: user.email,
-                    about: roleName(user.role)
+            {/* ⌘K, the box at the top of the sidebar and Search on a phone:
+                everything their role may read, and the app's own searches
+                (components/dashboard/palette/) */}
+            <PaletteProvider
+                frame={{
+                    navigation: shownTo(ADMIN_NAVIGATION, permissions),
+                    settings: settings.map((part) => part.key),
+                    account: "/admin/account"
                 }}
-                navigation={ADMIN_NAVIGATION}
-                permissions={permissions}
-                account="/admin/account"
-                settings={settingsShownTo(permissions).length > 0}
             >
-                {section === undefined ||
-                allows(permissions, section.area, "read") ? (
-                    <Outlet />
-                ) : (
-                    <NotPermitted name={section.name} />
-                )}
-            </DashboardFrame>
+                <DashboardFrame
+                    person={{
+                        name: user.name,
+                        email: user.email,
+                        about: roleName(user.role)
+                    }}
+                    navigation={ADMIN_NAVIGATION}
+                    permissions={permissions}
+                    account="/admin/account"
+                    settings={settings.length > 0}
+                >
+                    {section === undefined ||
+                    allows(permissions, section.area, "read") ? (
+                        <Outlet />
+                    ) : (
+                        <NotPermitted name={section.name} />
+                    )}
+                </DashboardFrame>
+            </PaletteProvider>
             <NotificationsPrompt />
         </div>
     )

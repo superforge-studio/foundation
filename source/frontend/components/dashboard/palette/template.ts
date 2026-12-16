@@ -1,0 +1,93 @@
+import { useMutation } from "@tanstack/react-query"
+import { useLocation } from "@tanstack/react-router"
+import { CircleUser, LogOut, Settings } from "lucide-react"
+import { logOut } from "@/frontend/queries/auth"
+import { isAt } from "../phone"
+import type { Navigation } from "../shell"
+import type { PaletteGroup } from "./items"
+
+// The template's part of the palette: the admin's screens and Settings,
+// to go to, and your account and logging out, after whatever the app's
+// searches find (./items.ts, `place`). A screen has no keys of its own to
+// go to it: the palette is the one shortcut, and typing its name is the
+// rest of the way.
+
+/** What the admin shows whoever's logged in, which the palette lists. */
+export type PaletteFrame = {
+    // The sections their role may read, in their groups (`shownTo`)
+    navigation: Navigation
+    // The parts of Settings their role may read, by their keys, like
+    // "team": none, and there's no Settings to go to
+    settings: readonly string[]
+    // Their account's address
+    account: string
+}
+
+/** The template's groups: Go to, then You. */
+export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
+    const pathname = useLocation({ select: (location) => location.pathname })
+    const leave = useMutation(logOut)
+
+    const screens = frame.navigation.flatMap(({ group, sections }) =>
+        sections.map((section) => ({
+            id: section.to,
+            title: section.name,
+            // Its group's name finds it too, like "Customers"
+            keywords: group === undefined ? [] : [group],
+            icon: section.icon,
+            href: section.to,
+            current: isAt(section, pathname),
+            track: "palette-screen"
+        }))
+    )
+    const settings =
+        frame.settings.length === 0
+            ? []
+            : [
+                  {
+                      id: "settings",
+                      title: "Settings",
+                      // Its parts find it, like "team"
+                      keywords: [...frame.settings],
+                      icon: Settings,
+                      href: "/admin/settings",
+                      current: isAt({ to: "/admin/settings" }, pathname),
+                      track: "palette-settings"
+                  }
+              ]
+
+    return [
+        { key: "go-to", heading: "Go to", items: [...screens, ...settings] },
+        {
+            key: "you",
+            heading: "You",
+            place: "after",
+            items: [
+                {
+                    id: "account",
+                    title: "Your account",
+                    keywords: [
+                        "Profile",
+                        "Notifications",
+                        "API tokens",
+                        "Claude",
+                        "Logged in"
+                    ],
+                    icon: CircleUser,
+                    href: frame.account,
+                    current: isAt({ to: frame.account, exact: true }, pathname),
+                    track: "palette-account"
+                },
+                {
+                    id: "log-out",
+                    title: "Log out",
+                    keywords: ["Sign out"],
+                    icon: LogOut,
+                    confirm: "Log out?",
+                    run: () => leave.mutate(),
+                    track: "palette-log-out"
+                }
+            ]
+        }
+    ]
+}
