@@ -216,7 +216,12 @@ describe("finding", () => {
         const answered = await search(api, ada.cookie, { q: "manning" })
         expect(answered.status).toBe(200)
         if ("results" in answered.body) {
-            expect(answered.body.results).toEqual([
+            // Where it opens is left out: none in the template, and a
+            // copy with a Files screen gives its own (../app.ts)
+            const results = answered.body.results.map(
+                ({ path: _path, ...result }) => result
+            )
+            expect(results).toEqual([
                 {
                     kind: "file",
                     id: expect.any(String),
@@ -224,7 +229,6 @@ describe("finding", () => {
                     title: "Invoice_2026-03 Manning.pdf",
                     snippet: null,
                     at: expect.any(String),
-                    path: null,
                     about: {
                         kind: "folder",
                         id: plans.id,
