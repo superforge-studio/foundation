@@ -16,23 +16,17 @@
 /*
  * `split:`, where the dashboard's `Panes` shows its list and the detail
  * side by side: from `md`, where the sidebar is, once the screen's own part
- * of the window, `<main>`, a container named `main`
- * (components/dashboard/shell.tsx), is 46rem wide, which leaves the detail
- * 24rem beside the list's 22. It's the room `<main>` has, not the window's
- * width, since the sidebar and a sideways iPhone's notch take some of it: a
- * sideways iPhone or an upright iPad has the sidebar and one pane at a
- * time. Below `md`, with a phone's tabs, it's one at a time however wide,
- * as on an iPad mini upright. `SPLIT_REM` in shell.tsx is the same width,
- * for code (`usePanesSplit`), and tests/panes.test.ts holds the two
- * together.
+ * of the window, `<main>`, is 46rem wide (`SPLIT_REM`), which leaves the
+ * detail 24rem beside the list's 22. It's the room `<main>` has, not the
+ * window's width, since the sidebar and a sideways iPhone's notch take
+ * some of it: a sideways iPhone or an upright iPad has the sidebar and one
+ * pane at a time. Below `md`, with a phone's tabs, it's one at a time
+ * however wide, as on an iPad mini upright. The frame measures `<main>` and
+ * marks it `data-split` (components/dashboard/shell.tsx), the same answer
+ * `usePanesSplit()` gives code. `<main>` isn't a container, so a screen's
+ * `@md:` and the like measure a container of their own, or nothing.
  */
-@custom-variant split {
-    @media (width >= 48rem) {
-        @container main (width >= 46rem) {
-            @slot;
-        }
-    }
-}
+@custom-variant split (&:where([data-split] *));
 
 @theme inline {
     --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
