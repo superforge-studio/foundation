@@ -36,7 +36,7 @@ export function usePaletteSearches(
     searches: readonly PaletteSearch[],
     typed: string
 ): SearchState[] {
-    const query = typed.trim()
+    const query = askedOf(typed)
     const asked = usePaused(query, ASK_AFTER_MS)
     const answers = useQueries({
         queries: searches.map((search) => ({
@@ -65,9 +65,22 @@ export function usePaletteSearches(
     })
 }
 
-/** Whether a search is asked `query` at all: once it's as long as its `shortest`. */
+/**
+ * What's typed, as a search is asked it: from its first word, with a
+ * space or more after its last kept as one, since it says that word is
+ * finished, where without one the last word is still being typed
+ * (GET /api/search reads it as the start of a word).
+ */
+export function askedOf(typed: string) {
+    return typed.trimStart().replace(/\s+$/, " ")
+}
+
+/**
+ * Whether a search is asked `query` at all: once its letters are as many
+ * as its `shortest`.
+ */
 export function asksFor(search: { shortest?: number }, query: string) {
-    return query.length >= Math.max(search.shortest ?? 1, 1)
+    return query.trim().length >= Math.max(search.shortest ?? 1, 1)
 }
 
 /**
