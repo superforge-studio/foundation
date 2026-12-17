@@ -1,6 +1,6 @@
 # Writing code
 
-Read this before writing or editing any code here. `CLAUDE.md`
+Read this before writing or editing any code here. `AGENTS.md`
 owns the universal layer (architecture index, README rules, the commit
 gate); this doc owns everything about producing code: where it goes, the
 data and its migrations, local development, the conventions tooling can't
@@ -1208,7 +1208,7 @@ leave say they were in (`source/frontend/visitors/README.md`).
 
 ### Spelling
 
-American English throughout — identifiers, comments, strings. `CLAUDE.md`
+American English throughout — identifiers, comments, strings. `AGENTS.md`
 owns the rule.
 
 ## Each part's own guide
@@ -1237,7 +1237,7 @@ anything there, and keep it current in the same change:
 | The Railway project                            | `.railway/README.md`                             |
 
 A feature the app adds gets a README of its own when its context can't be
-read from its code, and a line under "This app's own" in `CLAUDE.md`,
+read from its code, and a line under "This app's own" in `AGENTS.md`,
 never in this table, which is the template's.
 
 ## Before you call it done
@@ -1271,4 +1271,4 @@ live.
 
 If a convention here fights reality, fix it in place when the correction
 is small and certain, and otherwise tell the human what's wrong
-(`CLAUDE.md`, "Keep things current as you go").
+(`AGENTS.md`, "Keep things current as you go").

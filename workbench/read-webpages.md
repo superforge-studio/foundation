@@ -123,4 +123,4 @@ sites that block Jina:
 If Jina starts
 failing consistently, returning something other than markdown, or agents
 hit 429s in normal use (an API key would raise the limit ~10x — flag it to
-the user), update this guide (`CLAUDE.md`, "Keep things current as you go").
+the user), update this guide (`AGENTS.md`, "Keep things current as you go").

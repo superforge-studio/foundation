@@ -153,7 +153,7 @@ written it with whoever advises them.
 
 ## PRODUCT.md and DESIGN.md
 
-These are what every later change reads first (`CLAUDE.md`'s hooks), so
+These are what every later change reads first (`AGENTS.md`'s hooks), so
 write them for someone who has never met the business.
 
 - **`PRODUCT.md`**: who the business is and who it serves, what it sells,
@@ -211,7 +211,7 @@ API token an agent with no browser uses instead.
 Describe the Infra project again with `describe_project`, now with
 everything the owner has said: what the business is, who it serves, what
 this app does for them today and what it's meant to do next. From here
-on, `CLAUDE.md`'s "Keep things current" keeps it up to date.
+on, `AGENTS.md`'s "Keep things current" keeps it up to date.
 
 Then ask what the owner wants the app to do first, and file each want on
 its board with `file_note`, a note each, in their words. Say which you'd
@@ -226,7 +226,7 @@ pnpm format && pnpm check
 Then look at the home page, the login page and the admin, logged in as
 the owner, on a computer's width and a phone's, in light and dark, against
 the checks in `workbench/designing.md`. When it's right, delete this file,
-`START-HERE.md`, the empty `workbench/setup/` folder, and `CLAUDE.md`'s
+`START-HERE.md`, the empty `workbench/setup/` folder, and `AGENTS.md`'s
 first section, "First: is this codebase someone's yet?". Commit on a
 branch, open the PR (`commit-and-deploy.md`, "Pull requests"), and merge
 it once `check` passes.

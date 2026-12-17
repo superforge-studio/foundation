@@ -44,7 +44,7 @@ Then the project:
    what the business is and does, who it serves, and what this app is for,
    from what the owner has said, with no secrets and nobody's personal
    details. Step 4 describes it again, with everything they've said, and
-   `CLAUDE.md` keeps it current after that.
+   `AGENTS.md` keeps it current after that.
 
 ## GitHub
 

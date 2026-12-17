@@ -123,7 +123,7 @@ change.
   `source/frontend/components/welcome/`, with
   `source/frontend/queries/health.ts`). And the parts of a file a copy
   removed: the blocks of `README.md` between `<!-- template-only -->`
-  lines, and `CLAUDE.md`'s first section (step 4, its rules).
+  lines, and `AGENTS.md`'s first section (step 4, its rules).
 
 ## 1. Start clean
 
@@ -230,7 +230,7 @@ Four files have a rule of their own, since every copy has changed them:
   `<!-- template-only -->` lines, "This template" among them) stay
   removed. The rest takes the release's, keeping what the owner added on
   purpose.
-- **`CLAUDE.md`**: its first section, "First: is this codebase someone's
+- **`AGENTS.md`**: its first section, "First: is this codebase someone's
   yet?", stays removed, like `README.md`'s "This template", and "Who
   you're working with" keeps this codebase's words. The rules and
   the Workbench hooks take the release's, keeping what the owner added on
