@@ -23,6 +23,8 @@ import { liveRoutes } from "./live/routes"
 import { pushRoutes } from "./push/routes"
 import { sendWebPush } from "./push/send"
 import { searchRoutes } from "./search/routes"
+import { settingRoutes } from "./settings/routes"
+import { appLiveValues } from "./settings/values"
 import { userRoutes } from "./users/routes"
 import { appLocate } from "./visits/location"
 import { visitRoutes } from "./visits/routes"
@@ -57,7 +59,8 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // `context.var.locate`, the services that post the app
             // webhooks on `context.var.webhook_sources`, what sends a
             // notification to a browser on `context.var.push`, what hears
-            // the app's changes on `context.var.live`, and whatever this
+            // the app's changes on `context.var.live`, the live settings'
+            // values this process holds on `context.var.live_settings`, and whatever this
             // app adds of its own (./app.ts). Nothing under /api is kept in
             // Railway's cache (source/node.ts), so each request reaches the
             // server. And every answer, a failure's too, names the build
@@ -150,6 +153,9 @@ export function apiWith(variables: () => ApiEnvironment["Variables"]) {
             // Everything there is, found by its words, each kind for a role
             // that may read it, under /search (search/)
             .route("/", searchRoutes)
+            // The live settings, which the app reads while it runs, under
+            // /settings (settings/)
+            .route("/", settingRoutes)
 
             // Claude connecting to the app's MCP: the Allow page, under
             // /connect, and someone's connections, under
@@ -250,8 +256,8 @@ function fromThisHost(origin: string, context: Context) {
  * say (utilities/settings/), visitors placed by the database Railway names
  * (visits/location.ts), the webhook sources webhooks/app.ts lists,
  * notifications sent through each browser's push service (push/send.ts),
- * this process's listener for the app's changes (live/listener.ts), and
- * this app's own (./app.ts). Whatever else the server answers with the same
+ * this process's listener for the app's changes (live/listener.ts), its
+ * live settings' values (settings/values.ts), and this app's own (./app.ts). Whatever else the server answers with the same
  * things takes this too.
  */
 export function serverVariables(): ApiEnvironment["Variables"] {
@@ -267,6 +273,7 @@ export function serverVariables(): ApiEnvironment["Variables"] {
         webhook_sources: APP_SOURCES,
         push: sendWebPush,
         live: appLive(),
+        live_settings: appLiveValues(),
         ...appVariables()
     }
 }

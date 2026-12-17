@@ -4,13 +4,15 @@ import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { APP_SETTINGS_PARTS } from "../app"
 import { Screen, ScreenHeader } from "../layout"
 import { NotPermitted } from "../shell"
+import { LiveSettings } from "./live"
 import { Team } from "./team"
 
 // Settings, which the gear beside who's logged in opens: what the app runs
 // on, on one page, a part each, each shown to a role that may read its
-// area. The template's part is the team, as the app's code lists it, and
-// this app's own follow it (../app.ts). Most of it is set in the app's
-// code, so a change here is a prompt for Claude Code (../prompt.tsx), and
+// area. The template's parts are the team, as the app's code lists it, and
+// the live settings, which change here at once (./live.tsx), and this
+// app's own follow them (../app.ts). Most of it is set in the app's
+// code, so a change there is a prompt for Claude Code (../prompt.tsx), and
 // the API answers each part only to a role that may read it.
 
 /** A part of Settings, beside the team. */
@@ -26,6 +28,7 @@ export type SettingsPart = {
 // Settings' parts, in order: the template's, then this app's own
 const SETTINGS: readonly SettingsPart[] = [
     { key: "team", area: "team", Part: Team },
+    { key: "live-settings", area: "settings", Part: LiveSettings },
     ...APP_SETTINGS_PARTS
 ]
 
@@ -52,7 +55,7 @@ export function SettingsScreen() {
         <Screen>
             <ScreenHeader
                 title="Settings"
-                description="What the app runs on, as its code sets it. A change here is a prompt for Claude Code, and a pull request you merge."
+                description="What the app runs on. Most of it is set in its code, so a change is a prompt for Claude Code and a pull request you merge; a live setting changes here, at once."
             />
             {parts.map(({ key, Part }) => (
                 <Part key={key} />

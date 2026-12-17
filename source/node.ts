@@ -22,12 +22,13 @@ import { stopTracing } from "./tracing.ts"
 type ServerEntry = { fetch(request: Request): Promise<Response> }
 
 // A path, not a specifier, so tsc doesn't look for a build that typecheck
-// runs before. Beside Start's entry, the team's sync, the
-// workflows' start and stop, the end of the browsers' live streams, and
-// the hosts with no files of their own (source/server.ts).
+// runs before. Beside Start's entry, the team's sync, the live settings'
+// first read, the workflows' start and stop, the end of the browsers' live
+// streams, and the hosts with no files of their own (source/server.ts).
 const built: {
     default: ServerEntry
     syncAppTeam(): Promise<void>
+    followSettings(): Promise<void>
     startWorkflows(): Promise<void>
     stopWorkflows(): Promise<void>
     stopLive(): Promise<void>
@@ -171,6 +172,12 @@ const app = new Hono()
     )
     // Anything else is rendered on request
     .all("*", (context) => rendered(context.req.raw))
+
+// The live settings' values, read before the first request, so the code
+// reads them from the start, and then kept as they change
+// (source/backend/settings/). Never throws: what it can't read is its
+// default, and logged
+await built.followSettings()
 
 const server = serve(
     { fetch: app.fetch, port: Number(process.env.PORT ?? 3000) },

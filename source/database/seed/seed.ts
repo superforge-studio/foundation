@@ -77,6 +77,8 @@ export const UNSEEDED: Record<string, string> = {
         "Counts what's limited as networks do it (backend/rate-limits/), deleted a day after each window; made-up rows would only limit a dev server",
     "internal.push_keys":
         "The pair that signs notifications, made by the server the first time it needs it (backend/push/keys.ts): a seeded one would be the same in every checkout",
+    setting_changes:
+        "Each change to a live setting (backend/settings/): the template lists none, and a made-up change would name a setting a copy may not have",
     "internal.push_subscriptions":
         "A real browser's, made as someone turns notifications on in it (backend/push/): a made-up one would have a dev server send to a push service that doesn't know it",
     ...APP_UNSEEDED

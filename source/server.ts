@@ -4,6 +4,7 @@ import { api } from "./backend"
 import { oauth } from "./backend/agents/oauth"
 import { mcp } from "./backend/mcp"
 import { logFailure, logMiss } from "./backend/misses/log"
+import { followSettings } from "./backend/settings/values"
 import { syncAppTeam } from "./backend/users/sync"
 import { startWorkflows } from "./backend/workflows/engine"
 import { appManifest, MANIFEST_PATH } from "./utilities/manifest"
@@ -12,13 +13,15 @@ import { nameRequest } from "./utilities/tracing"
 
 // What the Node server runs once it's listening (source/node.ts): the
 // team made to follow the list in backend/auth/app.ts
-// (backend/users/sync.ts), and the workflows' start, with their stop as
+// (backend/users/sync.ts), the live settings' values, read and then kept
+// as they change (backend/settings/values.ts), and the workflows' start, with their stop as
 // Railway stops the deployment (backend/workflows/engine.ts), and the
 // browsers' live streams ended then too (backend/live/listener.ts)
 // And the hosts whose every path comes here, past the build's files, which
 // the app lists (./app.ts)
 export { HOSTS_WITHOUT_FILES } from "./app"
 export { stopLive } from "./backend/live/listener"
+export { followSettings } from "./backend/settings/values"
 export { syncAppTeam } from "./backend/users/sync"
 export { startWorkflows, stopWorkflows } from "./backend/workflows/engine"
 
@@ -27,6 +30,7 @@ export { startWorkflows, stopWorkflows } from "./backend/workflows/engine"
 // too, and never does, and the tests never load it.
 if (import.meta.env.DEV) {
     syncAppTeam()
+    followSettings()
     startWorkflows()
 }
 

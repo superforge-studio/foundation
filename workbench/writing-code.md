@@ -182,6 +182,10 @@ matters:
   - **`settings/`**, what a business decides about its app, which the code
     reads from `SETTINGS`: the template's defaults in `index.ts`, with this
     app's own over them in `app.ts`.
+    Its `live/` lists the live settings, which the app reads while it
+    runs and the owner or Claude changes at once, with no deploy: a model's
+    name, a voice agent's configuration. Never a secret, which stays a
+    Railway variable (`source/backend/settings/README.md`).
 
 `source/server.ts` and `source/node.ts` sit above them all. TanStack's
 `router.tsx` and generated `routeTree.gen.ts` live in `frontend/`
@@ -213,6 +217,7 @@ once, and no update changes it:
 | Checks before the app says it's healthy                                                                         | `source/backend/health/app.ts`                        | `health/routes.ts`                           |
 | Areas of the app, and roles of its own                                                                          | `source/utilities/permissions/app.ts`                 | `permissions/index.ts`                       |
 | Settings: the site's title, whom it remembers, its privacy policy, how long things are kept, Your files' limits | `source/utilities/settings/app.ts`                    | `settings/index.ts`                          |
+| Live settings, which the app reads while it runs, like a model's name                                           | `source/utilities/settings/live/app.ts`               | `settings/live/index.ts`                     |
 | Events, and queues                                                                                              | `source/backend/workflows/app-events.ts`              | `events.ts`, `queues.ts`                     |
 | Services that post it webhooks                                                                                  | `source/backend/webhooks/app.ts`                      | `webhooks/sources.ts`                        |
 | Kinds of live change                                                                                            | `source/backend/live/app.ts`                          | `live/announce.ts`                           |
@@ -1229,6 +1234,7 @@ anything there, and keep it current in the same change:
 | Sending the team notifications                 | `source/backend/push/README.md`                  |
 | Turning notifications on, an iPhone's too      | `source/frontend/notifications/README.md`        |
 | Screens kept current as the data changes       | `source/backend/live/README.md`                  |
+| Live settings, changed while the app runs      | `source/backend/settings/README.md`              |
 | What a live change reads again                 | `source/frontend/live/README.md`                 |
 | Claude connecting to the app                   | `source/backend/mcp/README.md`                   |
 | Calling Superforge Infra, and login through it | `source/backend/infra/README.md`                 |
