@@ -71,7 +71,7 @@ one-time job for each copy
 ([workbench/commit-and-deploy.md](workbench/commit-and-deploy.md),
 "Setting up Railway").
 
-Claude (and humans): start with [CLAUDE.md](CLAUDE.md).
+Claude, Codex and any other agent (and humans): start with [AGENTS.md](AGENTS.md).
 
 ## Superforge Infra
 

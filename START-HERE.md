@@ -24,7 +24,7 @@ The fourth can be the same sitting or a later one: ask the owner.
 
 **Across every step:**
 
-- **Talk to the owner as `CLAUDE.md`'s "Who you're working with" says**,
+- **Talk to the owner as `AGENTS.md`'s "Who you're working with" says**,
   once the first step has written it.
 - **Ask in plain words, a few questions at a time**, and wait for the
   answers. Don't invent anything the business hasn't told you: when

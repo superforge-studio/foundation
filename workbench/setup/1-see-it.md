@@ -18,7 +18,7 @@ nothing of the owner's in `git status`, delete it (`rm -rf .git`).
 
 Unless the owner's first message already said, ask one question: **have
 you worked with code before?** Then replace the placeholder under
-`CLAUDE.md`'s "Who you're working with" with a few lines that fit the
+`AGENTS.md`'s "Who you're working with" with a few lines that fit the
 answer, so every later session talks to them the same way:
 
 - **New to code**: say what each step is for, in a sentence of plain

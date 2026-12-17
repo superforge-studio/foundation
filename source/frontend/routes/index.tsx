@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
 // Where the docs are, for the footer
 const DOCS = [
     { path: "README.md", what: "what's in it, and how to run it" },
-    { path: "CLAUDE.md", what: "what Claude reads before every change" },
+    { path: "AGENTS.md", what: "what every agent reads before a change" },
     { path: "workbench/", what: "writing code, designing, shipping, updating" },
     { path: "START-HERE.md", what: "how this becomes your business's own" }
 ] as const

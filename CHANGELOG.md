@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.21.6](.superforge/releases/1.21.6.md) (2026-12-17): the guide for every agent is `AGENTS.md`, and `CLAUDE.md` is only `@AGENTS.md`, Claude Code's import, so Claude Code and Codex read the same guide; every reference to the guide says `AGENTS.md`. A copy moves its own `CLAUDE.md` into `AGENTS.md` rather than applying the diff. A patch.
 - [1.21.5](.superforge/releases/1.21.5.md) (2026-12-16): a search's snippet takes the text's own Markdown bold out before it marks what matched, so a note or a task written with `**` no longer has its bold read as matches (`database/search.ts`'s `searchSnippet`). A patch.
 - [1.21.4](.superforge/releases/1.21.4.md) (2026-12-16): a row in the palette's Results shows a snippet with no match in it from its start, where it was cut to its last few words as if a match followed (`palette/snippet.tsx`). A patch.
 - [1.21.3](.superforge/releases/1.21.3.md) (2026-12-16): the search's test of files leaves out where a file opens, which a copy with a Files screen gives its own, so it passes in such a copy too. A patch
