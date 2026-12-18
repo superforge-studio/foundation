@@ -1,6 +1,7 @@
 import { eq, inArray, type SQL, sql } from "drizzle-orm"
 import type { Database } from "@/database"
 import { analytics_events, analytics_visits } from "@/database/schema"
+import { robotOfEvents } from "./robots"
 
 const events = analytics_events
 
@@ -49,7 +50,7 @@ const ad_network = sql`case ${sql.join(
  * Works each of `visit_ids` out again from the events it has: when it
  * started and ended, how many pages it viewed and links and buttons it
  * clicked, whether it bounced (one page viewed at most, and nothing
- * clicked), where it landed and left, and where it came from, as its
+ * clicked), whether it's a robot's (robots.ts), where it landed and left, and where it came from, as its
  * landing said (the referrer, the campaign and the click ID). Called in the
  * transaction that added the events, so a visit always says what its
  * events do, whatever order they arrived in. A visit whose events are gone
@@ -67,6 +68,7 @@ export async function summarizeVisits(database: Database, visit_ids: string[]) {
                 ended_at: sql`max(${events.occurred_at})`.as("ended_at"),
                 views: countOf("view").as("views"),
                 clicks: countOf("click").as("clicks"),
+                robot: sql`${robotOfEvents}`.as("robot"),
                 landing_path: ofLanding(sql`${events.path}`).as("landing_path"),
                 exit_path:
                     sql`(array_agg(${events.path} order by ${events.occurred_at} desc, ${events.id} desc) filter (where ${events.name} = 'view'))[1]`.as(
@@ -97,6 +99,7 @@ export async function summarizeVisits(database: Database, visit_ids: string[]) {
             views: summedColumn("views"),
             clicks: summedColumn("clicks"),
             bounced: sql`${summedColumn("views")} <= 1 and ${summedColumn("clicks")} = 0`,
+            robot: summedColumn("robot"),
             landing_path: summedColumn("landing_path"),
             exit_path: summedColumn("exit_path"),
             referrer: summedColumn("referrer"),

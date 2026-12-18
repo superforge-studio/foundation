@@ -50,6 +50,13 @@
             "when": 1797546071058,
             "tag": "0006_setting-changes",
             "breakpoints": true
+        },
+        {
+            "idx": 7,
+            "version": "7",
+            "when": 1797553647119,
+            "tag": "0007_robot-visits",
+            "breakpoints": true
         }
     ]
 }

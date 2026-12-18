@@ -44,4 +44,6 @@ registers each one's workflow (`backend/workflows/index.ts`):
   every step safe to run again (`backend/workflows/README.md`, "Steps").
 
 The template's example is `prune-sessions` (`backend/auth/jobs.ts`), which
-deletes the sessions that have run out, 500 at a time.
+deletes the sessions that have run out, 500 at a time. Its other,
+`find-robot-visits` (`backend/visits/jobs.ts`), works out again the visits
+that lasted under a second, marking a robot's.
