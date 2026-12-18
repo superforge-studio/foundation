@@ -63,7 +63,13 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    A row that has to come back, deactivated or with another address, has
    Infra end Claude's connections as it first (`clearConnections`), and
    the login is refused while Infra doesn't.
-6. **The cookie.** `setSessionCookie`, then `OTHERS.logOut` for the token
+6. **The browser is the team's from then on.** The route sets the
+   `visitor_team` cookie, for 400 days, and marks the team's every visit
+   the browser made as a visitor before, under its `visitor` cookie's ID,
+   so the site's analytics leave out what it does logged out as much as
+   in (`backend/visits/README.md`, "The team's own"). A database that
+   can't mark them is logged, never a login refused.
+7. **The cookie.** `setSessionCookie`, then `OTHERS.logOut` for the token
    the browser held before, in case it was someone else's. `Logged in` is
    logged with the user's ID and how (`with`: `code` or `link`), and the
    answer is the user, with the names and role the list gives them, and

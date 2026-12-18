@@ -15,6 +15,7 @@ import type { PageEvent } from "@/utilities/schemas/visits"
 import type { VisitorMode } from "@/utilities/visitors"
 import type { Locate } from "./location"
 import { summarizeVisits } from "./summarize"
+import { markTeamVisits, wasTeams } from "./team"
 import {
     addressToKeep,
     anonymousVisitor,
@@ -67,6 +68,12 @@ export type PageVisit = {
          */
         user_id: string | null
         /**
+         * Whether one of the team has logged in on this browser, by its
+         * `visitor_team` cookie (cookies.ts), logged in now or not: the
+         * team's too
+         */
+        team_browser: boolean
+        /**
          * For their country, kept on their visit when they're remembered,
          * and to count them when they aren't
          */
@@ -89,8 +96,12 @@ export type PageVisit = {
  * A remembered visitor's events are kept under their ID, with whoever is
  * logged in, and their visit with their IP address. One who isn't is kept
  * under the day's hash, with no user and no address. Either's visit is the
- * team's (`team`) once one of the team is logged in for a batch of it, so
- * a report can leave the business's own people out. Nobody's User-Agent
+ * team's (`team`), and every visit kept under their ID or hash before it,
+ * once one of the team is logged in for a batch of it, or has ever logged
+ * in on the browser, by its cookie or a visit of theirs kept under the
+ * same ID, so a report can leave the business's own people out: `team` in
+ * the answer, which the route keeps in the browser's `visitor_team`
+ * cookie. Nobody's User-Agent
  * is kept: their country, and what they're on, are read as the visit
  * starts. A bot's events are answered and dropped, and so are events more
  * than a week old.
@@ -108,8 +119,12 @@ export async function recordVisit(
         visitor
     })
     if (browser === null) {
-        return { kept: 0, remembered: false, ask: false }
+        return { kept: 0, remembered: false, ask: false, team: false }
     }
+    // Whether one of the team sent it, logged in now or on this browser
+    // before, remembered or not: it says only that, never who, so it's
+    // kept beside the hash too
+    const team_now = visitor.user_id !== null || visitor.team_browser
     const answer = { remembered: remembered_id !== null, ask }
 
     // Each event's time by the server's clock: the browser's, less how far
@@ -130,7 +145,7 @@ export async function recordVisit(
                 one.occurred_at.getTime() - other.occurred_at.getTime()
         )
     if (timed.length === 0) {
-        return { kept: 0, ...answer }
+        return { kept: 0, ...answer, team: team_now }
     }
 
     const visitor_id =
@@ -143,16 +158,17 @@ export async function recordVisit(
     // day's hash, which either beside it would undo
     const user_id = remembered_id === null ? null : visitor.user_id
     const ip_address = remembered_id === null ? null : addressToKeep(visitor.ip)
-    // Whether one of the team sent it, remembered or not: it says only
-    // that, never who, so it's kept beside the hash too
-    const team = visitor.user_id !== null
 
-    await database.transaction(async (transaction) => {
+    const team = await database.transaction(async (transaction) => {
         // One visitor's batches in turn, so two that arrive together, like
         // two tabs', join one visit rather than each starting its own
         await transaction.execute(
             sql`select pg_advisory_xact_lock(${VISITOR_LOCK}, hashtext(${visitor_id}))`
         )
+        // The team's too when one of them was ever on a visit kept under
+        // this ID, like a browser that logged in before its cookie was
+        // set: the visitor is one of the team's browsers
+        const team = team_now || (await wasTeams(transaction, visitor_id))
 
         // Their latest visit, which the first of these events joins when
         // the two are 30 minutes apart or less, and it holds fewer events
@@ -242,26 +258,20 @@ export async function recordVisit(
                     )
                 )
         }
-        // A visit one of the team was logged in during, however it began,
-        // which is the team's for good, though they log out
-        if (latest !== undefined && joins_latest && team) {
-            await transaction
-                .update(analytics_visits)
-                .set({ team })
-                .where(
-                    and(
-                        eq(analytics_visits.id, latest.id),
-                        eq(analytics_visits.team, false)
-                    )
-                )
+        // One of the team's browsers: every visit kept under it is the
+        // team's for good, however it began and though they log out, and
+        // so is everything it did as a visitor before they logged in
+        if (team) {
+            await markTeamVisits(transaction, visitor_id)
         }
         await transaction.insert(analytics_events).values(rows)
         await summarizeVisits(transaction, [
             ...(latest !== undefined && joins_latest ? [latest.id] : []),
             ...started.map((visit) => visit.id)
         ])
+        return team
     })
-    return { kept: timed.length, ...answer }
+    return { kept: timed.length, ...answer, team }
 }
 
 // How many events `visit_id` holds, counted no further than the most a

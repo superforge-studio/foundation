@@ -221,10 +221,15 @@ it.
 | ----------------- | ------------------------------------------------- | ------------------------------------------ |
 | `visitor`         | Their lasting ID, a UUID                          | `/api/visits`, for a visitor it remembers  |
 | `visitor_consent` | `given` or `declined`: their answer to the banner | `/api/visits/consent`, when they answer it |
+| `visitor_team`    | `team`: one of the team has logged in here        | `/api/auth/verify`, and each team's batch  |
 
-Both are `HttpOnly`, `SameSite=Lax`, `Path=/`, for 400 days (the longest
+All three are `HttpOnly`, `SameSite=Lax`, `Path=/`, for 400 days (the longest
 Chrome keeps one) from when they were last set, and `Secure` everywhere
 but plain http on this computer or a dev server (`backend/visits/cookies.ts`).
+`visitor_team` is set whatever the site remembers of its visitors, since
+it says nothing of a visitor: only that the browser is the business's
+own, whose visits, logged out as much as in, every report leaves out
+(`backend/visits/README.md`, "The team's own").
 
 **The banner** (`components/site/consent-banner.tsx`, drawn by the root
 route on every page, the dashboard's too) shows when the server's latest
