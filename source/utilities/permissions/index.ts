@@ -17,7 +17,8 @@ const FOUNDATION_AREAS = {
     team: "The team, as auth/app.ts lists them",
     workflows: "Workflows and their runs",
     jobs: "Jobs, which change many rows at once",
-    files: "Your files, and the folders the app keeps in the bucket"
+    files: "Your files, and the folders the app keeps in the bucket",
+    settings: "Live settings, which the app reads while it runs"
 } as const
 
 /**

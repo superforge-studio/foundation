@@ -6,12 +6,14 @@ import type { ApiEnvironment } from "@/backend/context"
 import { standInInfra } from "@/backend/infra"
 import { testLive } from "@/backend/live/tests/support/listener"
 import { keptPushes } from "@/backend/push/tests/support/kept"
+import { LiveValues } from "@/backend/settings/values"
 import type { Locate } from "@/backend/visits/location"
 import { queuedRuns } from "@/backend/workflows/tests/support/queued"
 import { recordedWorkflows } from "@/backend/workflows/tests/support/recorded"
 import { Storage } from "@/database/storage"
 import { testDatabase } from "@/database/tests/support/database"
 import { memoryStore } from "@/database/tests/support/storage"
+import { LIVE_SETTINGS } from "@/utilities/settings/live"
 import type { VisitorMode } from "@/utilities/visitors"
 import { appTestVariables } from "./app"
 
@@ -39,7 +41,9 @@ const NOWHERE: Locate = () => null
  * test logs someone in, visitors remembered as the template ships (`remember`), none of them
  * placed, no webhook sources, notifications kept rather than sent to a
  * push service (`pushed`), a listener for the app's changes on the test's
- * database (live/tests/support/listener.ts), and this app's own stand-ins (./app.ts): what a route's test calls, through the typed client
+ * database (live/tests/support/listener.ts), the live settings this app
+ * lists, with values of the test's own, read from its database rather than
+ * the server's memory (`live_settings`, settings/values.ts), and this app's own stand-ins (./app.ts): what a route's test calls, through the typed client
  * (`client.api.health.$get()`), or `api.request(path)` for a path no route
  * declares. Anything in `replacing` goes on `context` in place of the
  * test's own. Call it inside a test.
@@ -68,6 +72,7 @@ export async function testApi(
         webhook_sources: replacing.webhook_sources ?? [],
         push: replacing.push ?? pushes.send,
         live: replacing.live ?? testLive(database),
+        live_settings: replacing.live_settings ?? new LiveValues(LIVE_SETTINGS),
         ...own.variables
     }
     const api = apiWith(() => variables)

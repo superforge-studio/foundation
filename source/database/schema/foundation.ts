@@ -23,6 +23,7 @@ import {
 import { API_TOKEN_SCOPES } from "../../utilities/schemas/api-tokens"
 import { FILE_STATES } from "../../utilities/schemas/files"
 import { USER_SLUG_PATTERN } from "../../utilities/schemas/users"
+import { SETTING_CHANGE_THROUGH } from "../../utilities/settings/live"
 import { DEVICES, EVENT_SOURCES } from "../../utilities/visitors"
 import { WEBHOOK_OUTCOMES } from "../../utilities/webhooks"
 import { id, oneOf, timestamp } from "../columns"
@@ -410,6 +411,45 @@ export const analytics_events = pgTable(
             .on(table.user_id)
             .where(sql`${table.user_id} is not null`),
         oneOf("analytics_events_source_check", table.source, EVENT_SOURCES)
+    ]
+)
+
+// Each change to a live setting (utilities/settings/live/,
+// backend/settings/), as it was made: never updated or deleted, so the
+// table is each setting's history, and its newest row by `key` is its value.
+// Going back to an earlier value, or to the default, is a new row.
+export const setting_changes = pgTable(
+    "setting_changes",
+    {
+        id: id(),
+        // The setting's key, as the code lists it (`claude_model`). A row
+        // for a key the code no longer lists stays, and is read by nothing
+        key: text().notNull(),
+        // Its value from then on, as JSON, checked against the setting's
+        // schema as it's set and as it's read; null when it went back to
+        // its default
+        value: jsonb(),
+        // Who changed it, one of the team, null only once their row is gone
+        user_id: uuid().references(() => users.id, { onDelete: "set null" }),
+        // How: in a browser, by Claude, or with an API token
+        // (`SETTING_CHANGE_THROUGH`, utilities/settings/live/)
+        through: text({ enum: SETTING_CHANGE_THROUGH }).notNull(),
+        // Why, when they said
+        note: text(),
+        changed_at: timestamp().notNull().defaultNow()
+    },
+    (table) => [
+        oneOf(
+            "setting_changes_through_check",
+            table.through,
+            SETTING_CHANGE_THROUGH
+        ),
+        // A setting's newest change, and its history, newest first
+        index("setting_changes_key_changed_at_index").on(
+            table.key,
+            table.changed_at
+        ),
+        index("setting_changes_user_id_index").on(table.user_id)
     ]
 )
 

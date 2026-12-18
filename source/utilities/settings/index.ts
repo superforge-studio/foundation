@@ -11,7 +11,9 @@ import { APP_SETTINGS } from "./app"
 // part reads its own (like `KEEP_EVENTS_FOR`, backend/visits/prune.ts)
 // from `SETTINGS`, both sides alike. Every length of time is in
 // milliseconds, written with `DAY` (primitives/durations.ts), like
-// `90 * DAY`.
+// `90 * DAY`. These change only with a pull request; what the app reads
+// while it runs, changed at once with no deploy, is a live setting
+// (./live/), which none of these is.
 
 /** Every setting there is, and what it does. */
 export type Settings = {
