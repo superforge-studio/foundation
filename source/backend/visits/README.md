@@ -15,10 +15,10 @@ and anything that reads them queries two tables.
 No screen shows them as the template ships. To look, ask the database:
 production's in the Postgres service's Data tab on Railway
 (`workbench/writing-code.md`, "By hand"), and a dev server's like this,
-leaving the team's own visits out:
+leaving the team's own visits out, and the robots' ("Robots", below):
 
 ```bash
-pnpm database:sql "select country, count(*) as visits from analytics_visits where started_at > now() - interval '30 days' and not team group by country order by visits desc"
+pnpm database:sql "select country, count(*) as visits from analytics_visits where started_at > now() - interval '30 days' and not team and not robot group by country order by visits desc"
 ```
 
 ## A page's events: `POST /api/visits`
@@ -148,6 +148,7 @@ whatever order they arrived in:
 | `started_at`, `ended_at`                                              | Its first event and its last. How long it lasted is `ended_at - started_at`                                        |
 | `views`, `clicks`                                                     | How many pages it viewed, and links and buttons it clicked                                                         |
 | `bounced`                                                             | One page viewed at most, and nothing clicked                                                                       |
+| `robot`                                                               | A robot's, by what it did, which every report leaves out ("Robots", below)                                         |
 | `landing_path`, `exit_path`                                           | The first page it viewed, and the last                                                                             |
 | `referrer`                                                            | The other site's hostname, as the landing said                                                                     |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` | The campaign in the landing's address                                                                              |
@@ -166,6 +167,51 @@ click ID. Meta's (`fbclid`) rides on every tap out of Facebook and
 Instagram, a post's as much as an ad's, so `meta` says only that the
 visit came from one of them. A Meta ad is told apart by the `utm_` tags
 on its link, as any tagged link is.
+
+## Robots
+
+`isbot` drops a bot that says what it is, but a headless browser says
+it's Chrome: it loads a page, runs its script, sends a `view` and
+whatever the page sends as it loads, and is gone in a fraction of a
+second, never sending a `leave`. Counted, a few of those a day turn a
+small site's visits, bounces and time on the site into noise. **A visit
+is a robot's when it lasted under a second and nothing in it was a
+person's** (`robots.ts`):
+
+| A person's, which makes the visit theirs                    | Not, by itself                                     |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| A `leave` whose `visible_ms` is more than 0                 | A `view`, and a `leave` with no time visible       |
+| A `click`, `rage-click` or `dead-click`                     | An `error`                                         |
+| Any event of the app's own (`track()`), like `form-started` | One the app lists as sent by itself, in `./app.ts` |
+| Lasting a second or more, from its first event to its last  |                                                    |
+
+A page sends its `leave` as it's hidden, with how long it was visible,
+so a person who lands and is gone in half a second still has one: only a
+page that was never seen, or never left, has none.
+
+- **It's decided as a visit is counted, never as it's kept.** A robot's
+  events are kept as anyone's, and its visit with them, marked `robot`,
+  which `summarize.ts` works out with the rest, so nothing is thrown away
+  and a rule that changes can be worked out again.
+- **Every report leaves them out**, beside the team's: `where not team
+  and not robot`, or `BY_PEOPLE` from `robots.ts` in Drizzle, for visits,
+  bounces, time on the site and funnels alike, and for a report over the
+  events of the visits. A report that shows how much the site is hit by
+  robots counts `BY_ROBOTS` in the same window, beside the people.
+- **A visit still open reads as a robot's until its `leave` comes**, since
+  a person still on the first page has sent only its `view`. As the page
+  is left, the `leave` arrives, the visit is worked out again and it
+  counts. A report of a window that's over is right once its pages are
+  closed; one of what's happening now counts `byPeopleOrOpen(since)`,
+  every visit with an event since `since` whatever it looks like so far,
+  a robot's among them until `since` passes it.
+- **An event of the app's own that a page sends as it loads**, with
+  nobody doing anything, like a form's `form-loaded`, is listed in
+  `app.ts`'s `APP_UNPROMPTED_EVENTS`; otherwise a robot that sends it
+  counts as a person.
+- **Visits kept before the rule** are marked by the `find-robot-visits`
+  job (`jobs.ts`, `backend/jobs/`), which works out again every visit that
+  lasted under a second, 500 at a time: its dry run says how many.
 
 ## The server's events: `recordEvents`
 
@@ -275,6 +321,12 @@ goes null).
 - `visitors.ts`: whom the site remembers, and the day's hash, with its
   salt in the bucket.
 - `summarize.ts`: a visit worked out from its events.
+- `robots.ts`: which visits are a robot's, and what a report counts:
+  `BY_PEOPLE`, `BY_ROBOTS` and `byPeopleOrOpen`.
+- `app.ts`: this app's own events a page sends by itself, which don't
+  make a visit a person's.
+- `jobs.ts`: `find-robot-visits`, which marks the robots' visits kept
+  before the rule.
 - `browsers.ts`: a bot, or what a visitor is on, from their `User-Agent`.
 - `location.ts`: a visitor's country from their address, and where GDPR
   applies.

@@ -1,4 +1,5 @@
 import { pruneSessions } from "@/backend/auth/jobs"
+import { findRobotVisits } from "@/backend/visits/jobs"
 import { APP_JOBS } from "./app"
 import type { Job } from "./define"
 
@@ -9,4 +10,4 @@ import type { Job } from "./define"
  * this app's own, which are listed in ./app.ts (`APP_JOBS`), never here.
  * One that has shipped stays until no run of it is left.
  */
-export const JOBS: Job[] = [pruneSessions, ...APP_JOBS]
+export const JOBS: Job[] = [pruneSessions, findRobotVisits, ...APP_JOBS]

@@ -1,0 +1,1 @@
+ALTER TABLE "analytics_visits" ADD COLUMN "robot" boolean DEFAULT false NOT NULL;

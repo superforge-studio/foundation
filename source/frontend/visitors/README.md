@@ -45,6 +45,13 @@ instead, which no script can read (below).
 | `dead-click` | A click on what looks clickable that did nothing within a second: once for that second's clicks                   | What a `click` says, and `clicks`, how many                                                                                                                                                                                                                                                                                                                                        |
 | `error`      | An uncaught error, a rejected promise, or an image, a script or a stylesheet that didn't load, ten a page at most | `kind`: `error`, `rejection` or `resource`; `message`; and where: `source`, `line`, `column`                                                                                                                                                                                                                                                                                       |
 
+A `leave`'s `visible_ms` is also what tells a person from a headless
+browser, which never sends one: a visit under a second with no time
+visible, no click and none of the app's own events a person does is a
+robot's, kept and left out of every report (`backend/visits/README.md`,
+"Robots"). An event of the app's own that the page sends as it loads,
+with nobody doing anything, is listed there too.
+
 Each has its page's path and when it happened, and nothing of who the
 visitor is: the server adds that, and works out their visits itself, a
 new one after 30 minutes with nothing happening. A page whose tab is
