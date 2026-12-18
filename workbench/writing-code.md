@@ -863,13 +863,20 @@ on it.
 ## The verification loop
 
 ```bash
-pnpm format       # biome: format, lint, organize imports
-pnpm typecheck    # tsc --noEmit, with 4 GB of heap for a large copy
-pnpm test         # vitest, in Node, against the checkout's own Postgres
-pnpm dev          # http://localhost:3000
-pnpm smoke-test   # the build (pnpm build first), migrated, started and probed as Railway runs it
-pnpm check        # exactly what CI runs, its parts side by side (workbench/scripts/check.sh)
+pnpm format                          # biome: format, lint, organize imports
+pnpm typecheck                       # tsc --noEmit, with 4 GB of heap for a large copy
+pnpm database:check                  # when the change has a migration
+pnpm exec vitest run <file>          # the one test file you're writing, alone
+pnpm dev                             # http://localhost:3000
 ```
+
+That's the whole loop on the machine you're working on. The rest of the
+full check, `pnpm check` (`workbench/scripts/check.sh`: the whole
+`pnpm test`, the upgrade test, `pnpm build` and `pnpm smoke-test`), runs
+only on CI, on every push to a PR: push, and CI's `check` is the gate
+(`AGENTS.md`, "Before Committing, And Before Shipping"). A local test
+that fails under load, timing out or failing by the hundred, is the
+machine, not the code.
 
 **Tests** are `*.test.ts` files under `source/`, run by vitest in Node with
 `vitest.config.ts` (not `vite.config.ts`, whose plugins build the app). Put

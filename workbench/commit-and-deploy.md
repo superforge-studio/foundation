@@ -35,13 +35,19 @@ the ruleset: CI runs and Railway deploys the same without it.
 
 ## The two gates
 
-- **Local commit:** `pnpm format`, plus `pnpm typecheck` if code changed.
-- **Push or PR:** `pnpm format && pnpm check`. `pnpm check` is exactly what
-  CI runs, its parts side by side as CI's jobs run them: biome in read-only
-  mode, the migration check, the typecheck, the tests against the
-  checkout's own Postgres with the upgrade test, the production build with
-  its prerender, and the smoke test (`workbench/scripts/check.sh`). Run it before you push
-  rather than finding out from CI.
+- **Local commit or push:** `pnpm format && pnpm typecheck`, plus
+  `pnpm database:check` when the change has a migration. That's all that
+  runs on the machine you're working on (`AGENTS.md`, "Before Committing,
+  And Before Shipping"): never `pnpm check`, `check.sh`, `pnpm build`,
+  `pnpm smoke-test`, `pnpm database:upgrade-test` or the whole `pnpm test`,
+  only the one test file you're writing, alone.
+- **The PR:** CI's `check`. It runs `pnpm check`, exactly, its parts side
+  by side as its jobs: biome in read-only mode, the migration check, the
+  typecheck, the tests against a Postgres of the runner's own with the
+  upgrade test, the production build with its prerender, and the smoke
+  test (`workbench/scripts/check.sh`). Push, and when it fails, read the
+  failing job's log (`gh run view <id> --log-failed`), fix that, and push
+  again.
 
 ## CI and deploys
 
@@ -378,8 +384,8 @@ ruleset, from its file, and Dependabot's alerts and security fixes
    ("CI and deploys", "A push whose run fails"), since the re-run alone
    deploys nothing.
 
-Nothing for cloud agents: an agent needs no credential to develop, test or
-run `pnpm check`, since `pnpm dev` and the tests run against the checkout's
+Nothing for cloud agents: an agent needs no credential to develop or
+test, since `pnpm dev` and the tests run against the checkout's
 own Postgres, which `pnpm install` brings.
 
 ## Domains
