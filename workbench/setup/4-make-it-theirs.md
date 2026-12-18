@@ -220,8 +220,11 @@ start with, and why, and leave the choice to them.
 ## Ship it
 
 ```bash
-pnpm format && pnpm check
+pnpm format && pnpm typecheck
 ```
+
+The full check runs on CI once it's pushed, never here (`AGENTS.md`,
+"Before Committing, And Before Shipping").
 
 Then look at the home page, the login page and the admin, logged in as
 the owner, on a computer's width and a phone's, in light and dark, against

@@ -112,8 +112,8 @@ change.
   files instead, and this codebase generates its own migration from it (step 4).
 - **`source/frontend/routeTree.gen.ts`**: TanStack Router writes it from
   the routes, so a copy that has pages of its own would only conflict on
-  it. `pnpm build` writes it again, with the release's routes and the
-  copy's (step 4).
+  it. `pnpm dev` writes it again as it starts, with the release's routes
+  and the copy's (step 4).
 - **What a copy never keeps**: every path the template's
   `.superforge/template-only` lists, read from the release being applied,
   so a list a later release grows applies to it: what only the template
@@ -247,8 +247,11 @@ Four files have a rule of their own, since every copy has changed them:
 Then, before the next release:
 
 1. `pnpm install`, which brings `pnpm-lock.yaml` up to date, then
-   `pnpm build`, which writes `source/frontend/routeTree.gen.ts` again
-   from the routes, the release's new ones among them.
+   `pnpm dev`, stopped once it's up, which writes
+   `source/frontend/routeTree.gen.ts` again from the routes, the
+   release's new ones among them. Never `pnpm build` here: the build,
+   like the rest of the full check, runs on CI (`AGENTS.md`, "Before
+   Committing, And Before Shipping").
 2. If the release flags **Schema**, generate this codebase's migration
    for it, named for what it changed, then add any SQL the notes give
    (or put it in a migration of its own, made with `--custom`). Read the
@@ -262,7 +265,7 @@ Then, before the next release:
    asking on a terminal, which an agent's shell may not have. Answer from
    the notes, in a terminal the owner runs it in if need be, never by
    guessing: a rename answered as new drops the old one's data.
-   `pnpm check` fails while `schema.ts` has a change no migration holds
+   `pnpm database:check` fails while `schema.ts` has a change no migration holds
    (`workbench/scripts/check-migrations.sh`), so a Schema flag that was
    missed is caught there.
 3. Check that `.superforge/superforge.json` says the release's version,
@@ -281,11 +284,12 @@ start again from step 1 for the releases after it.
 ## 5. Check it, and open the PR
 
 ```bash
-pnpm format && pnpm check
+pnpm format && pnpm typecheck
 ```
 
-`pnpm check` runs the upgrade test, which applies the update's migrations
-over `main`'s on a database with rows in it. Then run `pnpm dev` and look
+Plus `pnpm database:check` when the update has a migration. That's all
+that runs locally: the rest of the full check runs on CI (`AGENTS.md`,
+"Before Committing, And Before Shipping"). Then run `pnpm dev` and look
 at whatever the notes say changed. Push the branch and open the PR
 (`commit-and-deploy.md`, "Pull requests"), titled like `template: v1.0.0
 to v1.2.0`, and say in its body, for each release: what it brings, in a

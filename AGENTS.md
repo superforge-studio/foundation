@@ -90,12 +90,11 @@ Directory-level `README.md` files own the deep context. Read one before changing
 
 ## Before Committing, And Before Shipping
 
-**A local commit is a checkpoint**: `pnpm format`, plus `pnpm typecheck` if you touched code.
+**The full check runs only on GitHub, never on the machine you're working on.** CI runs it on every push to a pull request anyway, and on a laptop it's heavy: the tests make a database each, the build and its smoke test start the whole server, and sessions running it side by side can run a machine out of open files.
 
-**A push or a PR runs the full gate:**
+- **Before a commit or a push**: `pnpm format && pnpm typecheck`, plus `pnpm database:check` when the change has a migration. `pnpm format` is biome, the lint as well as the formatting.
+- **Never run locally** `pnpm check`, `workbench/scripts/check.sh`, `pnpm build`, `pnpm smoke-test`, `pnpm database:upgrade-test` or the whole `pnpm test`. The one test file you're writing is fine, run alone: `pnpm exec vitest run <file>`.
+- **Then push, and CI's `check` is the gate.** It's exactly `pnpm check`, its parts side by side as CI's jobs (biome, the migration check, the typecheck, the tests against Postgres with the upgrade test, the build with its prerender, and the smoke test of the build). When it fails, read the failing job's log (`gh run view <id> --log-failed`), fix that, and push again.
+- **A local test that fails under load is the machine, not the code**: tests timing out at 5000 ms, hundreds failing at once, or `ENFILE`. Don't rerun it locally: push, and let CI decide.
 
-```bash
-pnpm format && pnpm check
-```
-
-`pnpm check` is exactly what CI runs, its parts side by side as CI's jobs run them (biome, the migration check, the typecheck, the tests against Postgres with the upgrade test, the build with its prerender, and the smoke test of the build). The tests start the checkout's own Postgres, which `pnpm install` brought. Merging to `main` deploys to production. Everything else about shipping lives in `workbench/commit-and-deploy.md`.
+Merging to `main` deploys to production. Everything else about shipping lives in `workbench/commit-and-deploy.md`.
