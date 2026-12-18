@@ -15,6 +15,7 @@ import {
 } from "@/utilities/schemas/files"
 import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { changeFile, changeFolder, finishUpload } from "./change"
 import { createFolder, startUpload } from "./create"
@@ -62,26 +63,43 @@ const UPLOAD_FORM_SECONDS = (15 * MINUTE) / 1000
 export const fileRoutes = new Hono<ApiEnvironment>()
     // The top of the bucket: each kind with how it shows, and the folders
     // no kind claims, which nothing in the code reads
-    .get("/files/kinds", permitted("files"), async (context) => {
-        const kinds = context.var.storage.kinds.map((kind) => ({
-            folder: kind.folder,
-            ...kind.shown
-        }))
-        const unclaimed = await context.var.storage.unclaimed()
-        return context.json({ kinds, unclaimed }, 200)
-    })
+    .get(
+        "/files/kinds",
+        described(
+            "The top of the bucket: each kind of file the app keeps, with how it shows, and the folders no kind claims."
+        ),
+        permitted("files"),
+        async (context) => {
+            const kinds = context.var.storage.kinds.map((kind) => ({
+                folder: kind.folder,
+                ...kind.shown
+            }))
+            const unclaimed = await context.var.storage.unclaimed()
+            return context.json({ kinds, unclaimed }, 200)
+        }
+    )
 
     // What's in Trash, which the `empty-trash` workflow empties of what's
     // been there as long as it's kept, each hour (workflows.ts)
-    .get("/files/trash", permitted("files"), async (context) => {
-        const trash = await listTrash(context.var.database)
-        return context.json(trash, 200)
-    })
+    .get(
+        "/files/trash",
+        described(
+            "What's in Trash, emptied for good once it's been there as long as the app keeps it."
+        ),
+        permitted("files"),
+        async (context) => {
+            const trash = await listTrash(context.var.database)
+            return context.json(trash, 200)
+        }
+    )
 
     // A folder of Your files, or `root` for the top: the folders above it,
     // and its folders and files
     .get(
         "/files/folders/:folder_id",
+        described(
+            "A folder of Your files, or `root` for the top: the folders above it, and its folders and files."
+        ),
         permitted("files"),
         validated("param", place_path),
         async (context) => {
@@ -100,6 +118,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
 
     .post(
         "/files/folders",
+        described("Makes a folder of Your files."),
         permitted("files"),
         validated("json", folder_creation),
         async (context) => {
@@ -130,6 +149,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // A folder renamed, or moved into another, or both
     .patch(
         "/files/folders/:folder_id",
+        described(
+            "Renames a folder of Your files, or moves it into another, or both."
+        ),
         permitted("files"),
         validated("param", folder_path),
         validated("json", folder_change),
@@ -171,6 +193,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // A folder to Trash, with everything in it, and back
     .delete(
         "/files/folders/:folder_id",
+        described("Moves a folder to Trash, with everything in it."),
         permitted("files"),
         validated("param", folder_path),
         async (context) => {
@@ -185,6 +208,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     )
     .post(
         "/files/folders/:folder_id/restore",
+        described("Brings a folder back from Trash."),
         permitted("files"),
         validated("param", folder_path),
         async (context) => {
@@ -211,6 +235,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // key, type and size, or, in a dev server, to the route below
     .post(
         "/files/uploads",
+        described(
+            "Starts an upload: the file's row, and where its bytes go, straight to the bucket on a form, or, in a dev server, PUT /api/files/uploads/:file_id. Finish it with POST /api/files/uploads/:file_id/done."
+        ),
         permitted("files"),
         validated("json", upload_start),
         async (context) => {
@@ -265,6 +292,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // nothing; the API's own limit doesn't reach this route (index.ts)
     .put(
         "/files/uploads/:file_id",
+        described(
+            "A file's bytes, to the server itself, where a dev server sends an upload; 404 where the bucket takes them."
+        ),
         permitted("files"),
         validated("param", file_path),
         async (context, next) => {
@@ -320,6 +350,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // An upload's bytes are in: the file shows from now on
     .post(
         "/files/uploads/:file_id/done",
+        described(
+            "Says an upload's bytes are in, so the file shows from now on."
+        ),
         permitted("files"),
         validated("param", file_path),
         async (context) => {
@@ -360,6 +393,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // a folder in it a listing gave (`under`)
     .get(
         "/files/kept/:folder",
+        described(
+            "A folder the app keeps for itself, a page at a time: its top, or a folder in it a listing gave (`under`)."
+        ),
         permitted("files"),
         validated("param", kept_path),
         validated("query", kept_listing),
@@ -408,6 +444,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // download, or with `inline`, shown in place
     .get(
         "/files/kept/:folder/download",
+        described(
+            "One of a kept folder's files, by the path its listing gave: a download, or with `inline`, shown in place."
+        ),
         permitted("files"),
         validated("param", kept_path),
         validated("query", kept_file),
@@ -437,6 +476,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // One of Your files: a download, or with `inline`, shown in place
     .get(
         "/files/:file_id/download",
+        described(
+            "One of Your files: a download, or with `inline`, shown in place."
+        ),
         permitted("files"),
         validated("param", file_path),
         validated("query", inline_query),
@@ -465,6 +507,9 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // in, for sending to someone outside the team
     .post(
         "/files/:file_id/link",
+        described(
+            "A link to one of Your files that works for a week without logging in, to send to someone outside the team."
+        ),
         permitted("files"),
         validated("param", file_path),
         async (context) => {
@@ -501,6 +546,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // A file renamed, or moved into a folder, or both
     .patch(
         "/files/:file_id",
+        described("Renames a file, or moves it into a folder, or both."),
         permitted("files"),
         validated("param", file_path),
         validated("json", file_change),
@@ -528,6 +574,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     // A file to Trash, and back
     .delete(
         "/files/:file_id",
+        described("Moves a file to Trash."),
         permitted("files"),
         validated("param", file_path),
         async (context) => {
@@ -542,6 +589,7 @@ export const fileRoutes = new Hono<ApiEnvironment>()
     )
     .post(
         "/files/:file_id/restore",
+        described("Brings a file back from Trash."),
         permitted("files"),
         validated("param", file_path),
         async (context) => {

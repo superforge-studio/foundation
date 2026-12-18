@@ -151,6 +151,7 @@ matters:
     client.ts       the typed client the website calls the API with
     context.ts      what every route sees on its context
     failures.ts     the one failure shape: failure(), validated()
+    described.ts    described(): what a route does, for Claude's list_routes
     workflows/      DBOS, for background work (its README has the rules)
     infra/          Superforge Infra, the one wrapper for calling it
     auth/           logging in through Infra, the sessions, loggedIn and
@@ -249,8 +250,15 @@ an update: the pages and their look, `PRODUCT.md` and `DESIGN.md`.
   TanStack server function ([Headless](#headless)): Hono routes are plain
   HTTP, so a webhook, a script or an agent can reach them too.
 - **A new API endpoint** → a route in its feature's `routes.ts`, which
-  checks what comes in with `validated(target, schema)`
-  (`backend/failures.ts`), calls an operation, and answers. It reads the
+  says what it does with `described("…")` first among its handlers
+  (`backend/described.ts`), checks what comes in with
+  `validated(target, schema)` (`backend/failures.ts`), calls an
+  operation, and answers. Claude reads both through the MCP's
+  `list_routes` (`backend/mcp/README.md`, "The tools"): the description,
+  a sentence or two on what it answers or changes and anything its
+  input's shape doesn't say, and the JSON body and query the validators
+  check, shown as a line of TypeScript-like types, so an agent never
+  guesses what a route takes. It reads the
   database from `context.var.database`, never `appDatabase()` directly, so
   a test can hand it its own, and likewise `context.var.storage` and
   `context.var.workflows`. The browser calls it through the typed client

@@ -4,6 +4,7 @@ import { HTTPException } from "hono/http-exception"
 import type { ContentfulStatusCode } from "hono/utils/http-status"
 import type { z } from "zod"
 import { recordError, withoutValues } from "@/utilities/tracing"
+import { recordInput } from "./described"
 import { logMiss } from "./misses/log"
 
 // How every route fails, in the one shape the site, scripts and agents all
@@ -41,13 +42,14 @@ export function failure<
  * Input that doesn't fit is answered 400 with `invalid`, and what didn't
  * fit, field by field, so a form can say which. Every route checks its
  * input this way, with a schema from utilities/schemas/ when a form checks
- * the same.
+ * the same. What it checks is recorded for list_routes, which shows the
+ * schema to an agent (./described.ts).
  */
 export function validated<
     Target extends "json" | "param" | "query" | "form" | "header" | "cookie",
     Schema extends z.ZodType
 >(target: Target, schema: Schema) {
-    return zValidator(target, schema, (result, context) => {
+    const middleware = zValidator(target, schema, (result, context) => {
         if (!result.success) {
             return context.json(
                 {
@@ -65,6 +67,9 @@ export function validated<
             )
         }
     })
+    // So list_routes shows what the route takes (./described.ts)
+    recordInput(middleware, { target, schema })
+    return middleware
 }
 
 /**

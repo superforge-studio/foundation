@@ -4,6 +4,7 @@ import { COMMENT_BODY_LIMIT, page_comment } from "@/utilities/schemas/comments"
 import { loggedIn } from "../auth/logged-in"
 import { visitorUserAgent } from "../auth/visitor"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { findBoard } from "./board"
 
@@ -23,17 +24,24 @@ export const commentRoutes = new Hono<ApiEnvironment>()
     // nothing would keep one, on Infra's stand-in, with no key, a key Infra
     // refuses, or an Infra that doesn't answer, saying which and why
     // (./board.ts). The toolbar asks once a page, before it shows.
-    .get("/comments/board", loggedIn, async (context) => {
-        const found = await findBoard(
-            context.var.infra,
-            context.var.infra_using
-        )
-        if (found.ok) {
-            return context.json({ board: found.data }, 200)
-        } else {
-            return context.json({ board: null, why: found.error }, 200)
+    .get(
+        "/comments/board",
+        described(
+            "Where a comment filed with POST /api/comments goes: the board of the project on Infra, or null with why."
+        ),
+        loggedIn,
+        async (context) => {
+            const found = await findBoard(
+                context.var.infra,
+                context.var.infra_using
+            )
+            if (found.ok) {
+                return context.json({ board: found.data }, 200)
+            } else {
+                return context.json({ board: null, why: found.error }, 200)
+            }
         }
-    })
+    )
 
     // A comment, `{ body, path, title, element, viewport }`. Answers 201
     // with its ID once Infra has kept it, and the note it became on the
@@ -43,6 +51,9 @@ export const commentRoutes = new Hono<ApiEnvironment>()
     // page keeps what was written, so it can be sent again.
     .post(
         "/comments",
+        described(
+            "Files a comment on a page of the app to its board on Infra, answering its ID and the note it became."
+        ),
         bodyLimit({
             maxSize: COMMENT_BODY_LIMIT,
             onError: (context) =>

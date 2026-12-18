@@ -101,10 +101,10 @@ never handles a token.
 
 ## The tools
 
-| Tool          | What it does                                                                            |
-| ------------- | --------------------------------------------------------------------------------------- |
-| `list_routes` | The routes under `/api` a token of the person's can call: method, path, area and level  |
-| `call_api`    | Calls one, as the person, with a query and a JSON body, and answers its status and JSON |
+| Tool          | What it does                                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_routes` | The routes under `/api` a token of the person's can call, or those under `path`: each one's method, path, area and level, what it does, and the body and query it takes |
+| `call_api`    | Calls one, as the person, with a query and a JSON body, and answers its status and JSON                                                                                 |
 
 **A route is in the MCP the moment it says who may call it**, with
 nothing to register. `list_routes` reads the API's routes as it runs.
@@ -117,6 +117,30 @@ call it. `frontend/tests/headless.test.ts` fails a page that reaches the
 data any other way than the API: an import from `database/`, a value
 from `backend/` other than the typed client, or a TanStack server
 function. So nothing a screen shows is out of Claude's reach.
+
+**What a route says of itself is what `list_routes` shows under it**,
+each on a line of its own, so Claude never guesses what a route takes:
+
+```text
+PATCH /api/files/:file_id (files: write)
+  Renames a file, or moves it into a folder, or both.
+  body: { name?: string, folder_id?: uuid | null }
+```
+
+- **What it does** is the route's `described("…")`, first among its
+  handlers (`backend/described.ts`): a sentence or two on what it answers
+  or changes, and anything its input's shape doesn't say, like what an
+  empty body does. A route without one shows its line alone.
+- **What it takes** is what its `validated("json", …)` and
+  `validated("query", …)` check (`backend/failures.ts` records each
+  schema), as one line of TypeScript-like types (`schema-text.ts`): `?`
+  optional, a string's format by name (`uuid`, `email`, `date-time`),
+  a union's options with `|`. It says the shape, not the checks, which a
+  400's `issues` name. A schema with a title is shown by it below the
+  top, so a large or recursive one stays short
+  (`.meta({ title: "document, utilities/rich-text.ts" })`), and a field's
+  `.describe("…")` follows it in parentheses. The path's parts aren't
+  shown: the path names them.
 
 So every route a feature adds is a tool already. Changing many rows at
 once goes through a job (`backend/jobs/`): `GET /api/jobs`, then a dry

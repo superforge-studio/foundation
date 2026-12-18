@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { MOST_STEPS, shownRun, stepsBefore } from "./runs"
 
@@ -23,13 +24,21 @@ const steps_query = z.object({
  * its tables (engine.ts).
  */
 export const workflowRoutes = new Hono<ApiEnvironment>()
-    .get("/workflows/runs", permitted("workflows"), async (context) => {
-        const runs = await context.var.workflows.runs()
-        return context.json({ runs }, 200)
-    })
+    .get(
+        "/workflows/runs",
+        described(
+            "The latest workflow runs, newest first, with how each went."
+        ),
+        permitted("workflows"),
+        async (context) => {
+            const runs = await context.var.workflows.runs()
+            return context.json({ runs }, 200)
+        }
+    )
 
     .get(
         "/workflows/runs/:id",
+        described("One workflow run, with its steps."),
         permitted("workflows"),
         validated("param", run_path),
         async (context) => {
@@ -47,6 +56,9 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     // A page of a run's steps, for the ones its page leaves out
     .get(
         "/workflows/runs/:id/steps",
+        described(
+            "A page of a run's steps, for the ones the run's own answer leaves out."
+        ),
         permitted("workflows"),
         validated("param", run_path),
         validated("query", steps_query),
@@ -69,6 +81,9 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     // Runs a failed or canceled run again, from the step it stopped at
     .post(
         "/workflows/runs/:id/retry",
+        described(
+            "Runs a failed or canceled run again, from the step it stopped at."
+        ),
         permitted("workflows"),
         validated("param", run_path),
         async (context) => {

@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono"
 import { login_start, login_verify } from "@/utilities/schemas/auth"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { countAttempt, networkKey } from "../rate-limits/count"
 import { keptVisitorId, markTeam } from "../visits/cookies"
@@ -39,16 +40,20 @@ export const authRoutes = new Hono<ApiEnvironment>()
     // visitor: what every page asks, so the dashboard leaves out what
     // someone can't use; and whatever else the app says of whoever else
     // logs in (./others.ts)
-    .get("/auth/session", maybeLoggedIn, async (context) =>
-        context.json(
-            {
-                user: context.var.user,
-                permissions: context.var.permissions,
-                scopes: context.var.scopes,
-                ...(await OTHERS.session(context))
-            },
-            200
-        )
+    .get(
+        "/auth/session",
+        described("Who's logged in, and what they may do in each area."),
+        maybeLoggedIn,
+        async (context) =>
+            context.json(
+                {
+                    user: context.var.user,
+                    permissions: context.var.permissions,
+                    scopes: context.var.scopes,
+                    ...(await OTHERS.session(context))
+                },
+                200
+            )
     )
 
     // Emails the code, and a link to this app's /login when this is one of

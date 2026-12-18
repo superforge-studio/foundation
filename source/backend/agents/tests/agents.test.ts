@@ -541,6 +541,22 @@ describe("the MCP", () => {
         expect(routes).toContain("GET /api/users (team: read)")
         expect(routes).toContain("POST /api/jobs/:name (jobs: write)")
         expect(routes).toContain("GET /api/auth/session")
+        // Each with what it does, and the body and query it takes
+        expect(routes).toContain(
+            "PATCH /api/files/:file_id (files: write)\n  Renames a file, or moves it into a folder, or both.\n  body: { name?: string, folder_id?: uuid | null }"
+        )
+        expect(routes).toContain(
+            "GET /api/workflows/runs/:id/steps (workflows: read)\n  A page of a run's steps, for the ones the run's own answer leaves out.\n  query: { before?: number, limit?: number }"
+        )
+        // Narrowed to the routes under a path
+        const files = text(
+            await client.callTool({
+                name: "list_routes",
+                arguments: { path: "/api/files" }
+            })
+        )
+        expect(files).toContain("POST /api/files/folders (files: write)")
+        expect(files).not.toContain("/api/users")
         // What only a browser may call, or anyone may, isn't offered
         expect(routes).not.toContain("GET /api/account/sessions")
         expect(routes).not.toContain("POST /api/auth/start")

@@ -23,9 +23,11 @@ import {
     maybeLoggedIn,
     requirementOf
 } from "../auth/logged-in"
+import { descriptionOf, inputOf } from "../described"
 import { answerNotFound, answerUnexpected, tooLarge } from "../failures"
 import { API_BODY_LIMIT, api, type apiWith } from "../index"
 import { requestOrigin } from "../infra"
+import { schemaText } from "./schema-text"
 
 // The app's own MCP, at /admin/mcp (`MCP_PATH`, source/server.ts), which
 // Claude connects to
@@ -175,21 +177,35 @@ function registerTools(
         {
             title: "List the app's routes",
             description:
-                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, and the area and level it needs, when it's the business's rather than the person's own. call_api calls one. Routes only a person in a browser may call, and those with no login check at all, like starting a login, aren't listed.",
+                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, the area and level it needs, when it's the business's rather than the person's own, what it does, and the JSON body and query it takes, as TypeScript-like types (`?` optional, `uuid` a UUID string). call_api calls one. `path` narrows it to the routes under a path, like /api/users. Routes only a person in a browser may call, and those with no login check at all, like starting a login, aren't listed.",
+            inputSchema: {
+                path: z
+                    .string()
+                    .optional()
+                    .describe(
+                        "Only the routes whose path starts with this, like /api/users"
+                    )
+            },
             annotations: { readOnlyHint: true, openWorldHint: false }
         },
-        async () => {
+        async ({ path }) => {
             // Each route's handlers, by its method and path: a route is
             // listed when one of them names its area and the person's role
             // reaches it, or says it's someone's own (`loggedIn`,
             // `maybeLoggedIn`), and none of them is `inBrowser`, which no
             // token gets past
             const handlers = new Map<string, unknown[]>()
-            for (const { method, path, handler } of api.routes) {
+            for (const route of api.routes) {
                 // `ALL` is middleware for every method, never a route of its own
-                if (METHODS.some((each) => each === method)) {
-                    const key = `${method} ${path}`
-                    handlers.set(key, [...(handlers.get(key) ?? []), handler])
+                if (
+                    METHODS.some((each) => each === route.method) &&
+                    (path === undefined || route.path.startsWith(path))
+                ) {
+                    const key = `${route.method} ${route.path}`
+                    handlers.set(key, [
+                        ...(handlers.get(key) ?? []),
+                        route.handler
+                    ])
                 }
             }
             const routes: string[] = []
@@ -206,13 +222,22 @@ function registerTools(
                 } else if (requirement !== undefined) {
                     const level = requirement.level ?? levelFor(method)
                     if (allows(permissions, requirement.area, level)) {
-                        routes.push(`${key} (${requirement.area}: ${level})`)
+                        routes.push(
+                            routeText(
+                                `${key} (${requirement.area}: ${level})`,
+                                list
+                            )
+                        )
                     }
                 } else if (someones) {
-                    routes.push(key)
+                    routes.push(routeText(key, list))
                 }
             }
-            return text(routes.sort().join("\n"))
+            return text(
+                routes.length === 0
+                    ? "No route you may call is there"
+                    : routes.sort().join("\n")
+            )
         }
     )
 
@@ -293,3 +318,28 @@ function text(value: string): CallToolResult {
 
 /** The server's MCP, on its API */
 export const mcp = mcpWith(api)
+
+// A route as list_routes shows it: its line, then what it does and what
+// it takes, each on a line of its own under it, from its handlers
+// (../described.ts): its JSON body and query, never its path's parts,
+// which its path names
+function routeText(line: string, handlers: unknown[]) {
+    const lines = [line]
+    const description = handlers
+        .map((each) => descriptionOf(each))
+        .find((each) => each !== undefined)
+    if (description !== undefined) {
+        lines.push(`  ${description}`)
+    }
+    for (const target of ["json", "query"] as const) {
+        const input = handlers
+            .map((each) => inputOf(each))
+            .find((each) => each?.target === target)
+        if (input !== undefined) {
+            lines.push(
+                `  ${target === "json" ? "body" : "query"}: ${schemaText(input.schema)}`
+            )
+        }
+    }
+    return lines.join("\n")
+}
