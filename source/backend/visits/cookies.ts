@@ -9,7 +9,7 @@ import {
 } from "@/utilities/schemas/visits"
 import { secureCookie } from "../auth/logged-in"
 
-// What the app keeps on a visitor's browser, as two first-party cookies
+// What the app keeps on a visitor's browser, as three first-party cookies
 // its server sets, never a script: Safari deletes what a page's script
 // stores after a week without a visit, and a page here stores nothing.
 // Neither cookie is sent anywhere but this site, and a page's script can't
@@ -19,14 +19,17 @@ import { secureCookie } from "../auth/logged-in"
 // | ----------------- | ------------------------------ | ---------------------------------------- |
 // | `visitor`         | Their lasting ID, a UUID       | The site remembers them (record.ts)      |
 // | `visitor_consent` | `given` or `declined`          | They answer the banner                   |
+// | `visitor_team`    | `team`, and never who          | One of the team logs in on the browser   |
 
 const VISITOR = "visitor"
 const CONSENT = "visitor_consent"
+const TEAM = "visitor_team"
 
 /**
  * How long each lasts after it's set or renewed: 400 days, the longest
  * Chrome keeps a cookie. Each batch of a remembered visitor's events
- * renews `visitor`, so it lasts 400 days from their last visit.
+ * renews `visitor`, so it lasts 400 days from their last visit, and each
+ * of the team's renews `visitor_team`.
  */
 export const COOKIE_LIFETIME = 400 * DAY
 
@@ -111,4 +114,25 @@ export function keptConsent(context: Context) {
 /** Keeps what the visitor answered the banner in `visitor_consent`. */
 export function keepConsent(context: Context, consent: VisitorConsent) {
     setCookie(context, CONSENT, consent, cookieOptions(context))
+}
+
+/**
+ * Whether one of the team has logged in on this browser, by its
+ * `visitor_team` cookie: its visits are the team's, logged in or not.
+ */
+export function keptTeam(context: Context) {
+    return getCookie(context, TEAM) === "team"
+}
+
+/**
+ * Marks this browser as one the team logs in on, for good: set as one of
+ * them logs in (auth/routes.ts), and renewed with each batch of the team's
+ * events, whatever the site remembers of its visitors, since it says
+ * nothing of a visitor, only that this is the business's own. Logging out
+ * leaves it, so the visits after are the team's too. A browser that sets
+ * it itself only leaves its own visits out of the reports: it makes no one
+ * the team, and isn't counted any less against its network's day.
+ */
+export function markTeam(context: Context) {
+    setCookie(context, TEAM, "team", cookieOptions(context))
 }

@@ -82,15 +82,14 @@ What's kept of whoever sent a batch:
   as long as Railway keeps them (`source/tracing.ts`).
 - **Nothing of a bot**, by its `User-Agent` (`isbot`), or of a browser that
   sends none: the batch is answered and dropped.
-- **Whether it's the team's**: a visit is `team` once one of the team is
-  logged in for a batch of it, whether or not the site remembers them, and
-  stays the team's though they log out before it ends. It says only that,
-  never who, so it's kept beside the day's hash too: the team are the
-  business's own people, whose logins it keeps anyway, and a report of
-  the site's visitors leaves them out by it (`where not team`). Their
-  visits and events are kept as anyone's, for whatever looks at how the
-  team uses the site and the admin. A team member who's logged out is a
-  visitor like any other.
+- **Whether it's the team's**: a visit is `team` when it's one of the
+  team's browsers, logged in or not, whether or not the site remembers
+  them ("The team's own", below). It says only that, never who, so it's
+  kept beside the day's hash too: the team are the business's own
+  people, whose logins it keeps anyway, and a report of the site's
+  visitors leaves them out by it (`where not team`). Their visits and
+  events are kept as anyone's, for whatever looks at how the team uses
+  the site and the admin.
 
 An event's time is the browser's, corrected by how far its clock is off
 (the batch's `sent_at` against the server's clock), and never in the
@@ -112,6 +111,7 @@ counts one: an IPv4 address, or an IPv6 address's /64.
 | A network's day        | 20,000 (`PAGE_EVENTS_A_DAY`), a day from its first batch                 |
 | What a batch counts as | Its events, or its kilobytes when that's more (`batchCost`)              |
 | Not counted            | The team, logged in, and a bot, whose batch is dropped anyway            |
+| Counted                | A team's browser logged out, whose cookie anyone could set               |
 | Past it                | 429 `too-many`, with `Retry-After` and `retry_after`; nothing of it kept |
 | Logged                 | Once, as a network goes past, with nothing of who it is                  |
 
@@ -159,7 +159,7 @@ Beside them are who the visitor was (`visitor_id`, `anonymous`,
 `region`, `city`) and on what (`device`, `browser`, `os`), set as the
 visit starts. A visitor who logs in during a
 visit is on it from then on, and one of the team makes it the team's
-for good. `source/database/schema/foundation.ts` has every column.
+for good, with every other visit of their browser's. `source/database/schema/foundation.ts` has every column.
 
 `ad_network` says whose ad was clicked for every network but Meta: only
 an ad's click carries Google's, Microsoft's, TikTok's or LinkedIn's
@@ -212,6 +212,44 @@ page that was never seen, or never left, has none.
 - **Visits kept before the rule** are marked by the `find-robot-visits`
   job (`jobs.ts`, `backend/jobs/`), which works out again every visit that
   lasted under a second, 500 at a time: its dry run says how many.
+
+## The team's own
+
+**A browser one of the team has logged in on is the team's for good**,
+and so is everything it did on the site, before they logged in and after
+they log out: the owner trying the site's form logged out, to see what a
+visitor sees, would otherwise count as a visitor who asked for a call.
+
+- **As they log in**, `/api/auth/verify` sets the browser's
+  `visitor_team` cookie (`cookies.ts`), which says only `team`, for 400
+  days, whatever the site remembers of its visitors, since it says
+  nothing of a visitor, and marks the team's every visit kept under its
+  `visitor` cookie's ID (`markTeamVisits`, `team.ts`). Logging out leaves
+  the cookie.
+- **Each batch of a team's browser** is the team's: one of them logged in,
+  or the `visitor_team` cookie, or a visit of theirs kept under the same
+  ID or day's hash before, like a browser that logged in before the
+  cookie was (`wasTeams`). Its visit is kept as the team's, and so is
+  every other kept under the ID or hash (`markTeamVisits`), so a browser
+  the site doesn't remember has its day's visits marked by its first batch
+  logged in. The route sets the cookie again, so it lasts 400 days from
+  the team's last visit.
+- **Kept, never deleted**, as a robot's visit is: every report leaves it
+  out by `where not team`, and a report of how the team uses the site
+  reads it.
+- **Anyone can set the cookie themselves**, which leaves only their own
+  visits out of the reports: it logs no one in, and a batch with it is
+  counted against its network's day as anyone's.
+- **A browser the site doesn't remember** is the day's hash of its network
+  and `User-Agent`, so one of the team on it marks that day's visits from
+  the same network and browser, which the site counts as one visitor
+  anyway.
+- **Visits kept before a browser that logged in stayed the team's** are
+  marked by the `find-team-visits` job (`jobs.ts`, `backend/jobs/`), which
+  marks the team's every visit of a browser that has another of theirs,
+  500 at a time: its dry run says how many. A remembered browser's visits
+  join up across days by its ID; one the site doesn't remember, within
+  its day.
 
 ## The server's events: `recordEvents`
 
@@ -315,7 +353,8 @@ goes null).
   the banner's answer.
 - `limit.ts`: how much of the pages' events one network may send in a
   day.
-- `cookies.ts`: the `visitor` and `visitor_consent` cookies.
+- `cookies.ts`: the `visitor`, `visitor_consent` and `visitor_team`
+  cookies.
 - `record.ts`: `recordVisit`, a visitor's page events, each in its visit,
   and `recordEvents`, the server's own.
 - `visitors.ts`: whom the site remembers, and the day's hash, with its
@@ -325,8 +364,10 @@ goes null).
   `BY_PEOPLE`, `BY_ROBOTS` and `byPeopleOrOpen`.
 - `app.ts`: this app's own events a page sends by itself, which don't
   make a visit a person's.
+- `team.ts`: the team's browsers' visits, marked theirs.
 - `jobs.ts`: `find-robot-visits`, which marks the robots' visits kept
-  before the rule.
+  before the rule, and `find-team-visits`, the team's browsers' visits
+  kept before they stayed theirs.
 - `browsers.ts`: a bot, or what a visitor is on, from their `User-Agent`.
 - `location.ts`: a visitor's country from their address, and where GDPR
   applies.

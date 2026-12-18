@@ -72,6 +72,7 @@ function batch(
             id: VISITOR,
             consent: "unasked",
             user_id: null,
+            team_browser: false,
             ip: "203.0.113.9",
             user_agent: IPHONE,
             ...visitor
@@ -116,7 +117,12 @@ test("keeps a remembered visitor's events in a visit, with where they were and w
         context,
         batch([event("view", 2 * SECOND, "/pricing", { title: "Pricing" })])
     )
-    expect(answer).toEqual({ kept: 1, remembered: true, ask: false })
+    expect(answer).toEqual({
+        kept: 1,
+        remembered: true,
+        ask: false,
+        team: false
+    })
 
     const { visits, events } = await kept(context.database)
     expect(visits).toEqual([
@@ -355,7 +361,7 @@ test("an event's time is corrected for the browser's clock, and one a week old i
     // A batch with nothing left to keep is still answered
     expect(
         await recordVisit(context, batch([event("view", 8 * DAY, "/old")]))
-    ).toEqual({ kept: 0, remembered: true, ask: false })
+    ).toEqual({ kept: 0, remembered: true, ask: false, team: false })
 })
 
 test("a visitor who isn't remembered is kept under the day's hash, with no user or address", async () => {
@@ -369,7 +375,12 @@ test("a visitor who isn't remembered is kept under the day's hash, with no user 
             "never"
         )
     )
-    expect(answer).toEqual({ kept: 2, remembered: false, ask: false })
+    expect(answer).toEqual({
+        kept: 2,
+        remembered: false,
+        ask: false,
+        team: true
+    })
 
     const { visits, events } = await kept(context.database)
     expect(visits).toEqual([
@@ -398,13 +409,13 @@ test("a visitor who declined is asked nothing more, and one who hasn't answered 
             context,
             batch([event("view", MINUTE)], { consent: "declined" }, "ask")
         )
-    ).toEqual({ kept: 1, remembered: false, ask: false })
+    ).toEqual({ kept: 1, remembered: false, ask: false, team: false })
     expect(
         await recordVisit(
             context,
             batch([event("view", MINUTE)], { ip: "203.0.113.10" }, "ask")
         )
-    ).toEqual({ kept: 1, remembered: false, ask: true })
+    ).toEqual({ kept: 1, remembered: false, ask: true, team: false })
     expect(
         await recordVisit(
             context,
@@ -414,7 +425,7 @@ test("a visitor who declined is asked nothing more, and one who hasn't answered 
                 "ask"
             )
         )
-    ).toEqual({ kept: 1, remembered: true, ask: false })
+    ).toEqual({ kept: 1, remembered: true, ask: false, team: false })
 
     // Only the one who gave their consent is kept with their address
     const { visits } = await kept(context.database)
@@ -547,7 +558,7 @@ test("a bot's events, and a browser's that doesn't say what it is, are answered 
                 context,
                 batch([event("view", MINUTE)], { user_agent })
             )
-        ).toEqual({ kept: 0, remembered: false, ask: false })
+        ).toEqual({ kept: 0, remembered: false, ask: false, team: false })
     }
     expect(await kept(context.database)).toEqual({ visits: [], events: [] })
 })

@@ -3,6 +3,8 @@ import { login_start, login_verify } from "@/utilities/schemas/auth"
 import type { ApiEnvironment } from "../context"
 import { failure, validated } from "../failures"
 import { countAttempt, networkKey } from "../rate-limits/count"
+import { keptVisitorId, markTeam } from "../visits/cookies"
+import { markTeamVisits } from "../visits/team"
 import { listedByEmail, permissionsOf } from "./access"
 import { OTHERS } from "./app"
 import {
@@ -184,6 +186,7 @@ export const authRoutes = new Hono<ApiEnvironment>()
             }
             const { user, token, made_through } = logged_in.data
             setSessionCookie(context, token)
+            await markTeamBrowser(context)
             // How, so a login from a link someone made for them
             // (../users/routes.ts) can be told from one they started, and
             // one Claude or an API token made, by which
@@ -247,6 +250,30 @@ export const authRoutes = new Hono<ApiEnvironment>()
         clearSessionCookie(context)
         return context.json({ logged_out: true as const }, 200)
     })
+
+/**
+ * Marks the browser one of the team just logged in on as theirs for good
+ * (`visitor_team`), so the site's analytics leave out its visits, logged
+ * out as much as in, and marks the team's every visit it made as a visitor
+ * before, under the ID in its `visitor` cookie. A browser the site doesn't
+ * remember has only the day's hash, which its next batch of events marks
+ * (visits/record.ts). Never worth failing a login over: a database that
+ * can't mark them is logged, and the next batch marks them anyway.
+ */
+async function markTeamBrowser(context: Context<ApiEnvironment>) {
+    markTeam(context)
+    const visitor_id = keptVisitorId(context)
+    if (typeof visitor_id === "string") {
+        await markTeamVisits(context.var.database, visitor_id).catch(
+            (error: unknown) => {
+                console.error(
+                    "A browser's earlier visits couldn't be marked the team's as they logged in",
+                    { error }
+                )
+            }
+        )
+    }
+}
 
 /**
  * Why login failed, in Infra's words or its package's, as `cause`, for

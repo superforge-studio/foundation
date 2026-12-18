@@ -12,7 +12,9 @@ import {
     forgetVisitor,
     keepConsent,
     keptConsent,
-    keptVisitorId
+    keptTeam,
+    keptVisitorId,
+    markTeam
 } from "./cookies"
 import { countPageEvents } from "./limit"
 import { recordVisit } from "./record"
@@ -30,7 +32,8 @@ import { recordVisit } from "./record"
 export const visitRoutes = new Hono<ApiEnvironment>()
     // A batch of the page's events, `{ sent_at, events }`. Answers whether
     // the page asks the visitor, and sets, renews or clears their
-    // `visitor` cookie by whether the site remembers them. A database
+    // `visitor` cookie by whether the site remembers them, and marks one
+    // of the team's browsers as theirs (`visitor_team`). A database
     // that's down fails the batch (500), which the page sends again: it's
     // kept whole or not at all. A network past what a day allows is
     // refused (429 `too-many`, limit.ts), which the page drops.
@@ -80,12 +83,13 @@ export const visitRoutes = new Hono<ApiEnvironment>()
             // once the site remembers them; none at all in `never`
             const id =
                 mode === "never" ? null : (kept_id ?? crypto.randomUUID())
-            const { remembered, ask } = await recordVisit(context.var, {
+            const { remembered, ask, team } = await recordVisit(context.var, {
                 mode,
                 visitor: {
                     id,
                     consent: keptConsent(context),
                     user_id: context.var.user?.id ?? null,
+                    team_browser: keptTeam(context),
                     ip,
                     user_agent
                 },
@@ -94,6 +98,10 @@ export const visitRoutes = new Hono<ApiEnvironment>()
             })
 
             followAnswer(context, { id, kept_id, remembered })
+            // One of the team's browsers stays theirs, though they log out
+            if (team) {
+                markTeam(context)
+            }
             return context.json({ ask }, 200)
         }
     )

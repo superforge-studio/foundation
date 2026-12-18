@@ -55,6 +55,7 @@ function batch(visitor: string, events: PageEvent[]): PageVisit {
             id: visitor,
             consent: "unasked",
             user_id: null,
+            team_browser: false,
             ip: "203.0.113.9",
             user_agent: CHROME
         },
