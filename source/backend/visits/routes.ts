@@ -5,6 +5,7 @@ import { consent_answer, page_batch } from "@/utilities/schemas/visits"
 import { maybeLoggedIn } from "../auth/logged-in"
 import { visitorIp, visitorUserAgent } from "../auth/visitor"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { isBot } from "./browsers"
 import {
@@ -39,6 +40,9 @@ export const visitRoutes = new Hono<ApiEnvironment>()
     // refused (429 `too-many`, limit.ts), which the page drops.
     .post(
         "/visits",
+        described(
+            "A batch of a page's events, which the site's own pages send: not for calling yourself."
+        ),
         bodyLimit({
             maxSize: EVENTS_BODY_LIMIT,
             onError: (context) =>

@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { search_query } from "@/utilities/schemas/search"
 import { loggedIn } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { searchFor } from "./find"
 
@@ -16,6 +17,9 @@ import { searchFor } from "./find"
  */
 export const searchRoutes = new Hono<ApiEnvironment>().get(
     "/search",
+    described(
+        "Everything you may read found by its words: each kind's matches, ranked, with a snippet and where it opens."
+    ),
     loggedIn,
     validated("query", search_query),
     async (context) => {

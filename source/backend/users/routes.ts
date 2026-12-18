@@ -6,6 +6,7 @@ import { loggedInThemselves, permitted } from "../auth/logged-in"
 import { makeLoginLink } from "../auth/login-links"
 import { appOrigin, visitorIp } from "../auth/visitor"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { listUsers } from "./list"
 
@@ -18,10 +19,20 @@ import { listUsers } from "./list"
  * Claude or an API token that may change it (`loggedInThemselves`).
  */
 export const userRoutes = new Hono<ApiEnvironment>()
-    .get("/users", permitted("team"), async (context) => {
-        const users = await listUsers(context.var.database, context.var.access)
-        return context.json({ users }, 200)
-    })
+    .get(
+        "/users",
+        described(
+            "The team, as backend/auth/app.ts lists them, active and deactivated, each with their role and what it lets them do."
+        ),
+        permitted("team"),
+        async (context) => {
+            const users = await listUsers(
+                context.var.database,
+                context.var.access
+            )
+            return context.json({ users }, 200)
+        }
+    )
 
     // A login link for someone on the team, by their slug, to text them,
     // which logs them in once, within a day, on the page it says (`to`), or
@@ -33,6 +44,9 @@ export const userRoutes = new Hono<ApiEnvironment>()
     // one, for whom and through what is logged; the link never is.
     .post(
         "/users/:slug/login-links",
+        described(
+            "A login link for someone on the team, by their slug, to text them: it logs them in once, within a day, on the page `to` names, or the admin. Only for someone whose role does no more than yours."
+        ),
         permitted("team"),
         loggedInThemselves,
         validated("param", z.object({ slug: user_slug })),

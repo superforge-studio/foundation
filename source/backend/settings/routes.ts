@@ -7,6 +7,7 @@ import {
 } from "@/utilities/settings/live"
 import { type LoggedInWith, permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { changeSetting } from "./change"
 import { listSettings, settingHistory } from "./read"
@@ -46,17 +47,25 @@ const THROUGH: Record<LoggedInWith, SettingChangeThrough> = {
 export const settingRoutes = new Hono<ApiEnvironment>()
     // Every live setting: what it does, its type as JSON Schema, its
     // default, its value now and its last change
-    .get("/settings", permitted("settings"), async (context) => {
-        const settings = await listSettings(
-            context.var.database,
-            context.var.live_settings.definitions
-        )
-        return context.json({ settings }, 200)
-    })
+    .get(
+        "/settings",
+        described(
+            "Every live setting: what it does, its type as JSON Schema, its default, its value now and its last change."
+        ),
+        permitted("settings"),
+        async (context) => {
+            const settings = await listSettings(
+                context.var.database,
+                context.var.live_settings.definitions
+            )
+            return context.json({ settings }, 200)
+        }
+    )
 
     // A setting's changes, newest first
     .get(
         "/settings/:key/changes",
+        described("A live setting's changes, newest first."),
         permitted("settings"),
         validated("param", key_path),
         async (context) => {
@@ -85,6 +94,9 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     // Sets a value, checked against the setting's schema, with why
     .put(
         "/settings/:key",
+        described(
+            "Sets a live setting, checked against its schema, with why. It takes effect at once, with no deploy."
+        ),
         permitted("settings"),
         validated("param", key_path),
         validated("json", setting_value),
@@ -115,6 +127,9 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     // Puts it back to its default, with why (`?note=`)
     .delete(
         "/settings/:key",
+        described(
+            "Puts a live setting back to its default, with why (`note`)."
+        ),
         permitted("settings"),
         validated("param", key_path),
         validated("query", z.object({ note })),

@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
+import { described } from "../described"
 import { failure, validated } from "../failures"
 import { JOBS } from "./index"
 
@@ -23,23 +24,32 @@ const job_request = z.object({
 
 export const jobRoutes = new Hono<ApiEnvironment>()
     // Every job: its name, what it does, and what it takes, as JSON Schema
-    .get("/jobs", permitted("jobs"), (context) =>
-        context.json(
-            {
-                jobs: JOBS.map(({ name, description, input_schema }) => ({
-                    name,
-                    description,
-                    input: input_schema
-                }))
-            },
-            200
-        )
+    .get(
+        "/jobs",
+        described(
+            "Every job: its name, what it does, and what it takes, as JSON Schema."
+        ),
+        permitted("jobs"),
+        (context) =>
+            context.json(
+                {
+                    jobs: JOBS.map(({ name, description, input_schema }) => ({
+                        name,
+                        description,
+                        input: input_schema
+                    }))
+                },
+                200
+            )
     )
 
     // A job's dry run, by default, which answers what it would change; or,
     // with `dry_run: false`, its start, which answers the run's id
     .post(
         "/jobs/:name",
+        described(
+            "A job's dry run, by default, answering what it would change; with `dry_run: false`, its start, answering the run's ID. Show the person the dry run first."
+        ),
         permitted("jobs"),
         validated("param", job_path),
         validated("json", job_request),
