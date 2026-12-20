@@ -79,6 +79,9 @@ importers:
       '@tanstack/react-start':
         specifier: ^1.169.3
         version: 1.169.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.19)(vite@8.3.8(@types/node@22.20.5)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@zernio/node':
+        specifier: 0.4.278
+        version: 0.4.278
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -1454,6 +1457,10 @@ packages:
 
   '@vitest/spy@5.1.0':
     resolution: {integrity: sha512-2DPO5OMHWKrBngC+fCmTQqemNF0gidRhp3lxbBmRhW+M1XJrfgPpqNqWVevXtn2f2ufD5ZaR1B6B641aAlcX5A==}
+
+  '@zernio/node@0.4.278':
+    resolution: {integrity: sha512-+yNIX+LSg9lDo5G7eN7m0TRMBBWzRRFlF0WVJRUfNZm7j8Zni5l4qbb0Eey6QMKEkXrWzVGFFP9xTaX+LEmwIQ==}
+    engines: {node: '>=18'}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -4375,6 +4382,8 @@ snapshots:
       vite: 8.3.8(@types/node@22.20.5)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   '@vitest/spy@5.1.0': {}
+
+  '@zernio/node@0.4.278': {}
 
   accepts@2.0.0:
     dependencies:

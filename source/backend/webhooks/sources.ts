@@ -4,8 +4,7 @@ import { verifyStandardWebhook } from "./standard"
 
 // The services that post the app webhooks, each at /api/webhooks/<name>
 // (README.md): how a delivery is checked to be theirs, and the events it
-// queues once it is, which the workflows on them take from there. The
-// template has none of its own; this app's are listed in ./app.ts
+// queues once it is, which the workflows on them take from there. Zernio is optional; this app's are listed in ./app.ts
 // (`APP_SOURCES`). A source
 // reads only what its delivery says, and never writes: the workflows do
 // the work, with their retries.

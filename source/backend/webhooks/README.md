@@ -5,8 +5,7 @@ on Stripe, a contact changed on HighLevel, an email bounced on Resend. Each
 posts to **`/api/webhooks/<source>`**, and each delivery is kept as it
 came, checked to be its source's, and turned into events
 (`backend/workflows/events.ts`), which the workflows on them take from
-there, with their retries (`backend/workflows/README.md`, "Events"). The
-template lists no source: a copy adds one the day it wires up a service.
+there, with their retries (`backend/workflows/README.md`, "Events"). See [Zernio](../zernio/README.md) for the optional built-in source.
 
 ## A delivery
 
@@ -56,8 +55,7 @@ again rather than making the sender send it again.
 ## Adding a source
 
 A source is a file of its own here, listed in `app.ts`'s `APP_SOURCES`,
-the app's own, which no update from the template changes (the template
-has no source of its own):
+the app's own, which no update from the template changes alongside any built-in sources:
 
 ```typescript
 // backend/webhooks/stripe.ts

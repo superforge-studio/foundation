@@ -182,6 +182,9 @@ export default defineRailway(() => {
             // dashboard and sets it here in Railway's dashboard, which
             // `preserve()` keeps; until then, login answers that it's down
             INFRA_SECRET_KEY: preserve(),
+            ZERNIO_API_KEY: preserve(),
+            ZERNIO_PROFILE_ID: preserve(),
+            ZERNIO_WEBHOOK_SECRET: preserve(),
             // Which of DB-IP's free databases places a visitor by their IP
             // address, for their visit's country
             // (source/backend/visits/location.ts). The server downloads it
