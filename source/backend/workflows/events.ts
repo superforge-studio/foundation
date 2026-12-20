@@ -17,6 +17,11 @@ export const EVENTS = {
     // login, made their user, as auth/app.ts lists them
     // (backend/users/sync.ts). With their address, for the run's title.
     "user-added": z.object({ user_id: z.uuid(), email: z.string() }),
+    "zernio-received": z.object({
+        event_id: z.string(),
+        kind: z.string(),
+        profile_id: z.string()
+    }),
     ...APP_EVENTS
 } satisfies Record<string, z.ZodType>
 

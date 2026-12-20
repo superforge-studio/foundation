@@ -32,6 +32,7 @@ import { APP_SOURCES } from "./webhooks/app"
 import { webhookRoutes } from "./webhooks/routes"
 import { dbosWorkflows } from "./workflows/engine"
 import { workflowRoutes } from "./workflows/routes"
+import { zernioSources } from "./zernio/webhook"
 
 /**
  * The API under /api, with what every route sees on its `context`
@@ -270,7 +271,7 @@ export function serverVariables(): ApiEnvironment["Variables"] {
         access: ACCESS,
         visitor_mode: SETTINGS.visitor_mode,
         locate: appLocate(),
-        webhook_sources: APP_SOURCES,
+        webhook_sources: [...APP_SOURCES, ...zernioSources(process.env)],
         push: sendWebPush,
         live: appLive(),
         live_settings: appLiveValues(),
