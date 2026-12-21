@@ -12,6 +12,19 @@ Until then, the codebase has what only its setup uses, which the list under [Pro
 
 Not said yet: `workbench/setup/1-see-it.md` asks the owner whether they've worked with code before, and replaces this line with how to talk to them. Anyone on the team who wants it otherwise puts it in a `CLAUDE.local.md` of their own, which git ignores.
 
+## The team's own test links
+
+For every test or preview, give the tester a direct site page with
+`?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
+Open it first in your own test browser before checking a live site.
+Wait for the parameter to disappear. It grants no access. The site keeps
+visits for audit but excludes this browser and its earlier visits under
+the same visitor ID from visitor reports. The team cookie renews for
+400 days on visits. Clearing cookies, expiry or a different browser may
+require opening the link again. Never put it in an ad, a customer email
+or a real prospect's link. It can hide that person's visits and ad
+conversions. It does not prevent real submissions, messages or payments.
+
 ## Workbench
 
 Task-specific docs live as Markdown files at the top level of `workbench/`. Subfolders hold other kinds of things: helper scripts live in `workbench/scripts/`, and a new copy's setup, until it's done, in `workbench/setup/`. **Check this list before starting work — when a hook matches your task, read that doc first.** Match hooks on intent, not keywords. When several hooks match, read all of them.

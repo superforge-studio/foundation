@@ -10,6 +10,8 @@ lists them. `workbench/writing-code.md`, "The team and what each role may
 do", has that rule, the roles and the areas; this guide has how it's
 carried out.
 
+The third argument to the other login handler is the verified method, `link` or `code`, never the proof itself.
+
 ## The routes
 
 `routes.ts`, under `/api/auth`. Anyone may call all four, since they're

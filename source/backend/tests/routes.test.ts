@@ -34,6 +34,8 @@ const ANYONE: Record<string, string> = {
     "POST /api/auth/logout": "Ends the session its own cookie holds, if any",
     "POST /api/visits":
         "What a page's visitor did, logged in or not, kept as theirs when they are",
+    "POST /api/visits/exclude":
+        "Anyone can exclude their own browser from visitor counts without logging in",
     "POST /api/visits/consent":
         "A visitor's answer to the banner, about their own browser",
     "POST /api/webhooks/:source":

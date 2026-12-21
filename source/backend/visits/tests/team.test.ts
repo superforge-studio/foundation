@@ -225,3 +225,22 @@ test("the job marks the visits of browsers the team was logged in on, kept befor
 function cookieName(line: string) {
     return line.slice(0, line.indexOf("="))
 }
+
+test("a test link marks only this browser, with no login", async () => {
+    const api = await setup()
+    await post(api, `visitor=${ADAS_PHONE}`, "/", 2 * HOUR)
+    await post(api, `visitor=${SOMEONE_ELSES}`)
+    const response = await api.client.api.visits.exclude.$post(
+        {},
+        { headers: { cookie: `visitor=${ADAS_PHONE}` } }
+    )
+    expect(await response.json()).toEqual({ established: false })
+    expect(teamCookie(response)).toContain("visitor_team=team")
+    expect(response.headers.get("set-cookie")).not.toContain("session=")
+    expect((await visits(api)).map((v) => v.team)).toEqual([true, false])
+    const again = await api.client.api.visits.exclude.$post(
+        {},
+        { headers: { cookie: "visitor_team=team" } }
+    )
+    expect(await again.json()).toEqual({ established: true })
+})

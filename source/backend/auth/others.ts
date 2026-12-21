@@ -36,7 +36,8 @@ export type OtherLogins<Refused, LoggedIn, Session> = {
      */
     logIn<Environment extends ApiEnvironment>(
         context: Context<Environment>,
-        email: string
+        email: string,
+        method: "code" | "link"
     ): Promise<Refused | LoggedIn>
     /**
      * What `/api/auth/session` says beside `user` and `permissions`, like

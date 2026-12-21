@@ -159,7 +159,11 @@ export const authRoutes = new Hono<ApiEnvironment>()
             if (!logged_in.ok && logged_in.error === "not-listed") {
                 // Not one of the team: whoever else logs in, if anyone
                 // does, or refused (./others.ts)
-                return await OTHERS.logIn(context, verified.data.address)
+                return await OTHERS.logIn(
+                    context,
+                    verified.data.address,
+                    "token" in proof ? "link" : "code"
+                )
             } else if (!logged_in.ok && logged_in.error === "cancelled") {
                 // Claude or an API token made it, and was ended before it
                 // was used (./login-links.ts)

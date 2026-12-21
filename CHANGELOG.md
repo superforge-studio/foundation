@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.27.0](.superforge/releases/1.27.0.md) (2026-12-21): Test links exclude a browser from visitor counts without logging anyone in.
 - [1.26.0](.superforge/releases/1.26.0.md) (2026-12-20): Optional Zernio server client and signed webhook intake. Minor. Variable, Secret, Railway, Owner.
 - [1.25.0](.superforge/releases/1.25.0.md) (2026-12-18): Claude's `list_routes` shows under each route what it does, from its `described("…")` (`backend/described.ts`), and the JSON body and query its `validated()` checks, as one line of TypeScript-like types (`backend/mcp/schema-text.ts`), and takes `path` to list only the routes under it; every route of Foundation's it lists is described. A minor; a copy describes its own routes.
 - [1.24.0](.superforge/releases/1.24.0.md) (2026-12-17): a browser one of the team logged in on is the team's for good: `/api/auth/verify` sets a `visitor_team` cookie and marks the team's every visit the browser made before, and each batch of a team's browser, logged in or out, by the cookie or a visit of theirs under the same ID, is the team's, with every other under its ID (`backend/visits/team.ts`); kept, never deleted; the `find-team-visits` job marks the visits kept before. A minor; **Owner**: run the job once.
