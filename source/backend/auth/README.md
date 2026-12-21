@@ -423,6 +423,11 @@ who a request is from.
   logged in or log a browser out, see Claude's connections, end one or
   allow Claude in, and make, list or revoke API tokens. So a token that
   leaks can't make itself another, or lock anyone out.
+  For an app that lets the team send a contact a message, use the same
+  permission on the send route for browsers, MCP and API requests. A
+  token needs `act` and its owner's write access to that area. Keep the
+  recipient and delivery checks in the shared operation. A route that
+  saves a draft should never deliver it.
 - **`loggedInThemselves` is for what makes a way in**: making a login
   link, making an API token and allowing Claude in. Its own check is the
   session's `made_through`, so it passes a token, which `inBrowser` or the
