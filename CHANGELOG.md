@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.27.1](.superforge/releases/1.27.1.md) (2026-12-21): Clarify the permissions for contact messaging.
 - [1.27.0](.superforge/releases/1.27.0.md) (2026-12-21): Test links exclude a browser from visitor counts without logging anyone in.
 - [1.26.0](.superforge/releases/1.26.0.md) (2026-12-20): Optional Zernio server client and signed webhook intake. Minor. Variable, Secret, Railway, Owner.
 - [1.25.0](.superforge/releases/1.25.0.md) (2026-12-18): Claude's `list_routes` shows under each route what it does, from its `described("…")` (`backend/described.ts`), and the JSON body and query its `validated()` checks, as one line of TypeScript-like types (`backend/mcp/schema-text.ts`), and takes `path` to list only the routes under it; every route of Foundation's it lists is described. A minor; a copy describes its own routes.
