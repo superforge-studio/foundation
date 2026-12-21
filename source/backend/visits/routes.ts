@@ -19,6 +19,7 @@ import {
 } from "./cookies"
 import { countPageEvents } from "./limit"
 import { recordVisit } from "./record"
+import { markTeamVisits } from "./team"
 
 /**
  * What visitors do on the site's pages, under /api/visits: the pages'
@@ -31,6 +32,21 @@ import { recordVisit } from "./record"
  * (README.md).
  */
 export const visitRoutes = new Hono<ApiEnvironment>()
+    .post(
+        "/visits/exclude",
+        described(
+            "For the test browser itself. Give testers a site page with tracking_exclude=1. Never use it for ads, customer emails or prospects."
+        ),
+        async (context) => {
+            const established = keptTeam(context)
+            const id = keptVisitorId(context)
+            if (typeof id === "string")
+                await markTeamVisits(context.var.database, id)
+            markTeam(context)
+            context.header("Cache-Control", "no-store")
+            return context.json({ established }, 200)
+        }
+    )
     // A batch of the page's events, `{ sent_at, events }`. Answers whether
     // the page asks the visitor, and sets, renews or clears their
     // `visitor` cookie by whether the site remembers them, and marks one

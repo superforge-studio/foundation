@@ -45,7 +45,7 @@ export const userRoutes = new Hono<ApiEnvironment>()
     .post(
         "/users/:slug/login-links",
         described(
-            "A login link for someone on the team, by their slug, to text them: it logs them in once, within a day, on the page `to` names, or the admin. Only for someone whose role does no more than yours."
+            "A login link for someone on the team, by their slug, to text them: it logs them in once, within a day, on the page `to` names, or the admin. Only for someone whose role does no more than yours. For testing, add tracking_exclude=1 before the fragment. Never use the testing parameter for prospects, ads or customer mail."
         ),
         permitted("team"),
         loggedInThemselves,

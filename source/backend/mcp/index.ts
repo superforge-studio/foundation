@@ -41,6 +41,7 @@ import { schemaText } from "./schema-text"
 /** What Claude reads before it uses the tools, at the start of each session */
 const INSTRUCTIONS = `This is the business's own app. You're logged in to it as the person on its team who allowed you in, and you can do through its API what their role lets them, with what they allowed: "read" makes GET requests only, and "act" everything else, except changing who can log in, which only a person on the dashboard can.
 
+- For test and preview links only, append tracking_exclude=1 to the direct page query before any fragment. Open one first before testing live. It excludes that browser from visitor reports and ad conversions without granting access. Never use in ads, customer emails or prospect links.
 - Start with list_routes, which lists the routes of the app's API you may call, each with the area and level it needs, then call one with call_api.
 - Every route answers JSON. A failure is { error: { reason, message } }: read the reason, and tell the person what it says.
 - Ask the person before anything that changes their data or reaches their customers, like adding, removing or sending something.

@@ -1,7 +1,9 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
+import { client } from "@/backend/client"
 import { NotFound } from "@/frontend/components/states/not-found"
 import { routeTree } from "./routeTree.gen"
+import { excludePreview } from "./visitors/exclude"
 
 // A tab open across a deploy asks for a page's code the new build doesn't
 // have: load the page again for the new build's, rather than leave its
@@ -21,7 +23,26 @@ if (typeof window !== "undefined") {
     })
 }
 
-export function getRouter() {
+export async function getRouter() {
+    if (typeof window !== "undefined") {
+        try {
+            const clean = await excludePreview(
+                window.location.href,
+                async () => {
+                    const response = await client.api.visits.exclude.$post()
+                    if (!response.ok)
+                        throw new Error("Could not mark this browser")
+                    return (await response.json()).established
+                }
+            )
+            if (clean !== null)
+                window.history.replaceState(window.history.state, "", clean)
+        } catch (error) {
+            document.body.textContent =
+                "Testing mode could not start. Allow site cookies and reload before testing."
+            throw error
+        }
+    }
     return createTanStackRouter({
         routeTree,
         // One query cache per router: per request on the server (the
@@ -37,6 +58,6 @@ export function getRouter() {
 
 declare module "@tanstack/react-router" {
     interface Register {
-        router: ReturnType<typeof getRouter>
+        router: Awaited<ReturnType<typeof getRouter>>
     }
 }

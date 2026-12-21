@@ -99,6 +99,19 @@ never handles a token.
   check the token, so Claude tries again and keeps its connection, and
   413 `too-large` past a megabyte.
 
+## The team's own test links
+
+For every test or preview, give the tester a direct site page with
+`?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
+Open it first in your own test browser before checking a live site.
+Wait for the parameter to disappear. It grants no access. The site keeps
+visits for audit but excludes this browser and its earlier visits under
+the same visitor ID from visitor reports. The team cookie renews for
+400 days on visits. Clearing cookies, expiry or a different browser may
+require opening the link again. Never put it in an ad, a customer email
+or a real prospect's link. It can hide that person's visits and ad
+conversions. It does not prevent real submissions, messages or payments.
+
 ## The tools
 
 | Tool          | What it does                                                                                                                                                            |

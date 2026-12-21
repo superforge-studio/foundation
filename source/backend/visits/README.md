@@ -215,6 +215,19 @@ page that was never seen, or never left, has none.
 
 ## The team's own
 
+For every test or preview, give the tester a direct site page with
+`?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
+Open it first in your own test browser before checking a live site.
+Wait for the parameter to disappear. It grants no access. The site keeps
+visits for audit but excludes this browser and its earlier visits under
+the same visitor ID from visitor reports. The team cookie renews for
+400 days on visits. Clearing cookies, expiry or a different browser may
+require opening the link again. Never put it in an ad, a customer email
+or a real prospect's link. It can hide that person's visits and ad
+conversions. It does not prevent real submissions, messages or payments.
+
+The router waits for POST /api/visits/exclude to confirm visitor_team before starting. Load advertising tags only after this check and honor the team flag.
+
 **A browser one of the team has logged in on is the team's for good**,
 and so is everything it did on the site, before they logged in and after
 they log out: the owner trying the site's form logged out, to see what a
