@@ -108,8 +108,9 @@ same each time it's sent, and the server drops one it has
 memory only, and says nothing of the browser.
 
 A batch sent as the page hides, with `keepalive`, isn't sent again as the
-page is left: Chrome fails its request then, but delivers it all the same.
-It goes again only if the page comes back from the browser's cache. Chrome
+page is then left: Chrome fails its request, but delivers it all the same.
+With no answer it goes again only if the page is still there a while after,
+or comes back. Chrome
 also repeats a request itself when its connection drops, which no page sees,
 so it's the server that makes sure.
 

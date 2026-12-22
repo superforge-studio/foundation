@@ -179,9 +179,7 @@ export function recorder({
     let burst_timer: ReturnType<typeof setTimeout> | null = null
     let measures: Measures = { shifts: false }
     let visible = true
-    // Whether the page has been left (`pagehide`), and what it sent to
-    // outlive it whose answer it won't hear
-    let gone = false
+    // What the page sent as it hid, to outlive it, and heard no answer to
     let outliving: PageEvent[] = []
     let failures = 0
     let sending = false
@@ -382,9 +380,11 @@ export function recorder({
     }
 
     function schedule(wait: number) {
-        if (timer === null && queue.length > 0) {
+        if (timer === null && queue.length + outliving.length > 0) {
             timer = setTimeout(() => {
                 timer = null
+                queue = queued(outliving, queue)
+                outliving = []
                 void sendNext()
             }, wait)
         }
@@ -411,10 +411,11 @@ export function recorder({
     // (no answer, or a 5xx, while the app's server is down or deploying).
     // The server may have kept a batch whose answer never came, like one
     // sent as the visitor moved to another page: it knows each event by its
-    // ID. One sent to outlive a page that's gone since is the browser's to
-    // deliver: Chrome fails its request as the page goes and delivers it
-    // all the same, then says the page hid once more, which would send it
-    // twice. It goes again only if the page comes back.
+    // ID. One sent as the page hid waits on its own (`outliving`): when a
+    // hidden page is then left, Chrome fails the request but delivers it all
+    // the same, and says the page hid once more, which would send it twice.
+    // It goes again only if the page is still there after the wait, or comes
+    // back.
     function settle(
         batch: PageEvent[],
         sent: Sent,
@@ -437,9 +438,9 @@ export function recorder({
                 }
             )
             failures = 0
-        } else if (sent === null && keepalive && gone) {
+        } else if (sent === null && keepalive && !visible) {
+            failures += 1
             outliving = queued(outliving, batch)
-            return
         } else {
             failures += 1
             queue = queued(batch, queue)
@@ -506,6 +507,9 @@ export function recorder({
                 queue = rest
                 void sendBatch(batch, true)
             }
+        }
+        if (outliving.length > 0) {
+            schedule(waitAfterFailures())
         }
     }
 
@@ -687,19 +691,8 @@ export function recorder({
             sendAsPageHides()
         },
 
-        /** The page is being left, for good or into the browser's cache. */
-        left() {
-            gone = true
-            this.hidden()
-        },
-
         /** The page came back: it's open again, and visible from now. */
         shown() {
-            gone = false
-            if (outliving.length > 0) {
-                queue = queued(outliving, queue)
-                outliving = []
-            }
             if (visible) {
                 return
             }
