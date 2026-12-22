@@ -6,18 +6,9 @@
 # check or apply fails doesn't deploy, even once a re-run passes
 # (workbench/commit-and-deploy.md, "CI and deploys").
 #
-# `check` is the gate: it passes once `code` and every shard of `tests`
-# have, which between them run `pnpm check` (workbench/scripts/check.sh), so
-# a branch that passes it on a laptop passes it here, and, in the template,
-# `release-version` has. `code` is biome, the
-# migration check (the journal and squawk), typecheck, the production build
-# (which runs the prerender) and the smoke test (the build migrated, started
-# and probed as Railway runs it); `tests` is the tests in two shards, on a
-# Postgres of each runner's own, which `pnpm install` brings
-# (source/database/local/), the upgrade test among them (the PR's migrations
-# over the base branch's, on a database with rows in it). They run side by
-# side. A failure shows on the PR and the commit, and an agent can read the
-# full log with `gh run view <id> --log-failed`.
+# A PR runs the full gate. On main, check reads GitHub's record of the
+# tested merge. A missing or uncertain match runs both parts again, with
+# the previous tip as the upgrade base (workbench/scripts/reuse.mjs).
 #
 # `release-version`, on a PR to the template, checks that the PR is a
 # release: its version in .superforge/superforge.json is the one right after
@@ -54,54 +45,37 @@ on:
     push:
         branches: [main]
 
-# What every job's GITHUB_TOKEN may do: read the code, nothing more.
+# Read the code by default. Only check can also read runs and PRs.
 # `release-tag` alone may write, to push its tag.
 permissions:
     contents: read
 
 # A new push to a PR's branch stops the run on the push before it, which can
-# no longer merge. Pushes to main each run to the end, in order, since each
-# one deploys.
+# no longer merge. Pushes to main can finish out of order. The apply job
+# checks the current tip while it holds the deployment lock.
 concurrency:
     group: ci-${{ github.event.pull_request.number || github.sha }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     code:
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
-            - uses: actions/setup-node@v7
-              with:
-                  # `engines.node` in package.json, as Railway reads it
-                  node-version-file: package.json
-                  cache: pnpm
-            - run: pnpm install --frozen-lockfile
-            - run: workbench/scripts/check.sh code
-
-    tests:
         strategy:
-            # Every shard runs to the end, so one run shows every failure
             fail-fast: false
             matrix:
-                shard: [1/2, 2/2]
+                part: [static, production]
+        if: github.event_name == 'pull_request'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
-            - uses: actions/checkout@v7
-            - uses: pnpm/action-setup@v6
-            - uses: actions/setup-node@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  # `engines.node` in package.json, as Railway reads it
-                  node-version-file: package.json
-                  cache: pnpm
-            - run: pnpm install --frozen-lockfile
-            - run: workbench/scripts/check.sh tests ${{ matrix.shard }}
-              env:
-                  # The upgrade test's base: the PR's, or main on a push
-                  UPGRADE_FROM: origin/${{ github.base_ref || 'main' }}
+                  persist-credentials: false
+            - uses: ./.github/actions/install
+            - run: workbench/scripts/check.sh ${{ matrix.part }}
+
+    tests:
+        if: github.event_name == 'pull_request'
+        uses: ./.github/workflows/tests.yml
 
     # In the template, every PR is a release: its version is the one right
     # after its base's, with its notes (README.md, "Releases")
@@ -110,13 +84,13 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 5
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  # The base branch too, for the version it's on
-                  fetch-depth: 0
+                  fetch-depth: 2
+                  persist-credentials: false
             - name: The version after the base's, with its notes
               run: |
-                  base=$(git show "origin/$BASE:.superforge/superforge.json" | jq -r .version)
+                  base=$(git show "$BASE:.superforge/superforge.json" | jq -r .version)
                   version=$(jq -r .version .superforge/superforge.json)
                   IFS=. read -r major minor patch <<< "$base"
                   next_patch="$major.$minor.$((patch + 1))"
@@ -140,28 +114,72 @@ jobs:
                   fi
                   echo "This PR is $version, the release after $BASE's $base"
               env:
-                  BASE: ${{ github.base_ref }}
+                  BASE: ${{ github.event.pull_request.base.sha }}
 
     check:
         needs: [code, tests, release-version]
-        if: ${{ !cancelled() }}
+        if: always()
         runs-on: ubuntu-latest
-        timeout-minutes: 5
-        permissions: {}
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            actions: read
+            pull-requests: read
         steps:
-            - name: Whether the code, the tests and the release passed
-              run: |
-                  if [ "$CODE" = success ] && [ "$TESTS" = success ] &&
-                      { [ "$RELEASE" = success ] || [ "$RELEASE" = skipped ]; }; then
-                      echo "The code, every shard of the tests and the release passed"
-                  else
-                      echo "::error::code: $CODE, tests: $TESTS, release-version: $RELEASE"
-                      exit 1
-                  fi
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              if: github.event_name == 'push'
+              with:
+                  fetch-depth: 2
+            - name: Did the PR check this exact merge?
+              id: proof
+              if: github.event_name == 'push' && github.run_attempt == 1
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: node workbench/scripts/reuse.mjs
+            - uses: ./.github/actions/install
+              if: github.event_name == 'push' && steps.proof.outputs.reuse != 'true'
+            - name: Check the code and production build on the push
+              id: code
+              if: github.event_name == 'push' && steps.proof.outputs.reuse != 'true'
+              run: workbench/scripts/check.sh code
+            - name: Run every test over the previous tip of main
+              id: tests
+              if: "!cancelled() && github.event_name == 'push' && steps.proof.outputs.reuse != 'true'"
+              run: workbench/scripts/check.sh tests
+              env:
+                  UPGRADE_FROM: ${{ github.event.before != '0000000000000000000000000000000000000000' && github.event.before || github.sha }}
+
+            # A skipped job can look green to a required check. Demand
+            # positive results for the path this event actually took.
+            - name: Fail a canceled run
+              if: cancelled()
+              run: exit 1
+            - name: Require the full gate or a verified merge
+              if: always()
               env:
                   CODE: ${{ needs.code.result }}
                   TESTS: ${{ needs.tests.result }}
                   RELEASE: ${{ needs.release-version.result }}
+                  EXPECTED: ${{ github.event.repository.is_template && github.event.pull_request.user.login != 'dependabot[bot]' && 'success' || 'skipped' }}
+                  PROOF: ${{ steps.proof.outcome }}
+                  REUSE: ${{ steps.proof.outputs.reuse }}
+                  PUSH_CODE: ${{ steps.code.outcome }}
+                  PUSH_TESTS: ${{ steps.tests.outcome }}
+              run: |
+                  if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+                      echo "code $CODE, tests $TESTS, release-version $RELEASE"
+                      test "$CODE" = success
+                      test "$TESTS" = success
+                      test "$RELEASE" = "$EXPECTED"
+                  elif [ "$GITHUB_EVENT_NAME" != push ]; then
+                      exit 1
+                  elif [ "$REUSE" = true ]; then
+                      test "$PROOF" = success
+                  else
+                      echo "code $PUSH_CODE, tests $PUSH_TESTS"
+                      test "$PUSH_CODE" = success
+                      test "$PUSH_TESTS" = success
+                  fi
 
     # Applies .railway/railway.ts on each push, once `check` passes, against
     # the live project as it stands then. Without --confirm-destructive it
@@ -171,21 +189,20 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'push' && needs.check.result == 'success' }}
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        # One at a time, in push order
+        # Only one apply at a time. The fastest check can arrive first.
         concurrency:
             group: railway-config
-            cancel-in-progress: false
+            # A late check must not evict a newer push waiting to apply.
+            queue: max
         # Pinned to commits, since this job holds production's token: a
         # moved tag can't change what runs beside it. Dependabot moves them.
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
-                  # `engines.node` in package.json, as Railway reads it
-                  node-version-file: package.json
-                  cache: pnpm
-            - run: pnpm install --frozen-lockfile
+                  persist-credentials: false
+            - uses: ./.github/actions/install
+              with:
+                  save: "true"
             # The version `pnpm railway` runs too (package.json), so a laptop
             # and CI apply with the same CLI: change both together. Its
             # install downloads the CLI from GitHub's releases, which fails
@@ -205,6 +222,17 @@ jobs:
                   done
                   echo "::error::Installing Railway's CLI failed three times, so this push doesn't deploy. Once the install works, re-run this job, then deploy the push (workbench/commit-and-deploy.md, \"CI and deploys\")."
                   exit 1
+            # A slow fallback can reach this lock after a newer merge
+            # already applied. Fail the stale run so it can't deploy either.
+            - name: Require the current tip of main before applying
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+                  if [ "$latest" != "$GITHUB_SHA" ]; then
+                      echo "::error::This push has been superseded. Only the current tip of main can deploy."
+                      exit 1
+                  fi
             # Skips without the secret, which a new copy doesn't have until
             # its owner sets Railway up (workbench/commit-and-deploy.md,
             # "Setting up Railway"). Once Railway is set up, a push that
@@ -235,9 +263,9 @@ jobs:
         # One at a time, so two pushes never race to make the same tag
         concurrency:
             group: release-tag
-            cancel-in-progress: false
+            queue: max
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   # Every commit, to find the one that set the version
                   fetch-depth: 0

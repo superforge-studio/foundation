@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.29.0](.superforge/releases/1.29.0.md) (2026-12-21): Faster PR checks, native typechecking and reuse of a verified result on the same merge tree and upgrade base. A minor.
 - [1.28.2](.superforge/releases/1.28.2.md) (2026-12-21): the connect flow names the app that's connecting, not always Claude: the Allow page uses its `client_name` once it knows it and "the app" until then (`connect.$request_id.tsx`), and the account page's list of connections is "Connected apps". Words only. A patch.
 - [1.28.1](.superforge/releases/1.28.1.md) (2026-12-21): the upgrade test's `fill()` reads the values `schema.ts` lists for a column from a map made once, where it went through the whole schema for nearly every value, so it no longer slows with columns times tables (`database/tests/support/fill.ts`). The rows are the same. A patch.
 - [1.28.0](.superforge/releases/1.28.0.md) (2026-12-21): the optional Zernio client and webhooks use Zernio's API v2, and v1 is gone: `connect` answers the SDK's v2 client, and `/api/webhooks/zernio` takes only v2 webhooks, whose events may name no profile (`profile_id` can be null, with a new `account_id`). A minor; a copy that calls Zernio rewrites its calls; **Secret**, **Owner**: only where its webhook is on.

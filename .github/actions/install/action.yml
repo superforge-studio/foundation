@@ -1,0 +1,32 @@
+name: Install
+description: Use Node and pnpm from package.json and exactly the locked dependencies.
+inputs:
+    save:
+        description: Cache the fresh install before running any tests.
+        default: "false"
+runs:
+    using: composite
+    steps:
+        # railway-apply uses this too. Keep every action pinned.
+        - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+          id: node
+          with:
+              node-version-file: package.json
+              package-manager-cache: false
+        - shell: bash
+          run: corepack enable
+        - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          id: packages
+          with:
+              path: node_modules
+              key: install-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs', 'patches/**') }}
+        - if: steps.packages.outputs.cache-hit != 'true'
+          shell: bash
+          run: pnpm install --frozen-lockfile
+        # GitHub scopes a PR's cache to its merge ref. Only a push seeds
+        # main's cache, which future PRs can read too.
+        - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          if: inputs.save == 'true' && steps.packages.outputs.cache-hit != 'true'
+          with:
+              path: node_modules
+              key: ${{ steps.packages.outputs.cache-primary-key }}

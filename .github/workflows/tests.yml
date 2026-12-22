@@ -1,0 +1,39 @@
+# GitHub records the commit of a local reusable workflow on the run.
+# That is the actual test merge, even after the PR's merge ref is gone.
+name: Tests
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    tests:
+        name: shard ${{ matrix.shard }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1/1]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 2
+                  persist-credentials: false
+            - uses: ./.github/actions/install
+              with:
+                  save: ${{ strategy.job-index == 0 }}
+            # Refuse a missing or duplicate shard, even when Vitest
+            # would pass just the files it was told to run.
+            - run: |
+                  test "$SHARD" = "$((INDEX + 1))/$TOTAL"
+                  test "$(git rev-parse HEAD^1)" = "$UPGRADE_FROM"
+                  workbench/scripts/check.sh tests "$SHARD"
+              env:
+                  SHARD: ${{ matrix.shard }}
+                  INDEX: ${{ strategy.job-index }}
+                  TOTAL: ${{ strategy.job-total }}
+                  UPGRADE_FROM: ${{ github.event.pull_request.base.sha }}
+                  CHECK_FETCHED: 1
