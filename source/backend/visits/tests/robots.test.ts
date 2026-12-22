@@ -440,6 +440,25 @@ test("a tab closed unseen behind the one someone's on leaves their visit a perso
     expect(await robotOf(context, visitor)).toBe(false)
 })
 
+test("the same page open twice, one closed unseen, leaves the visit a person's", async () => {
+    const context = await setup()
+    // One read and clicked on, the other opened behind it and closed. The
+    // one they read may never say it was left, or say so in a later visit
+    const visitor = await visitOf(context, [
+        event("view", 5 * MINUTE),
+        event("view", 4 * MINUTE),
+        event("leave", 3 * MINUTE, { visible_ms: 0 }),
+        event("click", 30 * SECOND)
+    ])
+    expect(await robotOf(context, visitor)).toBe(false)
+    // Closed unseen as well, so nobody saw either
+    await recordVisit(
+        context,
+        batch(visitor, [event("leave", 0, { visible_ms: 0 })])
+    )
+    expect(await robotOf(context, visitor)).toBe(true)
+})
+
 test("a page not left yet, viewed or only clicked on, may be one someone sees", async () => {
     const context = await setup()
     // Sent on to another page at once, in the same millisecond

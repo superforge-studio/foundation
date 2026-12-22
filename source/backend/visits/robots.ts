@@ -131,12 +131,16 @@ export const onNoIphonesScreen: SQL<boolean> = sql<boolean>`coalesce(bool_and(
  *
  * A page that hasn't been left says nothing either, since someone may be
  * looking at it now: the tab a person is on, with another opened behind it
- * and closed unseen, or the page they were sent on to at once. Only the
- * pages of views and clicks are asked, since what a page sends by itself as
- * it loads can go before the script knows its path.
+ * and closed unseen, or the page they were sent on to at once. So there's
+ * a `leave` for each `view`, since the same page can be open in two tabs,
+ * and one for each page viewed or clicked on, since a click can be on a
+ * page viewed in the visit before. Only views and clicks are asked for,
+ * since what a page sends by itself as it loads can go before the script
+ * knows its path.
  */
 export const neverSeen: SQL<boolean> = sql<boolean>`(
     count(*) filter (where ${visibleMs} <> 0) = 0
+    and count(*) filter (where ${visibleMs} = 0) >= count(*) filter (where ${events.name} = 'view')
     and coalesce(
         array_agg(distinct ${events.path}) filter (where ${events.name} in (${namesOf(["view", ...CLICKS])}))
         <@ array_agg(distinct ${events.path}) filter (where ${visibleMs} = 0),

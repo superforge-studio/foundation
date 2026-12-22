@@ -277,15 +277,19 @@ A visit whose pages say different screens is a robot's only when every one
 is.
 
 **Nobody ever saw it** when every page it viewed or clicked on was left, and
-every `leave` says a `visible_ms` of exactly 0, which a page sends only when
-it was never on screen (`frontend/visitors/README.md`). Whatever else
+every `leave` says a `visible_ms` of exactly 0, which a page says when it was
+never on screen, or for less than a millisecond
+(`frontend/visitors/README.md`). Whatever else
 happened on it, time passing, a scroll or a click, nobody was looking. It's
 only what the pages say outright:
 
 - **A page not left yet says nothing**, since someone may be looking at it:
   the tab a person is reading, with another opened behind it and closed
-  unseen, or the page they were sent on to at once. So a visit is never
-  marked by this while a page of it is open.
+  unseen, or the page they were sent on to at once. So it takes a `leave`
+  for each `view`, the same page open in two tabs among them, and for each
+  page clicked on. One slips by: a tab left open from an earlier visit and
+  closed unseen, while the same page is being read, stands in for it until
+  the page being read is left.
 - **A tab opened behind another and looked at later is a person's**: its
   `leave` has the time it was on screen. One closed without a look isn't
   counted, whoever opened it: nobody saw the site.
@@ -310,8 +314,10 @@ of a real person**:
 A click alone is no such sign, since these robots click. Nor is an event
 of the app's own that only brings a visitor, listed in `app.ts`'s
 `APP_ARRIVAL_EVENTS`. A visit marked for its screen, or as one nobody saw,
-is unmarked as soon as a sign comes, whether in its page's next batch, from
-the server or by a login (`judgeVisitsAgain`, `summarize.ts`).
+is unmarked as a sign comes, whether in its page's next batch, from the
+server or by a login (`judgeVisitsAgain`, `summarize.ts`). One that comes
+in the very moment a visit is being marked can be missed, and the visitor's
+next batch, or `find-robot-visits`, puts it right.
 
 - **It's decided as a visit is counted, never as it's kept.** A robot's
   events are kept as anyone's, and its visit with them, marked `robot`,
