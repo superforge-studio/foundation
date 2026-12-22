@@ -6,6 +6,7 @@ import {
     didAppsOwn,
     goneAtOnce,
     isRobot,
+    neverSeen,
     onNoIphonesScreen,
     onRobotScreen
 } from "./robots"
@@ -103,8 +104,8 @@ export async function summarizeVisits(database: Database, visit_ids: string[]) {
  * Works out again whether each visit of `visitor_id`'s marked a robot's
  * still is, as something says a person is there that isn't one of the
  * visit's own events: what the server says happened (record.ts), or what
- * the app knows (`APP_KNOWN_VISITS`, app.ts). A visit marked for its screen
- * before that is unmarked. In a transaction of its own, and a failure is
+ * the app knows (`APP_KNOWN_VISITS`, app.ts). A visit marked before that,
+ * for its screen or as one nobody saw, is unmarked. In a transaction of its own, and a failure is
  * logged and never thrown, since a mark is never worth failing a login or
  * a form over: `find-robot-visits` (jobs.ts) puts it right.
  */
@@ -198,6 +199,7 @@ function summedOf(database: Database, visit_ids: string[]) {
                 on_no_iphones_screen: onNoIphonesScreen.as(
                     "on_no_iphones_screen"
                 ),
+                never_seen: neverSeen.as("never_seen"),
                 did_apps_own: didAppsOwn.as("did_apps_own"),
                 landing_path: ofLanding(sql`${events.path}`).as("landing_path"),
                 exit_path:
@@ -234,6 +236,7 @@ const ROBOT = isRobot({
     gone_at_once: summedColumn("gone_at_once"),
     on_robot_screen: summedColumn("on_robot_screen"),
     on_no_iphones_screen: summedColumn("on_no_iphones_screen"),
+    never_seen: summedColumn("never_seen"),
     did_apps_own: summedColumn("did_apps_own"),
     started_at: summedColumn("started_at"),
     ended_at: summedColumn("ended_at")

@@ -4,7 +4,7 @@ import { CircleUser, LogOut, Settings } from "lucide-react"
 import { logOut } from "@/frontend/queries/auth"
 import { isAt } from "../phone"
 import type { Navigation } from "../shell"
-import type { PaletteGroup } from "./items"
+import type { PaletteGroup, PaletteItem } from "./items"
 
 // The template's part of the palette: the admin's screens and Settings,
 // to go to, and your account and logging out, after whatever the app's
@@ -23,23 +23,36 @@ export type PaletteFrame = {
     account: string
 }
 
-/** The template's groups: Go to, then You. */
-export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
-    const pathname = useLocation({ select: (location) => location.pathname })
-    const leave = useMutation(logOut)
-
-    const screens = frame.navigation.flatMap(({ group, sections }) =>
+/**
+ * The sections as the palette lists them, each found by its name first,
+ * then by its own `keywords`, then by its group's name, like "Customers".
+ */
+export function screensIn(
+    navigation: Navigation,
+    pathname: string
+): PaletteItem[] {
+    return navigation.flatMap(({ group, sections }) =>
         sections.map((section) => ({
             id: section.to,
             title: section.name,
-            // Its group's name finds it too, like "Customers"
-            keywords: group === undefined ? [] : [group],
+            keywords: [
+                ...(section.keywords ?? []),
+                ...(group === undefined ? [] : [group])
+            ],
             icon: section.icon,
             href: section.to,
             current: isAt(section, pathname),
             track: "palette-screen"
         }))
     )
+}
+
+/** The template's groups: Go to, then You. */
+export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
+    const pathname = useLocation({ select: (location) => location.pathname })
+    const leave = useMutation(logOut)
+
+    const screens = screensIn(frame.navigation, pathname)
     const settings =
         frame.settings.length === 0
             ? []
