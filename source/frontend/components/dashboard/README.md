@@ -70,11 +70,24 @@ by a screen. A screen is what goes in its `<main>`.
   again. On a computer it's as tall as the sidebar's head, so the two line
   up. Until someone reloads, moving to another screen loads the new
   version by itself.
+- **The sections scroll in a box of their own** (`SectionsBox`,
+  `sections-box.tsx`), in the sidebar and under More, since an app with
+  many has more than fit a laptop's screen. As a screen opens, the box
+  scrolls just far enough to show its section, and its bottom edge fades
+  while there's more below. Moving about inside one section leaves it
+  where it was scrolled.
 
 **The sections** are a `Navigation`: groups, each with its sections, each
 section its address (`to`), its `name`, its `icon` from `lucide-react`,
 its `area`, and two marks: `phone: true` for one of a phone's tabs, and
 `home: true` for the one the admin opens on.
+
+- **A group for the pages people rarely need** says `collapsed: true`
+  beside its name: `{ group: "More tools", collapsed: true, sections }`. It
+  shows only its name until someone clicks it, in the sidebar and under
+  More. It opens by itself while someone's on one of its pages and closes
+  as they leave, and the palette finds its pages like any other. A group
+  with no name can't be opened by it, so it's drawn open.
 
 - **`ADMIN_NAVIGATION`** (`navigation.ts`) is the Overview, in a group of its
   own with no name, then this app's own groups, `APP_NAVIGATION`
@@ -273,7 +286,8 @@ them where they meant to go.
    name", below). Draw with the shared pieces below before making a new
    one.
 6. **Its place in the sidebar**: a group in `APP_NAVIGATION` (`app.ts`),
-   or a line in one, with the same `area` its routes name. That one line
+   or a line in one, in a `collapsed` group if it's rarely needed, with the
+   same `area` its routes name. That one line
    hides it from a role that can't read the area, and draws
    `NotPermitted` if they open it anyway. With `phone: true`, it's one of
    a phone's tabs, four at most across the app; and with `home: true`,
@@ -427,7 +441,7 @@ like `settings-team-add` or `contacts-add-tag`: the screen's word, then
 what the click does. The pages' script counts a click by it
 (`frontend/visitors/README.md`), and inside `data-private` it keeps no
 text, so without a name every button on the admin is only `button`, and
-Usage can't tell Send from Redraft.
+nothing that counts clicks can tell Send from Redraft.
 
 ```tsx
 ;<Button data-track="needs-send" onClick={send}>
