@@ -20,9 +20,9 @@ its settings fits (below).
              setting("claude_model")        synchronous, from memory
 ```
 
-- **`utilities/settings/live/`**: `index.ts`, what a live setting is
-  (`LiveSetting`, `liveSetting()`), and `LIVE_SETTINGS`, the template's
-  (none) and then this app's own, in `app.ts`.
+- **`utilities/settings/live/`**: `define.ts`, what a live setting is
+  (`LiveSetting`, `liveSetting()`), and `index.ts`, `LIVE_SETTINGS`, the
+  template's (none) and then this app's own, in `app.ts`.
 - **`values.ts`**: `LiveValues`, the values one process holds in memory;
   `setting(key)`, what the code reads one with; and `followSettings()`,
   which the server calls as it starts (`source/node.ts`, and a dev server
@@ -40,7 +40,7 @@ what it does, its type as a zod schema and its default:
 
 ```typescript
 import { z } from "zod"
-import { liveSetting, type LiveSettings } from "."
+import { liveSetting, type LiveSettings } from "./define"
 
 export const APP_LIVE_SETTINGS = {
     // A model's name, a string

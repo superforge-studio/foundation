@@ -56,10 +56,10 @@ the ruleset: CI runs and Railway deploys the same without it.
 
 - **Every PR runs all of `pnpm check`**. The required `check` job runs
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
-  the CI verifier, migrations and types, builds and prerenders the app,
-  then runs the production smoke test. `pnpm typecheck` runs TypeScript
-  7's native compiler. The tests that inspect source still use TypeScript
-  6's JavaScript API.
+  the CI verifier, the load order check, migrations and types, builds and
+  prerenders the app, then runs the production smoke test. `pnpm typecheck`
+  runs TypeScript 7's native compiler. The tests that inspect source still
+  use TypeScript 6's JavaScript API.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
   suite in a single shard (`[1/1]`). To spread a larger suite over
   more runners, list every shard in order, for example `[1/2, 2/2]`.
@@ -77,7 +77,9 @@ the ruleset: CI runs and Railway deploys the same without it.
   patches gets a new install. GitHub keeps caches written by a PR under
   its merge ref. A push seeds the cache on `main`, which PRs can read.
 - **The smoke test** (`workbench/scripts/smoke-test.mjs`, the end of
-  `production`) does with the build what a deploy does, on a new database of its
+  `production`) first checks that the build reads no value before it's set
+  (`check-load-order.mjs`; "When the build reads a value too early", below).
+  Then it does with the build what a deploy does, on a new database of its
   own: `pnpm database:migrate` from empty, the server started as
   `.railway/railway.ts` starts it, then
   `/api/health`, every prerendered page (including a check for a failed
@@ -88,7 +90,8 @@ the ruleset: CI runs and Railway deploys the same without it.
   server launched its workflows, that login answers 503 with no secret
   key rather than showing a code, and last, that it stops as Railway stops
   it, SIGTERM to that one process, sending its traces to a collector and
-  exiting 0. So a start that crashes, a migration that won't apply from
+  exiting 0. So a value the build leaves `undefined`, a start that
+  crashes, a migration that won't apply from
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
   can't stop cleanly fail the PR, not the deploy.
@@ -291,6 +294,69 @@ a checkout, and Deploy Latest Commit, above, deploys only what a merge put
 on `main`, once its run has passed. The one other way a version goes out
 is a variable changing in Railway, which redeploys the running code with
 it.
+
+### When the build reads a value too early
+
+The smoke test can fail with a line like this one, in the failing job's
+log:
+
+```
+✗ source/backend/orders/workflows.ts reads ACCESS as the server loads,
+  before source/backend/auth/app.ts sets it (output/server/…js:1234)
+```
+
+**It's a real fault, though every test passes.** The two files import each
+other in a circle, often through several between them, and the first copies
+the second's value as it loads. Which of them loads first depends on every
+import in the app, so a new one in a file that has nothing to do with
+either can set it off, and the tests load them from somewhere else in the
+circle. JavaScript throws when a `const` is read too early, but Vite writes
+the build's as `var`, so the copy is `undefined` until the next deploy, and
+what uses it fails later, perhaps without a word. So never merge past it.
+
+**Fix the file that reads it**, not the import that set it off, since the
+next one would again:
+
+- **Read it as it's used**, in a function, or a getter for a value kept in
+  an object, as long as nothing spreads or copies that object as it loads:
+
+  ```typescript
+  // Copied as the file loads: `undefined` in some orders
+  const LIVE = { access: ACCESS }
+
+  // Read as it's used: right in every order
+  const LIVE = {
+      get access() {
+          return ACCESS
+      }
+  }
+  ```
+
+- **Hand it on without a copy**, when a file only names another's value:
+  `export { CUSTOMER_LOGINS as OTHERS } from "@/backend/customers/login"`,
+  never `export const OTHERS = CUSTOMER_LOGINS`.
+- **Or break the circle**: what both files need goes in a file of its own
+  that imports neither.
+
+When the line says the reader is `called by` another file, that file calls
+its function as it loads: make the call where its answer is used. The names
+come from the notes the bundler leaves in the build, and it can move a
+short list into the file that uses it, or leave a file's note out. So when
+a file it names doesn't have the value, search `source/` for the value's
+name. The line in `output/server/` is always right.
+
+**The check is Node itself** (`workbench/scripts/check-load-order.mjs`): it
+loads a copy of the build in which reading a value too early throws. It
+names the first in each part of the server, so once that's fixed, another
+can show.
+
+**"The built server doesn't load with none of the shell's variables"** is
+the other way it fails. The copy gets no variable, so nothing it loads can
+use a key. Most likely a file reads a variable as it loads and throws
+without it, like `const client = new Client(process.env.CLIENT_KEY)`: read
+it where it's used instead. The error under it says which file. A part the
+server only loads later fails nothing this way: the log says it wasn't
+checked.
 
 ## Setting up Railway
 

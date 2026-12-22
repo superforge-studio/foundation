@@ -2,7 +2,9 @@
 // smoke-test.mjs — the production build, run the way Railway runs it, before
 // any of it ships: `pnpm smoke-test` after `pnpm build`, and the last step of
 // `pnpm check`'s `code` part (check.sh). The tests try the code; this tries
-// what a deploy does with it, which they can't see:
+// what a deploy does with it, which they can't see. First, before any of it
+// runs, that the build reads no value before it's set as its files load
+// (./check-load-order.mjs), then:
 //
 //   1. `pnpm database:migrate`, Railway's pre-deploy command, on a new,
 //      empty database of its own on this checkout's Postgres
@@ -30,8 +32,9 @@
 //      to it alone as Railway sends it, and exits 0, which Railway reads
 //      as a clean stop rather than a crash
 //
-// So a start script that crashes, a migration that won't apply from empty,
-// a page the server can't find, a broken cache header, workflows that
+// So a value the build leaves `undefined`, a start script that
+// crashes, a migration that won't apply from empty, a page the server
+// can't find, a broken cache header, workflows that
 // never start, a build that would show login codes on the page, a live
 // stream held back or left open, tracing
 // that sees nothing or a server that can't stop cleanly fails here, not in
@@ -44,10 +47,12 @@ import { createServer } from "node:net"
 import { join, relative } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import pg from "pg"
+import { earlyReads } from "./check-load-order.mjs"
 import { openLiveStream } from "./smoke-test-live.mjs"
 
 const NODE = [process.execPath, "--disable-warning=ExperimentalWarning"]
 const BUILD = "output/client"
+const SERVER_BUILD = "output/server"
 
 // This checkout's Postgres, started if it isn't running, and a database of
 // this run's own on it
@@ -96,6 +101,17 @@ const collector = createHttpServer((request, response) => {
 })
 
 try {
+    // Before anything runs, what the build reads too early as it loads
+    const early = earlyReads(SERVER_BUILD)
+    for (const each of early) {
+        problems.push(
+            `${each}: workbench/commit-and-deploy.md, "When the build reads a value too early"`
+        )
+    }
+    if (early.length === 0) {
+        console.info("  ✓ the build sets every value before it's read")
+    }
+
     await onServer(`create database "${name}"`)
 
     // 1. The pre-deploy migrations, as Railway runs them
