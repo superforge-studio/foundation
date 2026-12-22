@@ -1185,7 +1185,13 @@ anyone sends, so nothing in it repeats without a bound: `\s{0,8}`, never
 
 **Log what failed, was refused, was tried again or was skipped, in full,
 and what worked in a line**, with IDs. Long values are cut, at 2,000
-characters each and 16 KB a line. A lot is logged already:
+characters each and 16 KB a line, the longest first, so who sent it and
+where from stay whole. And anyone can send a body made to be slow to read,
+on the server's one thread, so no more than 32 KB of a line is read for its
+secrets, nor 64 KB of a span, whatever was sent
+(`source/utilities/logs/work.ts`): what's past that is left out, and says
+`not read`. `backend/tests/hostile-bodies.test.ts` holds the server to it.
+A lot is logged already:
 
 - **Every request that's refused** (`A request was refused`) or whose route
   throws (`A route threw`), with the call, the IP address and browser, who

@@ -125,8 +125,10 @@ function spanProcessor(exporter: "otlp" | "console"): SpanProcessor {
     return {
         onStart: (span, parent) => processor.onStart(span, parent),
         onEnd: (span) => {
-            if (span.instrumentationScope.name !== DBOS_PROBE) {
+            if (
+                span.instrumentationScope.name !== DBOS_PROBE &&
                 scrubSpan(span)
+            ) {
                 processor.onEnd(span)
             }
         },

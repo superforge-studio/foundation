@@ -23,7 +23,7 @@ test("a webhook sent to the wrong address is a warning, with why", () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
     logMiss(
         new Request(
-            "https://example.com/webhooks/stripe?key=hidden&email=ada%40example.com",
+            "https://example.com/webhooks/stripe?key=hidden&email=ada%40example.com&card%5Bcvc%5D=hidden",
             {
                 method: "POST",
                 headers: {
@@ -45,7 +45,7 @@ test("a webhook sent to the wrong address is a warning, with why", () => {
         method: "POST",
         host: "example.com",
         path: "/webhooks/stripe",
-        query: "?key=[secret]&email=ada%40example.com",
+        query: "?key=[secret]&email=ada%40example.com&card%5Bcvc%5D=[secret]",
         ip: "203.0.113.7",
         user_agent: "Stripe/1.0",
         content_type: "application/json",
@@ -60,7 +60,10 @@ test("a miss that's neither a probe nor meant for the app is information", () =>
     const informed = vi.spyOn(console, "info").mockImplementation(() => {})
     logMiss(
         new Request("https://example.com/old-page", {
-            headers: { Referer: "https://elsewhere.com/post?token=hidden&a=1" }
+            headers: {
+                Referer:
+                    "https://elsewhere.com/post?token=hidden&a=1&user%5Btoken%5D=hidden&user%255Bpin%255D=hidden"
+            }
         }),
         404
     )
@@ -70,7 +73,8 @@ test("a miss that's neither a probe nor meant for the app is information", () =>
         method: "GET",
         host: "example.com",
         path: "/old-page",
-        referrer: "https://elsewhere.com/post?token=[secret]&a=1",
+        referrer:
+            "https://elsewhere.com/post?token=[secret]&a=1&user%5Btoken%5D=[secret]&user%255Bpin%255D=[secret]",
         status: 404
     })
 })

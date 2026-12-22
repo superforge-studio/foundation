@@ -131,9 +131,10 @@ export function isAboutACode(text: string) {
 }
 
 // Six digits on their own, together or in two threes, unless what's before
-// them says they're a phone number's: its country's code, or a 0
+// them says they're a phone number's, its country's code or a 0, or an
+// invoice's or an order's
 const SIX_DIGITS =
-    /(?<=^|\W|\\[nrtbf])(?<!\d\.)(?<!(?:\+\d{1,3}(?:[ .-]\d{2,4})?|(?<!\d)0\d{2,4})[ .-])(?:\d{6}|\d{3}[ .-]\d{3})(?!\w|[.-]\d)/g
+    /(?=\d{3})(?<=^|\W|\\[nrtbf])(?<!\d\.)(?<!(?:\+\d{1,3}(?:[ .-]\d{2,4})?|(?<!\d)0\d{2,4})[ .-])(?<!\b(?:invoice|order|receipt|quote|estimate)(?: (?:number|no\.?))?[ #]{1,2})(?:\d{6}|\d{3}[ .-]\d{3})(?!\w|[.-]\d)/gi
 
 /** Whether `text` has six digits a login's code could be. */
 export function hasSixDigits(text: string) {
@@ -149,13 +150,33 @@ export function withoutSixDigits(text: string) {
     return text.replace(SIX_DIGITS, SECRET)
 }
 
+// A login's code of four digits or more, where its own sentence says that's
+// what it is: `Your login code is 4829`, with a line's end or an email's
+// markup between them as may be, `4829 is your login code`, and `Use 4829
+// to log in`
+const SAID_CODES = [
+    /(?=\d{4})(?<=\b(?:(?:log[ -]?in|sign[ -]?in|verification|security|access|one[ -]time|confirmation|authentication|2fa|sms|your|this|enter) (?:code|pin)|passcode|otp)(?:(?: [^\s\d.!?]{1,30}){0,4}(?: is| was|:))?(?:\W|\\[nrt]|<[^<>]{0,60}>){1,8})\d{4,8}(?!\w)/gi,
+    /(?<![\w.,])\d{4,8}(?= is (?:your|the) (?:[\w-]{1,30} ){0,3}(?:code|pin|passcode)\b)/gi,
+    /(?<=\b(?:use|enter|type) )\d{4,8}(?= (?:to (?:finish |complete )?(?:log|sign|verify|confirm)|as your)\b)/gi
+]
+
+/** `text` with each login code in it that its sentence says is one hidden. */
+export function withoutSaidCodes(text: string) {
+    return SAID_CODES.reduce((kept, said) => kept.replace(said, SECRET), text)
+}
+
 /**
  * Whether `value` is a login code under a name like `code`: six digits,
- * which are a place under one like `postal_code`.
+ * which are a place under one like `postal_code`, or a text of four under
+ * `code` itself, which a number of four is an error's.
  */
-export function isLoginCode(name: string, value: string) {
+export function isLoginCode(name: string, value: string | number) {
+    const plain = normalized(name)
     return (
-        /(?<!zip|postal|post)code$/.test(normalized(name)) &&
-        /^\s?\d{3}[ .-]?\d{3}\s?$/.test(value)
+        /(?<!zip|postal|post)code$/.test(plain) &&
+        (/^\s?\d{3}[ .-]?\d{3}\s?$/.test(String(value)) ||
+            (plain === "code" &&
+                typeof value === "string" &&
+                /^\s?\d{4}\s?$/.test(value)))
     )
 }

@@ -1,7 +1,9 @@
 import { format } from "node:util"
-import { scrubbedTo } from "./errors.ts"
+import { messageOf, nameOf, scrubbedTo } from "./errors.ts"
+import { fittedFields } from "./fit.ts"
 import { isSecretBeside, SECRET } from "./names.ts"
-import { LIMITS, type Limits, plain } from "./plain.ts"
+import { plain, TEXT_AT_MOST } from "./plain.ts"
+import { lineWork, type Work } from "./work.ts"
 
 // One line of the server's logs, from what `console` was given: JSON, which
 // Railway reads, so its `message` and `level` are the line's own and every
@@ -15,15 +17,10 @@ export type LogLevel = "debug" | "info" | "log" | "warn" | "error"
 /** What a line says: its message, and the fields beside it. */
 export type Logged = { message: string; fields: Record<string, unknown> }
 
-// The most of a line that's kept, in characters. Past it, it's written
-// again with shorter values, so it's still JSON, and still searched by name
+// The most of a line that's kept, in characters. Past it, its longest
+// values are cut again (./fit.ts), so it's still JSON, and still searched
+// by name
 const LINE_AT_MOST = 16 * 1024
-
-const SHORTER: readonly Limits[] = [
-    LIMITS,
-    { text: 300, items: 10, depth: 5 },
-    { text: 80, items: 5, depth: 3 }
-]
 
 // The fields a line has of its own, by the names Railway reads them by too,
 // which a field beside the message by the same name would replace
@@ -33,35 +30,43 @@ const OWN_FIELDS = ["message", "msg", "level", "severity", "trace_id"]
  * What `console` was given, as a line says it: its message, and its fields,
  * plain, with secrets replaced and long values cut. An error on its own is
  * its message, with the whole of it as `error`, and what a package logs
- * some other way is kept as `details`.
+ * some other way is kept as `details`. However much it was given, it reads
+ * no more than a line's work pays for (./work.ts).
  */
-export function read(logged: readonly unknown[], limits = LIMITS): Logged {
+export function read(logged: readonly unknown[]): Logged {
+    const work = lineWork()
     const [first, ...rest] = logged
     if (first instanceof Error) {
         return {
-            message: scrubbedTo(limits.text, `${first.name}: ${first.message}`),
+            message: scrubbedTo(
+                TEXT_AT_MOST,
+                `${nameOf(first)}: ${messageOf(first)}`,
+                work
+            ),
             fields: {
-                error: plain(first, limits),
-                ...(rest.length === 0 ? {} : { details: plain(rest, limits) })
+                error: plain(first, work),
+                ...(rest.length === 0 ? {} : { details: plain(rest, work) })
             }
         }
     } else if (typeof first !== "string") {
-        return { message: "log", fields: { details: plain(logged, limits) } }
-    } else if (rest.length > 0 && /%[sdifjoOc]/.test(first)) {
+        return { message: "log", fields: { details: plain(logged, work) } }
+    } else if (
+        rest.length > 0 &&
+        first.length <= TEXT_AT_MOST &&
+        /%[sdifjoOc]/.test(first)
+    ) {
         // A package's own, with its values put into the message
+        const values = rest.map((value) => plain(value, work))
         return {
-            message: scrubbedTo(
-                limits.text,
-                format(first, ...rest.map((value) => plain(value, limits)))
-            ),
+            message: scrubbedTo(TEXT_AT_MOST, format(first, ...values)),
             fields: {}
         }
     } else {
         return {
-            message: scrubbedTo(limits.text, first),
+            message: scrubbedTo(TEXT_AT_MOST, first, work),
             fields: isNameOfSecret(first, rest)
                 ? { details: SECRET }
-                : fieldsBeside(rest, limits)
+                : fieldsBeside(rest, work)
         }
     }
 }
@@ -74,18 +79,18 @@ function isNameOfSecret(message: string, rest: readonly unknown[]) {
     return typeof rest[0] === "string" && isSecretBeside(name, rest[0])
 }
 
-function fieldsBeside(rest: readonly unknown[], limits: Limits) {
+function fieldsBeside(rest: readonly unknown[], work: Work) {
     const [only] = rest
     if (rest.length === 0) {
         return {}
     } else if (rest.length > 1) {
-        return { details: plain(rest, limits) }
+        return { details: plain(rest, work) }
     } else if (only instanceof Error) {
-        return { error: plain(only, limits) }
+        return { error: plain(only, work) }
     } else if (!isFields(only)) {
-        return { details: plain(only, limits) }
+        return { details: plain(only, work) }
     } else {
-        const fields = plain(only, limits)
+        const fields = plain(only, work)
         return isFields(fields) ? withoutOwn(fields) : { details: fields }
     }
 }
@@ -131,21 +136,14 @@ export function logLine(
     logged: readonly unknown[],
     { trace_id, whole }: { trace_id?: string; whole?: Logged } = {}
 ) {
-    for (const limits of SHORTER) {
-        const { message, fields } =
-            limits === LIMITS && whole !== undefined
-                ? whole
-                : read(logged, limits)
-        const line = JSON.stringify({
-            level: level === "log" ? "info" : level,
-            message,
-            ...fields,
-            trace_id
-        })
-        if (line.length <= LINE_AT_MOST) {
-            return line
-        }
-    }
-    const { message } = read(logged.slice(0, 1))
-    return JSON.stringify({ level, message, cut: true, trace_id })
+    const { message, fields } = whole ?? read(logged)
+    const own = { level: level === "log" ? "info" : level, trace_id }
+    return JSON.stringify({
+        level: own.level,
+        ...fittedFields(
+            { message, ...fields },
+            LINE_AT_MOST - JSON.stringify(own).length
+        ),
+        trace_id
+    })
 }

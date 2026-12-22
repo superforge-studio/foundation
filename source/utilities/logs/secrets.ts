@@ -7,8 +7,10 @@ import {
 } from "./names.ts"
 import {
     isAboutACode,
+    isLoginCode,
     withoutCards,
     withoutIbans,
+    withoutSaidCodes,
     withoutSixDigits
 } from "./numbers.ts"
 import { withoutSecretPairs } from "./pairs.ts"
@@ -45,7 +47,7 @@ function scrubbed(text: string, decodings: number): string {
         withoutSecretParameters,
         withoutSecretPairs,
         withoutNamed,
-        withoutPushEndpoints,
+        withoutSendingAddresses,
         withoutShapes,
         withoutAccounts,
         withoutLoginCodes
@@ -103,19 +105,24 @@ function encoded(text: string) {
         .join(SECRET)
 }
 
-// A parameter in an address, or a field of a posted form
-const PARAMETER = /(^|[?&#;\s"'(])([\w.%[\]-]{1,80})=([^&\s"<>#\\]+)/g
+// A parameter in an address, or a field of a posted form, whose name can be
+// encoded too, as `user%5Btoken%5D` is (./names.ts)
+const PARAMETER = /(^|[?&#;\s"'(])([\w.%[\]-]+)=([^&\s"<>#\\]+)/g
 
 function withoutSecretParameters(text: string) {
-    return text.replace(PARAMETER, (whole, before: string, name: string) =>
-        isSecretParameter(name) ? `${before}${name}=${SECRET}` : whole
+    return text.replace(
+        PARAMETER,
+        (whole, before: string, name: string, value: string) =>
+            isSecretParameter(name) || isLoginCode(name, value)
+                ? `${before}${name}=${SECRET}`
+                : whole
     )
 }
 
 // A name and its value in a sentence, a header or a list of settings:
 // `password: hunter2`, `X-Hook-Signature = …`, but not `Signature: Ada`
 const NAMED =
-    /(?<![\w-])([\w-]{2,80})\s{0,20}[:=](?:\s|\\[nrt]){0,20}(?=[^\s"'<>&,;[{][^\s"'<>&,;]{2})/g
+    /(?<![\w%[\]-])([\w%[\]-]{2,200})\s{0,20}[:=](?:\s|\\[nrt]){0,20}(?=[^\s"'<>&,;[{][^\s"'<>&,;]{2})/g
 
 // An element of XML, to its value, and a field of a form sent in parts
 const XML_TAG = /<([\w:.-]{1,80})(?:\s[^<>]{0,300})?>(?=[^<])/g
@@ -124,8 +131,13 @@ const FORM_PART =
 
 function withoutNamed(text: string) {
     const said = hidden(text, NAMED, (found) => {
+        const name = found[1] ?? ""
+        if (!isSecretName(name)) {
+            // Before its value is gone through, which many can share
+            return undefined
+        }
         const [start, end] = wordAt(text, endOf(found))
-        return isSecretBeside(found[1] ?? "", text.slice(start, end))
+        return isSecretBeside(name, text.slice(start, end))
             ? [start, end]
             : undefined
     })
@@ -139,17 +151,16 @@ function withoutNamed(text: string) {
     )
 }
 
-// An address up to its path, and whether it's where a browser takes its
-// notifications: whoever has the whole of it can send one
+// An address up to its path, and whether it's one that takes messages from
+// whoever has the whole of it: where a browser takes its notifications, or
+// a Slack channel its posts
 const ADDRESS = /https:\/\/([\w.-]{1,253}\/(?:fcm\/send\/)?)/gi
-const PUSH_SERVICE =
-    /^fcm\.googleapis\.com\/|(?:^|\.)push\.[\w.-]{1,253}\/|\.notify\.windows\.com\/|\/fcm\/send\//i
+const SENDING =
+    /^fcm\.googleapis\.com\/|(?:^|\.)push\.[\w.-]{1,253}\/|\.notify\.windows\.com\/|\/fcm\/send\/|^hooks\.slack(?:-gov)?\.com\//i
 
-function withoutPushEndpoints(text: string) {
+function withoutSendingAddresses(text: string) {
     return hidden(text, ADDRESS, (found) =>
-        PUSH_SERVICE.test(found[1] ?? "")
-            ? wordAt(text, endOf(found))
-            : undefined
+        SENDING.test(found[1] ?? "") ? wordAt(text, endOf(found)) : undefined
     )
 }
 
@@ -272,5 +283,6 @@ function withoutAccounts(text: string) {
 }
 
 function withoutLoginCodes(text: string) {
-    return isAboutACode(text) ? withoutSixDigits(text) : text
+    const kept = withoutSaidCodes(text)
+    return isAboutACode(text) ? withoutSixDigits(kept) : kept
 }

@@ -52,6 +52,24 @@ describe("what lets someone in", () => {
     })
 
     test.each([
+        "Your login code is 4829",
+        "Your login code for Example is: 4829.",
+        "Your verification code:\n\n4829\n\nIt works once.",
+        "<p>Your code is</p><p><b>4829</b></p>",
+        '{"text":"Your code:\\n4829"}',
+        "4829 is your Example login code",
+        "Use 4829 to log in",
+        "Enter 4829 to verify your number",
+        "Body=Your+login+code+is+4829",
+        "Your PIN is 4829",
+        'Sent {"code":"4829"}',
+        "login_code=4829",
+        "user[code]=482913"
+    ])("a code of four digits, where it's said to be one: %s", (text) => {
+        hides(text, text.includes("4829") ? "4829" : "482913")
+    })
+
+    test.each([
         ["/oauth/callback?code=abc123&state=xyz789", ["abc123", "xyz789"]],
         ["https://s3.example/a?X-Amz-Signature=abc123", ["abc123"]],
         ["https://s3.example/a?X-Amz-Credential=abc123", ["abc123"]],
@@ -63,6 +81,40 @@ describe("what lets someone in", () => {
         for (const secret of secrets) {
             hides(text, secret)
         }
+    })
+
+    test("one whose name is encoded, once or more, or in brackets", () => {
+        for (const name of [
+            "user[token]",
+            "card[cvc]",
+            "user[pin]",
+            "user.pass",
+            "password",
+            "user[password][first]",
+            "code"
+        ]) {
+            // Every character of it, as well as its brackets
+            const whole = [...name]
+                .map((letter) => `%${letter.charCodeAt(0).toString(16)}`)
+                .join("")
+            const twice = encodeURIComponent(encodeURIComponent(name))
+            for (const written of [
+                name,
+                encodeURIComponent(name),
+                twice,
+                encodeURIComponent(twice),
+                whole,
+                encodeURIComponent(whole)
+            ]) {
+                hides(`${written}=314z&email=a%40b.co`, "314z")
+                hides(`https://a.example/cb?a=1&${written}=314z`, "314z")
+            }
+        }
+        hides('Sent {"user[token]":"314z"}', "314z")
+        hides('Sent {"card%5Bcvc%5D":"314"}', "314")
+        hides("user%5Btoken%5D: 314z", "314z")
+        const kept = "contact%5Bemail%5D=ada%40example.com&billing[state]=IL"
+        expect(scrubText(kept)).toBe(kept)
     })
 
     test.each([
@@ -135,6 +187,9 @@ describe("what lets someone in", () => {
         "my password is hunter2",
         "API key = hunter2",
         "Password:     hunter2",
+        "smtp_pass=hunter2",
+        "smtp-pass: hunter2",
+        '{"smtpPass":"hunter2"} sent',
         "Password:\r\n\r\n\thunter2",
         'Failed: {"text":"Password:\\nhunter2"}',
         "Bearer hunter2",
@@ -175,6 +230,15 @@ describe("what lets someone in", () => {
         ]) {
             hides(`https://${host}/abc-123`, "abc-123")
         }
+    })
+
+    test("where a Slack channel takes its posts", () => {
+        const text =
+            "POST https://hooks.slack.com/services/T012/B345/abcXYZ 404"
+        expect(scrubText(text)).toBe(
+            `POST https://hooks.slack.com/${SECRET} 404`
+        )
+        hides("url=https%3A%2F%2Fhooks.slack.com%2Fservices%2FT0%2Fabc", "abc")
     })
 })
 
@@ -221,6 +285,10 @@ describe("what stays, being only about a person", () => {
         "It costs 42.42424242424242, or 50% off, C++ and Q&A",
         "duplicate key value violates unique constraint, code 23505",
         "Twilio said 21610: the number has unsubscribed",
+        "Log in to pay invoice 300417, or invoice #300417 or order no. 300418",
+        "Your discount code is 2024. Error code: 5002. Postal code 2000",
+        "Your code expired in 2026",
+        "bypass: maybe, compass=north",
         "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
         // Records' IDs whose digits are a card's and a bank account's
         "46443375-5690-4696-8929-4b4eb29b64ca",

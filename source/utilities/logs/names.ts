@@ -8,10 +8,34 @@ import { APP_SECRET_NAMES, APP_SECRET_PARAMETERS } from "./app.ts"
 /** What a secret is replaced with. */
 export const SECRET = "[secret]"
 
+// The longest a name is read: anyone can send one, and no field that means
+// something has one near it
+const NAME_AT_MOST = 400
+
+// How many times over a name can be percent-encoded and still be read
+const DECODED_AT_MOST = 3
+
 // A name with its case, hyphens and underscores gone, so `X-Api-Key`,
-// `api_key` and `apiKey` are one
+// `api_key` and `apiKey` are one, and so are `user[token]` and what an
+// address makes of it, `user%5Btoken%5D`
 export function normalized(name: string) {
-    return name.toLowerCase().replace(/[^a-z0-9]/g, "")
+    return decodedName(name)
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+}
+
+function decodedName(name: string) {
+    let said = name.slice(0, NAME_AT_MOST)
+    for (
+        let times = 0;
+        times < DECODED_AT_MOST && said.includes("%");
+        times++
+    ) {
+        said = said.replace(/%([0-9a-f]{2})/gi, (_, code: string) =>
+            String.fromCharCode(Number.parseInt(code, 16))
+        )
+    }
+    return said
 }
 
 // The names that are a secret's whole name
@@ -82,6 +106,11 @@ const SECRET_ENDINGS = [
     "access_code",
     "reset_code",
     "mfa_code",
+    "2fa_code",
+    "sms_code",
+    "sign_in_code",
+    "verify_code",
+    "confirmation_code",
     "device_code",
     "oauth_state",
     "login_link",
@@ -110,13 +139,35 @@ const SECRET_ENDINGS = [
     "iban_number"
 ].map(normalized)
 
+// How one ends when it's a word of its own, `smtp_pass` or `smtpPass`, and
+// not the end of another, like `bypass`
+const LAST_WORD = /[^a-z0-9](?:pass|pwd|pin|jwt)$/i
+const LAST_WORD_CAPITALIZED = /[a-z0-9](?:Pass|Pwd|Pin|Jwt)$/
+
+// The last part of a name in parts: `user[pin]`, `user.pin`
+const LAST_PART = /[[.]([^[\].]+)\]?$/
+
 /** Whether what `name` holds is a secret, wherever it's written. */
 export function isSecretName(name: string) {
+    if (name.length > NAME_AT_MOST) {
+        // Too long to be read, so what it holds isn't shown
+        return true
+    }
     const plain = normalized(name)
     return (
         SECRET_NAMES.has(plain) ||
         SECRET_PARTS.some((part) => plain.includes(part)) ||
-        SECRET_ENDINGS.some((ending) => plain.endsWith(ending))
+        SECRET_ENDINGS.some((ending) => plain.endsWith(ending)) ||
+        endsAsSecret(decodedName(name))
+    )
+}
+
+function endsAsSecret(name: string) {
+    const [, part] = LAST_PART.exec(name) ?? []
+    return (
+        LAST_WORD.test(name) ||
+        LAST_WORD_CAPITALIZED.test(name) ||
+        (part !== undefined && SECRET_NAMES.has(normalized(part)))
     )
 }
 
@@ -135,16 +186,23 @@ const EVERYDAY_WORDS = new Set([
     "credentials"
 ])
 
+/** Whether `name` is an everyday word, as well as a secret's name. */
+export function isEverydayName(name: string) {
+    return EVERYDAY_WORDS.has(normalized(name))
+}
+
+/** Whether `value` starts as someone's words do, not as a secret does. */
+export function readsAsWords(value: string) {
+    return /\S\s+\S|^\p{L}{1,15}[.!?]?$/u.test(value.slice(0, 200))
+}
+
 /**
  * Whether `value` is a secret because someone wrote `name` beside it, as in
  * a sentence or a form's list of answers. A word after an everyday one
  * isn't: `Next session: Tuesday`, `Signature: Ada Lovelace`.
  */
 export function isSecretBeside(name: string, value: string) {
-    const words = /\S\s+\S|^\p{L}{1,15}[.!?]?$/u.test(value.slice(0, 200))
-    return (
-        isSecretName(name) && !(words && EVERYDAY_WORDS.has(normalized(name)))
-    )
+    return isSecretName(name) && !(isEverydayName(name) && readsAsWords(value))
 }
 
 /**

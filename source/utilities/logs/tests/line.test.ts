@@ -107,6 +107,78 @@ describe("a line", () => {
         expect(JSON.parse(line).message).toBe("Far too much")
     })
 
+    test("says who and where, however long or odd what's beside them is", () => {
+        const who = {
+            method: "POST",
+            path: "/api/auth/start",
+            ip: "203.0.113.7",
+            user_email: "ada@example.com"
+        }
+        const why = { status: 400, reason: "invalid" }
+        const odd = (index: number) => `\u0000"\n${index}\u0001`.repeat(40)
+        for (const submitted of [
+            Object.fromEntries(
+                Array.from({ length: 5000 }, (_, index) => [
+                    odd(index),
+                    odd(index)
+                ])
+            ),
+            Array.from({ length: 30 }, () =>
+                Array.from({ length: 30 }, (_, index) => odd(index))
+            ),
+            "\u0000".repeat(500_000),
+            { toJSON: "no", message: "mine", "": { "…": 1 } },
+            JSON.parse('{"__proto__":{"ip":"mine"},"constructor":1}')
+        ]) {
+            const line = logLine("info", [
+                "A request was refused",
+                { ...who, submitted, note: "\u0000".repeat(9000), ...why }
+            ])
+            expect(line.length).toBeLessThanOrEqual(16 * 1024)
+            expect(JSON.parse(line)).toMatchObject({
+                message: "A request was refused",
+                ...who,
+                ...why
+            })
+        }
+    })
+
+    test("leaves out what it has no work left for, and says so", () => {
+        const { texts, after } = lineFor("Too much", {
+            texts: Array.from(
+                { length: 30 },
+                () => `password: hunter2 ${"word ".repeat(1000)}`
+            ),
+            after: "ada@example.com"
+        })
+        expect(JSON.stringify(texts)).toContain("not read)")
+        expect(JSON.stringify(texts)).not.toContain("hunter2")
+        expect(after).toBe("ada@example.com")
+    })
+
+    test("hides what fields it doesn't look at could say is a secret", () => {
+        const fields = Array.from({ length: 200 }, (_, index) => [
+            `field_${index}`,
+            index
+        ])
+        const { form } = lineFor("Sent", {
+            form: Object.fromEntries([
+                ["value", "blue door"],
+                ["state", "s3cr3t"],
+                ["city", "Springfield"],
+                ...fields,
+                ["name", "password"],
+                ["grant_type", "x"]
+            ])
+        })
+        expect(form).toMatchObject({
+            value: SECRET,
+            state: SECRET,
+            city: "Springfield",
+            "…": "205 fields in all"
+        })
+    })
+
     test("never cuts a token where its shape no longer shows", () => {
         for (const before of [1950, 1990, 32 * 1024 - 20]) {
             const text = `${"x ".repeat(before / 2)}${TOKEN}`
@@ -194,7 +266,11 @@ describe("a line", () => {
                 ],
                 customer: { client_id: "c_12", state: "IL", code: "A1" },
                 headers: [["X-Api-Key", "abc"]],
-                email: { subject: "Your login code", text: "482 913" }
+                email: { subject: "Your login code", text: "482 913" },
+                texted: { code: "4829" },
+                form: { "user%5Btoken%5D": "abc", "card%255Bcvc%255D": 314 },
+                asked: [{ name: "code", value: "482913" }],
+                failed: { code: 1006, smtp_pass: "abc" }
             })
         ).toMatchObject({
             params: { code: SECRET, state: SECRET },
@@ -206,7 +282,11 @@ describe("a line", () => {
             ],
             customer: { client_id: "c_12", state: "IL", code: "A1" },
             headers: [["X-Api-Key", SECRET]],
-            email: { subject: "Your login code", text: SECRET }
+            email: { subject: "Your login code", text: SECRET },
+            texted: { code: SECRET },
+            form: { "user%5Btoken%5D": SECRET, "card%255Bcvc%255D": SECRET },
+            asked: [{ name: "code", value: SECRET }],
+            failed: { code: 1006, smtp_pass: SECRET }
         })
     })
 
@@ -341,5 +421,26 @@ describe("an error", () => {
             config: { headers: { Authorization: SECRET } },
             cause: { message: "Timed out" }
         })
+    })
+
+    test("is said even when its message isn't a text", () => {
+        for (const message of [{ code: 21610 }, 21610, null, Symbol("odd")]) {
+            const error = Object.assign(new Error("Mine"), { message })
+            expect(() => explained(error)).not.toThrow()
+            expect(explained(error).name).toBe("Error")
+            expect(lineFor("It broke", { error }).error.name).toBe("Error")
+        }
+        const said = Object.assign(new Error("Mine"), {
+            message: { code: 21610, token: "abc" }
+        })
+        expect(explained(said).message).toBe(
+            `{"code":21610,"token":"${SECRET}"}`
+        )
+        const unreadable = Object.defineProperty(new Error("Mine"), "message", {
+            get() {
+                throw new TypeError("No")
+            }
+        })
+        expect(explained(unreadable).message).toBe("[unreadable]")
     })
 })

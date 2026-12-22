@@ -8,6 +8,7 @@ import {
     isSecretsName,
     SECRET
 } from "./names.ts"
+import { isLoginCode } from "./numbers.ts"
 import { endOf } from "./parts.ts"
 
 // The secrets in JSON that's part of a text, like a service's answer in an
@@ -19,7 +20,7 @@ import { endOf } from "./parts.ts"
 // quoted: `"token":"`, or `\"token\":\"` in a string of it; or as Node
 // prints an object, with no quotes around the name: `token: '`
 const PAIR =
-    /(?:(\\{0,31}["'])([\w .-]{1,80})\1\s{0,8}:\s{0,8}(\\{0,31}["'])?|(?<![\w-])([\w-]{1,80})\s{0,8}:\s{0,8}(["'`]|(?=[[{])))/g
+    /(?:(\\{0,31}["'])([\w .%[\]-]{1,200})\1\s{0,8}:\s{0,8}(\\{0,31}["'])?|(?<![\w-])([\w-]{1,80})\s{0,8}:\s{0,8}(["'`]|(?=[[{])))/g
 
 /**
  * JSON written as text, with the values of its secret names replaced: each
@@ -35,11 +36,11 @@ export function withoutSecretPairs(text: string) {
     let named = ""
     for (const pair of pairs) {
         const { index, name, start } = pair
-        const value = () => text.slice(start, endOfValue(text, pair))
         if (index < from) {
             // Inside one that's gone already
         } else if (
-            (isNamed(name) && isSecretBeside(named, value())) ||
+            (isNamed(name) &&
+                isSecretBeside(named, startOfValue(text, pair))) ||
             (oauth && isOAuthName(name)) ||
             holdsSecret(text, pair)
         ) {
@@ -91,8 +92,20 @@ function holdsSecret(text: string, pair: Pair) {
             )
         )
     } else {
-        return isSecretName(name) || isSecretsName(name)
+        return (
+            isSecretName(name) ||
+            isSecretsName(name) ||
+            isLoginCode(name, startOfValue(text, pair))
+        )
     }
+}
+
+// The start of a value, which is as much as says what it is. Its end isn't
+// looked for past that: a list can be as long as the text, with as many
+// more inside it
+function startOfValue(text: string, pair: Pair) {
+    const start = text.slice(0, pair.start + 200)
+    return start.slice(pair.start, endOfValue(start, pair))
 }
 
 function endOfValue(text: string, pair: Pair) {

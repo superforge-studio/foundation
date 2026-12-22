@@ -1,6 +1,7 @@
 import { isSecretName, SECRET } from "./names.ts"
 import { hasSixDigits, isAboutACode, withoutSixDigits } from "./numbers.ts"
 import { scrubText } from "./secrets.ts"
+import { lineWork, spend, UNREAD, type Work } from "./work.ts"
 
 // An error as the logs and the traces say it. Node runs this file from
 // source, for source/tracing.ts, so it imports nothing by `@/`, and knows a
@@ -29,17 +30,23 @@ const SECRET_SCHEMAS = new Set(["auth", "internal"])
 // Columns whose name alone wouldn't say they hold a secret
 const SECRET_COLUMNS = new Set(["headers", "endpoint"])
 
+// The longest a statement is read, which one that writes many rows passes
+const STATEMENT_AT_MOST = 16 * 1024
+
 /**
  * Whether a statement could be sent a secret: it names a schema, a table or
- * a column that keeps one. Its values can't be told apart by the column
- * each is for, so none of them is logged.
+ * a column that keeps one, or it's too long to be read. Its values can't be
+ * told apart by the column each is for, so none of them is logged.
  */
 export function mayHoldSecrets(statement: string) {
-    return (statement.match(/\w+/g) ?? []).some(
-        (word) =>
-            SECRET_SCHEMAS.has(word) ||
-            SECRET_COLUMNS.has(word) ||
-            isSecretName(word)
+    return (
+        statement.length > STATEMENT_AT_MOST ||
+        (statement.match(/\w+/g) ?? []).some(
+            (word) =>
+                SECRET_SCHEMAS.has(word) ||
+                SECRET_COLUMNS.has(word) ||
+                isSecretName(word)
+        )
     )
 }
 
@@ -84,10 +91,13 @@ const CUT_OFF = /(?<![\w+/=-])[\w+/=-]{40,}$/
 /**
  * The first `most` characters of `text`, its secrets replaced, and how long
  * it was if that isn't all of it. What's past them isn't read, so a body of
- * megabytes costs no more than a short one.
+ * megabytes costs no more than a short one, and what it costs comes out of
+ * `work`: with too little of that left, none of it is.
  */
-export function scrubbedTo(most: number, text: string) {
-    if (text.length <= most + READ_PAST) {
+export function scrubbedTo(most: number, text: string, work = lineWork()) {
+    if (!spend(work, "read", Math.min(text.length, most + READ_PAST))) {
+        return `… (${text.length} characters, not read)`
+    } else if (text.length <= most + READ_PAST) {
         const kept = scrub(text)
         return kept.length <= most ? kept : cutTo(most, kept, text)
     }
@@ -95,12 +105,17 @@ export function scrubbedTo(most: number, text: string) {
     const sure = read.replace(CUT_OFF, "")
     const start = scrub(sure)
     const kept =
-        hasSixDigits(start) && isAboutACode(text.slice(0, ABOUT_WITHIN))
+        hasSixDigits(start) && couldBeAboutACode(text, work)
             ? withoutSixDigits(start)
             : start
     // With no long key at the end, a short one could still be there
     const dropped = sure.length < read.length ? 0 : DROPPED
     return cutTo(Math.min(most, kept.length - dropped), kept, text)
+}
+
+function couldBeAboutACode(text: string, work: Work) {
+    const start = text.slice(0, ABOUT_WITHIN)
+    return !spend(work, "skimmed", start.length) || isAboutACode(start)
 }
 
 function cutTo(most: number, kept: string, whole: string) {
@@ -161,25 +176,59 @@ export function saidByPostgres(error: FailedQuery) {
         "code" in said &&
         String(said.code).startsWith("22")
     ) {
-        return said.message.replace(/"[\s\S]*"/, SECRET)
+        const message = messageOf(said)
+        const quoted = message.indexOf('"')
+        const closed = message.lastIndexOf('"')
+        const after = closed === quoted ? "" : message.slice(closed + 1)
+        return quoted === -1
+            ? message
+            : `${message.slice(0, quoted)}${SECRET}${after}`
     } else {
-        return said.message
+        return messageOf(said)
     }
 }
+
+/**
+ * What an error says, as text: nothing makes it one, and a service's error
+ * can have an object there, or something that throws as it's read.
+ */
+export function messageOf(error: Error) {
+    return textOf(() => error.message)
+}
+
+/** An error's name, which isn't always a text either. */
+export function nameOf(error: Error) {
+    return textOf(() => error.name).slice(0, 100)
+}
+
+function textOf(read: () => unknown) {
+    try {
+        const said = read()
+        return typeof said === "string"
+            ? said
+            : (JSON.stringify(said) ?? String(said))
+    } catch {
+        return "[unreadable]"
+    }
+}
+
+// The most of a stack that's read: ten lines are hardly a tenth of it
+const STACK_AT_MOST = 16 * 1024
 
 /**
  * Where an error was thrown: its stack's first lines, without its message,
  * and without a secret in a line of the message that looks like one.
  */
-export function stackOf(error: Error) {
-    return scrub(
-        String(error.stack ?? "")
-            .split("\n")
-            .filter((line) => /^\s{1,20}at .{1,500}[)\d]$/.test(line))
-            .slice(0, 10)
-            .map((line) => line.trim())
-            .join("\n")
-    )
+export function stackOf(error: Error, work = lineWork()) {
+    // Where it was thrown comes last, after a message of any length
+    const lines = textOf(() => error.stack)
+        .slice(-STACK_AT_MOST)
+        .split("\n")
+        .filter((line) => /^\s{1,20}at .{1,500}[)\d]$/.test(line))
+        .slice(0, 10)
+        .map((line) => line.trim())
+        .join("\n")
+    return spend(work, "read", lines.length) ? scrub(lines) : UNREAD
 }
 
 // The most of an error a trace keeps: Railway cuts an attribute at 16 KiB
@@ -188,21 +237,35 @@ const EXPLAINED = 8 * 1024
 /**
  * An error as a trace keeps it: a failed query with Postgres's own words
  * first, then its statement and the values it was sent, and anything else
- * with its secrets replaced.
+ * with its secrets replaced. It never throws: one that can't be read is
+ * said to be, so what went wrong isn't lost to how it was said.
  */
 export function explained(error: unknown): Error {
-    if (!(error instanceof Error)) {
-        return new Error(scrubbedTo(EXPLAINED, String(error)))
+    try {
+        return error instanceof Error
+            ? explainedError(error)
+            : new Error(
+                  scrubbedTo(
+                      EXPLAINED,
+                      textOf(() => error)
+                  )
+              )
+    } catch {
+        return new Error("An error that can't be read")
     }
+}
+
+function explainedError(error: Error) {
+    const message = messageOf(error)
     const kept = new Error(
         scrubbedTo(
             EXPLAINED,
             isFailedQuery(error)
-                ? `${saidByPostgres(error)}\n${error.message}`
-                : error.message
+                ? `${saidByPostgres(error)}\n${message}`
+                : message
         )
     )
-    kept.name = error.name
+    kept.name = nameOf(error)
     kept.stack = `${kept.name}: ${kept.message}\n${stackOf(error).replace(/^/gm, "    ")}`
     return kept
 }

@@ -111,20 +111,33 @@ test("a card or a code someone sends is hidden however it's sent, and what's aro
     })
 })
 
-test("a body made to be slow to read is refused as fast as any other", async () => {
-    const { api } = await testApi()
+test("a secret under an encoded name is hidden in a query and a webhook's payload", async () => {
     const logs = listenToLogs()
-    const body = Object.fromEntries(
-        Array.from({ length: 30 }, (_, index) => [
-            `field_${index}`,
-            `${" ".repeat(32 * 1024)}x`
-        ])
-    )
-    const started = performance.now()
-    const refused = await api.request("/api/auth/start", sent(body))
-    expect(refused.status).toBe(400)
-    expect(logs.lines("A request was refused")).toHaveLength(1)
-    expect(performance.now() - started).toBeLessThan(2000)
+    const { api } = await testApi({
+        webhook_sources: [
+            {
+                name: "sample",
+                verify: () => ({
+                    ok: false,
+                    error: { reason: "bad-signature", problem: "Not its own" }
+                }),
+                deliveryId: () => null,
+                events: () => ({ ok: true, data: [] })
+            }
+        ]
+    })
+    const form =
+        "contact%5Bemail%5D=ada%40example.com&user%5Btoken%5D=abc123&card%5Bcvc%5D=314&user%255Bpin%255D=9876"
+    await api.request(`/api/webhooks/sample?${form}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form
+    })
+    const kept =
+        "contact%5Bemail%5D=ada%40example.com&user%5Btoken%5D=[secret]&card%5Bcvc%5D=[secret]&user%255Bpin%255D=[secret]"
+    expect(logs.lines("A webhook was turned away")).toMatchObject([
+        { query: `?${kept}`, payload: kept }
+    ])
 })
 
 test("a route that throws is logged with what it was sent, and its query's values", async () => {
