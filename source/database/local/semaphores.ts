@@ -76,8 +76,8 @@ export type Holding = {
 }
 
 // How the sets and the shared memory are listed. The capital letter first
-// prints the limits too, which fails when the kernel won't say: without it,
-// `ipcs` can answer with an empty list, as if there were none.
+// prints the limits too, which it can't without saying so when the kernel
+// won't answer: otherwise it can print an empty list, as if there were none.
 const LIST_SETS = ["-S", "-s", "-b"]
 const LIST_SEGMENTS = ["-M", "-m", "-o", "-p"]
 

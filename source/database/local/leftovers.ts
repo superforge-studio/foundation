@@ -226,12 +226,16 @@ export function codeOf(error: unknown) {
     return error instanceof Error && "code" in error ? error.code : undefined
 }
 
-/** What a command printed, or undefined if it failed or took too long. */
+/**
+ * What a command printed, or undefined if it failed, took too long, or
+ * complained: `ipcs` can say it couldn't ask, print an empty list, and
+ * succeed.
+ */
 export function run(command: string, args: string[]) {
-    const { status, stdout } = spawnSync(command, args, {
+    const { status, stdout, stderr } = spawnSync(command, args, {
         encoding: "utf8",
         env: { LC_ALL: "C" },
         timeout: COMMAND_TIME_LIMIT
     })
-    return status === 0 ? stdout : undefined
+    return status === 0 && stderr === "" ? stdout : undefined
 }
