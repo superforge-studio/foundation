@@ -14,7 +14,7 @@
 #              (source/database/tests/upgrade.test.ts)
 #
 # `check.sh <part>` runs one part, as each of CI's jobs does, and
-# `check.sh tests 1/4` one shard of the tests. With no part named, it runs
+# `check.sh tests 1/3` one shard of the tests. With no part named, it runs
 # them both at once, each into a log of its own, prints each part's log
 # whole once it's done, then which passed and how long each took.
 #
@@ -37,7 +37,7 @@ upgrade_from=${UPGRADE_FROM:-origin/main}
 case $part in
 all | code | static | production | tests) ;;
 *)
-    echo "Usage: check.sh [code | static | production | tests [shard]], like check.sh tests 1/4" >&2
+    echo "Usage: check.sh [code | static | production | tests [shard]], like check.sh tests 1/3" >&2
     exit 2
     ;;
 esac
@@ -64,9 +64,18 @@ fetch() {
     fi
 }
 
+# A hosted runner discards its databases at the end of the job. Keep the
+# many small files from Postgres's template copies in memory there, with
+# the usual directory on disk everywhere else.
+if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] && [ -w /dev/shm ] &&
+    [ ! -e .postgres ] && [ "$(df -Pk /dev/shm | awk 'NR == 2 { print $4 }')" -ge 1048576 ]; then
+    ln -s "$(mktemp -d /dev/shm/postgres.XXXXXX)" .postgres
+    echo "Using /dev/shm for temporary Postgres files."
+fi
+
 static_checks() {
     step "Biome"
-    pnpm exec biome ci .
+    node_modules/.bin/biome ci .
 
     step "CI result verification"
     node --test workbench/scripts/reuse.test.mjs
@@ -82,7 +91,7 @@ static_checks() {
 
 production() {
     step "Build"
-    pnpm exec vite build
+    node_modules/.bin/vite build
 
     step "Smoke test: the build, as Railway runs it"
     node workbench/scripts/smoke-test.mjs

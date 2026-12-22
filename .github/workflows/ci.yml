@@ -17,15 +17,15 @@
 # Two PRs made side by side can't both go out as one version: the second's
 # version line, release file and CHANGELOG.md line conflict once the first
 # merges, and after its rebase this checks it took the version after the
-# first's. `check` waits for it. A copy skips it, and so do Dependabot's PRs,
+# first's. It runs first in `check`. A copy skips it, and so do Dependabot's PRs,
 # whose changes go out with the next release.
 #
 # `railway-apply` applies .railway/railway.ts on each push, after `check`,
 # with one repository secret, RAILWAY_TOKEN: a project token for the
-# `production` environment. It's the only job that gets it, so only merged
-# code runs with it: a project token can do anything in its environment,
-# reading production's secrets among it, and a job on a PR runs the PR's own
-# code. The apply refuses a destructive change (deleting a service, a volume
+# `production` environment. Only the apply step on main gets it. Repository
+# writers must be trusted with production because they can edit workflows
+# on their branches. A project token can read production's secrets.
+# The apply refuses a destructive change (deleting a service, a volume
 # or a variable), which a human applies by hand
 # (workbench/commit-and-deploy.md, "CI and deploys"). Until the secret is
 # set, the apply skips with a notice rather than failing, so a new copy's
@@ -58,37 +58,27 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    code:
-        strategy:
-            fail-fast: false
-            matrix:
-                part: [static, production]
-        if: github.event_name == 'pull_request'
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - uses: ./.github/actions/install
-            - run: workbench/scripts/check.sh ${{ matrix.part }}
-
     tests:
         if: github.event_name == 'pull_request'
         uses: ./.github/workflows/tests.yml
 
-    # In the template, every PR is a release: its version is the one right
-    # after its base's, with its notes (README.md, "Releases")
-    release-version:
-        if: ${{ github.event_name == 'pull_request' && github.event.repository.is_template && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    # Run the code checks while the tests run. Before passing, ask
+    # GitHub for each shard's result on this run and attempt.
+    check:
         runs-on: ubuntu-latest
-        timeout-minutes: 5
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            actions: read
+            pull-requests: read
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   fetch-depth: 2
-                  persist-credentials: false
-            - name: The version after the base's, with its notes
+                  persist-credentials: ${{ github.event_name == 'push' }}
+            - name: release-version
+              id: release
+              if: ${{ github.event_name == 'pull_request' && github.event.repository.is_template && github.event.pull_request.user.login != 'dependabot[bot]' }}
               run: |
                   base=$(git show "$BASE:.superforge/superforge.json" | jq -r .version)
                   version=$(jq -r .version .superforge/superforge.json)
@@ -116,20 +106,6 @@ jobs:
               env:
                   BASE: ${{ github.event.pull_request.base.sha }}
 
-    check:
-        needs: [code, tests, release-version]
-        if: always()
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        permissions:
-            contents: read
-            actions: read
-            pull-requests: read
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              if: github.event_name == 'push'
-              with:
-                  fetch-depth: 2
             - name: Did the PR check this exact merge?
               id: proof
               if: github.event_name == 'push' && github.run_attempt == 1
@@ -137,48 +113,51 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
               run: node workbench/scripts/reuse.mjs
             - uses: ./.github/actions/install
-              if: github.event_name == 'push' && steps.proof.outputs.reuse != 'true'
-            - name: Check the code and production build on the push
+              if: steps.proof.outputs.reuse != 'true'
+            - name: Code and production
               id: code
-              if: github.event_name == 'push' && steps.proof.outputs.reuse != 'true'
+              if: steps.proof.outputs.reuse != 'true'
               run: workbench/scripts/check.sh code
+            - name: Require every test shard
+              id: shards
+              if: github.event_name == 'pull_request'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: node workbench/scripts/jobs.mjs
             - name: Run every test over the previous tip of main
               id: tests
-              if: "!cancelled() && github.event_name == 'push' && steps.proof.outputs.reuse != 'true'"
+              if: github.event_name == 'push' && steps.proof.outputs.reuse != 'true'
               run: workbench/scripts/check.sh tests
               env:
                   UPGRADE_FROM: ${{ github.event.before != '0000000000000000000000000000000000000000' && github.event.before || github.sha }}
 
-            # A skipped job can look green to a required check. Demand
-            # positive results for the path this event actually took.
             - name: Fail a canceled run
               if: cancelled()
               run: exit 1
+
+            # A skipped step must never count as a passing check.
             - name: Require the full gate or a verified merge
               if: always()
               env:
-                  CODE: ${{ needs.code.result }}
-                  TESTS: ${{ needs.tests.result }}
-                  RELEASE: ${{ needs.release-version.result }}
+                  RELEASE: ${{ steps.release.outcome }}
                   EXPECTED: ${{ github.event.repository.is_template && github.event.pull_request.user.login != 'dependabot[bot]' && 'success' || 'skipped' }}
                   PROOF: ${{ steps.proof.outcome }}
                   REUSE: ${{ steps.proof.outputs.reuse }}
-                  PUSH_CODE: ${{ steps.code.outcome }}
-                  PUSH_TESTS: ${{ steps.tests.outcome }}
+                  CODE: ${{ steps.code.outcome }}
+                  SHARDS: ${{ steps.shards.outcome }}
+                  TESTS: ${{ steps.tests.outcome }}
               run: |
                   if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-                      echo "code $CODE, tests $TESTS, release-version $RELEASE"
-                      test "$CODE" = success
-                      test "$TESTS" = success
                       test "$RELEASE" = "$EXPECTED"
+                      test "$CODE" = success
+                      test "$SHARDS" = success
                   elif [ "$GITHUB_EVENT_NAME" != push ]; then
                       exit 1
                   elif [ "$REUSE" = true ]; then
                       test "$PROOF" = success
                   else
-                      echo "code $PUSH_CODE, tests $PUSH_TESTS"
-                      test "$PUSH_CODE" = success
-                      test "$PUSH_TESTS" = success
+                      test "$CODE" = success
+                      test "$TESTS" = success
                   fi
 
     # Applies .railway/railway.ts on each push, once `check` passes, against
@@ -200,7 +179,38 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+            # Only main can write a cache that main can restore. Keep the
+            # CLI and the locked SDK apart from the much larger app install.
+            # A change to the CLI pin, install, config or lock gets both anew.
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              id: node
+              with:
+                  node-version-file: package.json
+                  package-manager-cache: false
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: tools
+              with:
+                  path: ${{ runner.temp }}/railway-tools/node_modules
+                  key: railway-tools-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('.github/workflows/ci.yml', '.github/actions/install/**', '.railway/**', 'tsconfig*.json', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.pnpmfile.cjs', 'patches/**') }}
+            # The SDK's current IaC entry needs only Node. If an update
+            # or a copy's configuration needs other packages, fall back to
+            # the frozen install before exposing the token.
+            - name: Check the cached tools against this configuration
+              id: cached
+              if: steps.tools.outputs.cache-hit == 'true'
+              run: |
+                  mkdir -p node_modules
+                  ln -s "$RUNNER_TEMP/railway-tools/node_modules/railway" node_modules/railway
+                  if "$RUNNER_TEMP/railway-tools/node_modules/.bin/railway" --version &&
+                      node --disable-warning=ExperimentalWarning --input-type=module -e 'import "./.railway/railway.ts"'; then
+                      echo "ready=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "::warning::The cached tools could not load this configuration. Installing all packages."
+                      unlink node_modules/railway
+                      mv "$RUNNER_TEMP/railway-tools" "$RUNNER_TEMP/rejected-tools"
+                  fi
             - uses: ./.github/actions/install
+              if: steps.cached.outputs.ready != 'true'
               with:
                   save: "true"
             # The version `pnpm railway` runs too (package.json), so a laptop
@@ -209,9 +219,10 @@ jobs:
             # now and then for a moment, and a push whose apply fails never
             # deploys, so it tries three times, waiting between them.
             - name: Install Railway's CLI
+              if: steps.cached.outputs.ready != 'true'
               run: |
                   for attempt in 1 2 3; do
-                      if npm install --global @railway/cli@5.71.0; then
+                      if npm install --prefix "$RUNNER_TEMP/railway-tools" --no-audit --no-fund @railway/cli@5.71.0; then
                           exit 0
                       fi
                       if [ "$attempt" = 3 ]; then
@@ -222,6 +233,22 @@ jobs:
                   done
                   echo "::error::Installing Railway's CLI failed three times, so this push doesn't deploy. Once the install works, re-run this job, then deploy the push (workbench/commit-and-deploy.md, \"CI and deploys\")."
                   exit 1
+            # Never save after the step with the production token.
+            - name: Copy the SDK from the frozen install
+              id: sdk
+              if: steps.tools.outputs.cache-hit != 'true'
+              run: |
+                  if cp -RL node_modules/railway "$RUNNER_TEMP/railway-tools/node_modules/railway"; then
+                      echo "copied=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "::warning::Could not cache the Railway SDK. Applying with the full install."
+                  fi
+            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              if: steps.sdk.outputs.copied == 'true'
+              continue-on-error: true
+              with:
+                  path: ${{ runner.temp }}/railway-tools/node_modules
+                  key: ${{ steps.tools.outputs.cache-primary-key }}
             # A slow fallback can reach this lock after a newer merge
             # already applied. Fail the stale run so it can't deploy either.
             - name: Require the current tip of main before applying
@@ -245,7 +272,7 @@ jobs:
                       echo "::notice::Skipped: the RAILWAY_TOKEN secret isn't set yet. Set a project token for Railway's production environment to apply .railway/railway.ts on each push."
                       exit 0
                   fi
-                  railway config apply --yes
+                  "$RUNNER_TEMP/railway-tools/node_modules/.bin/railway" config apply --yes
               env:
                   RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
 

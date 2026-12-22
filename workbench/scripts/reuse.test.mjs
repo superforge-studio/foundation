@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { shards } from "./jobs.mjs"
 import { passed } from "./reuse.mjs"
 
 const base = "a".repeat(40)
@@ -50,15 +51,19 @@ function example() {
         user: { login: "owner" }
     }
     const jobs = [
-        "code (static)",
-        "code (production)",
-        "tests / shard 1/4",
-        "tests / shard 2/4",
-        "tests / shard 3/4",
-        "tests / shard 4/4",
-        "check",
-        "release-version"
+        "tests / shard 1/3",
+        "tests / shard 2/3",
+        "tests / shard 3/3",
+        "check"
     ].map((name) => ({
+        steps:
+            name === "check"
+                ? [
+                      "Code and production",
+                      "Require every test shard",
+                      "release-version"
+                  ].map((name) => ({ name, conclusion: "success" }))
+                : [],
         name,
         run_id: run.id,
         run_attempt: 1,
@@ -92,17 +97,17 @@ function example() {
 test("an ordinary merge with every required job can reuse the result", async () => {
     assert.equal(await example().check(), true)
     const single = example()
-    single.jobs[2].name = "tests / shard 1/1"
-    single.jobs.splice(3, 3)
+    single.jobs[0].name = "tests / shard 1/1"
+    single.jobs.splice(1, 2)
     single.page.total_count = single.jobs.length
     assert.equal(await single.check(), true)
     const copy = example()
     copy.push.repository.is_template = false
-    copy.jobs.at(-1).conclusion = "skipped"
+    copy.jobs.at(-1).steps.at(-1).conclusion = "skipped"
     assert.equal(await copy.check(), true)
     const dependency = example()
     dependency.request.user.login = "dependabot[bot]"
-    dependency.jobs.at(-1).conclusion = "skipped"
+    dependency.jobs.at(-1).steps.at(-1).conclusion = "skipped"
     assert.equal(await dependency.check(), true)
 })
 
@@ -159,21 +164,45 @@ for (const [name, change] of Object.entries({
         jobs[2].conclusion = "skipped"
     },
     "a missing shard": ({ jobs, page }) => {
-        jobs.splice(3, 1)
+        jobs.splice(1, 1)
         page.total_count = jobs.length
     },
     "no shards": ({ jobs, page }) => {
-        jobs.splice(2, 4)
+        jobs.splice(0, 3)
         page.total_count = jobs.length
     },
     "a repeated shard": ({ jobs }) => {
-        jobs[3].name = jobs[2].name
+        jobs[1].name = jobs[2].name
     },
     "inconsistent shard totals": ({ jobs }) => {
         jobs[2].name = "tests / shard 1/1"
     },
+    "a shard outside the matrix": ({ jobs }) => {
+        jobs[0].name = "tests / shard 4/3"
+    },
+    "a malformed shard number": ({ jobs }) => {
+        jobs[0].name = "tests / shard 01/3"
+    },
+    "a shard from another run": ({ jobs }) => {
+        jobs[0].run_id++
+    },
+    "a skipped production check": ({ jobs }) => {
+        jobs.at(-1).steps[0].conclusion = "skipped"
+    },
+    "a missing shard verification step": ({ jobs }) => {
+        jobs.at(-1).steps.splice(1, 1)
+    },
+    "a repeated verification step": ({ jobs }) => {
+        jobs.at(-1).steps.push(jobs.at(-1).steps[1])
+    },
+    "a skipped release step": ({ jobs }) => {
+        jobs.at(-1).steps.at(-1).conclusion = "skipped"
+    },
+    "an unfinished gate": ({ jobs }) => {
+        jobs.at(-1).status = "in_progress"
+    },
     "a failed production check": ({ jobs }) => {
-        jobs[1].conclusion = "failure"
+        jobs.at(-1).steps[0].conclusion = "failure"
     },
     "a different PR with the same head": ({ request }) => {
         request.number = 4
@@ -184,12 +213,11 @@ for (const [name, change] of Object.entries({
     "a partial list of jobs": ({ page }) => {
         page.total_count++
     },
-    "a missing release check": ({ jobs, page }) => {
-        jobs.pop()
-        page.total_count--
+    "a missing release check": ({ jobs }) => {
+        jobs.at(-1).steps.pop()
     },
     "a duplicate gate": ({ jobs, page }) => {
-        jobs.push(jobs[6])
+        jobs.push(jobs.at(-1))
         page.total_count++
     }
 })) {
@@ -197,5 +225,29 @@ for (const [name, change] of Object.entries({
         const sample = example()
         change(sample)
         assert.equal(await sample.check(), false)
+    })
+}
+
+test("the PR waits for every job on its own attempt", () => {
+    const { page, jobs } = example()
+    assert.equal(shards(page, 2, 1), "passed")
+    assert.equal(shards(page, 2, 2), "invalid")
+    assert.equal(shards(page, 1, 1), "invalid")
+    jobs[2].status = "in_progress"
+    assert.equal(shards(page, 2, 1), "pending")
+    jobs[2].status = "completed"
+    jobs.shift()
+    assert.equal(shards(page, 2, 1), "invalid")
+    page.total_count--
+    assert.equal(shards(page, 2, 1), "missing")
+    jobs.push(jobs[0])
+    page.total_count++
+    assert.equal(shards(page, 2, 1), "invalid")
+})
+for (const conclusion of ["skipped", "cancelled", "failure", "neutral", null]) {
+    test(`a shard ending with ${conclusion} blocks the PR`, () => {
+        const { page, jobs } = example()
+        jobs[1].conclusion = conclusion
+        assert.equal(shards(page, 2, 1), "failed")
     })
 }
