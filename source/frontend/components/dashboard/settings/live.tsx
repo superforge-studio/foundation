@@ -291,7 +291,7 @@ function SettingEditor({
                         id={`${ids}-value`}
                         value={text}
                         onChange={(event) => setText(event.target.value)}
-                        className="h-10 w-full max-w-md rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none pointer-coarse:text-base focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
+                        className="h-10 w-full max-w-md rounded-lg border border-input bg-transparent text-sm outline-none pointer-coarse:text-base focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
                     >
                         {editor.choices.map((choice) => (
                             <option key={choice} value={choice}>

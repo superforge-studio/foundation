@@ -74,7 +74,9 @@ again:
   off by the scroll box it's in: the box leaves it room.
 - **What the browser draws.** Text selection, focus rings, link underline
   offset and numbers in tables (`tabular-nums`) use the theme, not the
-  browser's defaults.
+  browser's defaults. A dropdown is a plain `<select>`, whose arrow and the
+  space on either side come from `styles.css` ("Dropdowns"): a padding class
+  does nothing on it, and `[--select-space:…]` sets another space.
 - **Motion.** At most one deliberate moment, easing out, and nothing moves
   under `prefers-reduced-motion`.
 - **Edges.** On a phone, what sits on the screen's edge stays clear of
