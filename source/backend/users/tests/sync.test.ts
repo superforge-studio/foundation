@@ -1,3 +1,4 @@
+import { inspect } from "node:util"
 import { asc, eq } from "drizzle-orm"
 import { expect, test, vi } from "vitest"
 import { type Access, problemsWith, roleOf } from "@/backend/auth/access"
@@ -549,6 +550,35 @@ test("Claude's connections as anyone deactivated are ended through Infra, and a 
     })
     expect(await endConnectionsOfGone(database, infra)).toBe(0)
     expect(warned).toHaveBeenCalled()
+})
+
+test("a login link in what Infra refuses with never reaches the log", async () => {
+    const database = await testDatabase()
+    await sync(database, listing(ADA, GRACE))
+    // Taken off the list, so she has connections to end, then back on it,
+    // so they're ended before her row comes back
+    await sync(database, listing(ADA))
+
+    const link = "https://app.example/login?to=/admin#fake-one-time-token"
+    const infra = standInInfra()
+    const ending = vi.spyOn(infra, "endAgentConnections").mockResolvedValue({
+        ok: false,
+        error: { reason: "unavailable", message: `Infra said ${link}` }
+    })
+    const logged = (["debug", "info", "log", "warn", "error"] as const).map(
+        (level) => vi.spyOn(console, level).mockImplementation(() => {})
+    )
+    await endConnectionsOfGone(database, infra)
+    await sync(database, listing(ADA, GRACE), infra)
+    expect(ending).toHaveBeenCalledTimes(2)
+
+    const lines = inspect(
+        logged.flatMap((spy) => spy.mock.calls),
+        { depth: null }
+    )
+    expect(lines.match(/reason: 'unavailable'/g)).toHaveLength(2)
+    expect(lines).not.toContain("fake-one-time-token")
+    expect(lines).not.toContain("app.example")
 })
 
 test("the database refuses an address that isn't lowercase", async () => {

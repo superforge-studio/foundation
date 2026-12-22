@@ -17,7 +17,16 @@ import { RUNNERS, WORKFLOWS } from "./index"
 import { type WorkflowDependencies, workflowsProcess } from "./process"
 import { QUEUES } from "./queues"
 import { startRunners } from "./runners"
-import { retryFrom, runOf, runWithStepsOf, worthListing } from "./runs"
+import {
+    DBOS_STATUSES,
+    newestFirst,
+    type RunPlace,
+    type RunStatus,
+    retryFrom,
+    runOf,
+    runWithStepsOf,
+    worthListing
+} from "./runs"
 
 // DBOS in the server: a library that runs workflows in this process and
 // keeps their checkpoints in the app's own database, in the `dbos` schema,
@@ -313,31 +322,22 @@ export const dbosWorkflows: Workflows = {
         return handle.workflowID
     },
 
-    async runs({ limit = 100 } = {}) {
-        const quiet = new Set(
-            knownWorkflows()
-                .filter((workflow) => workflow.quiet)
-                .map((workflow) => workflow.name)
-        )
-        // DBOS loads a failed run's error with its output, and the list
-        // says why each failed
-        const loading = { sortDesc: true, loadInput: true, loadOutput: true }
-        if (quiet.size === 0) {
-            const statuses = await listWorkflows({ ...loading, limit })
-            return statuses.map((status) => runOf(status, knownWorkflows()))
+    async runs({ limit = 100, status, before } = {}) {
+        // The runs wanted, found without their inputs and outputs, then
+        // those loaded with them: DBOS loads a failed run's error with its
+        // output, and the list says why each failed
+        const ids = await shownRunIds({ limit, status, before })
+        if (ids.length === 0) {
+            return []
         } else {
-            // The latest runs worth listing, found without their inputs and
-            // outputs, then those loaded with them
-            const shown = await shownRunIds(quiet, limit)
-            if (shown.length === 0) {
-                return []
-            } else {
-                const statuses = await listWorkflows({
-                    ...loading,
-                    workflowIDs: shown
-                })
-                return statuses.map((status) => runOf(status, knownWorkflows()))
-            }
+            const statuses = await listWorkflows({
+                workflowIDs: ids,
+                loadInput: true,
+                loadOutput: true
+            })
+            return statuses
+                .map((each) => runOf(each, knownWorkflows()))
+                .sort(newestFirst)
         }
     },
 
@@ -414,60 +414,156 @@ async function listWorkflows(listing: GetWorkflowsInput) {
 const SHOWN_PAGE = 200
 const SHOWN_PAGES = 5
 
-// The ids of the latest `limit` runs worth listing, newest first: every
-// run but a quiet workflow's that hasn't failed (runs.ts's `worthListing`).
-// DBOS is asked for what's wanted, however many quiet runs came since: the
-// runs of the workflows that aren't quiet, by name, and the runs that
-// failed, of any workflow; and a scan of the newest runs finds the rest,
-// a workflow's that's no longer listed among them
-async function shownRunIds(quiet: Set<string>, limit: number) {
-    const bare = { sortDesc: true, limit, loadInput: false, loadOutput: false }
-    const named = knownWorkflows()
-        .map((workflow) => workflow.name)
-        .filter((name) => !quiet.has(name))
-    const found = [
-        ...(named.length === 0
-            ? []
-            : await listWorkflows({ ...bare, workflowName: named })),
-        ...(await listWorkflows({
-            ...bare,
-            status: ["ERROR", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"]
-        })),
-        ...(await scannedRuns(quiet, limit))
-    ]
-    const newest = new Map<string, number>()
-    for (const status of found) {
-        if (worthListing(status, quiet)) {
-            newest.set(status.workflowID, status.createdAt)
+// What a page of the list of runs is asked for
+type RunsWanted = {
+    limit: number
+    status: RunStatus | undefined
+    before: RunPlace | undefined
+}
+
+// The ids of the latest `limit` runs worth listing after `before`: every
+// run but a quiet workflow's that hasn't failed (runs.ts's `worthListing`),
+// with `status` when it's given. DBOS is asked for what's wanted, however
+// many other runs came since: the runs that failed, of any workflow; the
+// runs of the workflows that aren't quiet, by name; and a scan of the
+// newest runs finds the rest, a workflow's that's no longer listed among
+// them
+async function shownRunIds(wanted: RunsWanted) {
+    const { limit, status, before } = wanted
+    const workflows = knownWorkflows()
+    const quiet = new Set(
+        workflows.filter((each) => each.quiet).map((each) => each.name)
+    )
+    const found: WorkflowStatus[] = []
+    if (status === "failed" || quiet.size === 0) {
+        found.push(...(await newestRuns({ status }, limit, before)))
+    } else {
+        const named = workflows
+            .map((workflow) => workflow.name)
+            .filter((name) => !quiet.has(name))
+        if (named.length > 0) {
+            const loud = { status, workflowName: named }
+            found.push(...(await newestRuns(loud, limit, before)))
         }
+        if (status === undefined) {
+            const failed = { status: "failed" as const }
+            found.push(...(await newestRuns(failed, limit, before)))
+        }
+        found.push(...(await scannedRuns(quiet, wanted)))
     }
-    return [...newest]
-        .sort(([, first], [, second]) => second - first)
+    const places = new Map(
+        found
+            .filter((each) => worthListing(each, quiet))
+            .map((each) => [each.workflowID, placeOfRun(each)])
+    )
+    return [...places.values()]
+        .sort(newestFirst)
         .slice(0, limit)
-        .map(([id]) => id)
+        .map(({ id }) => id)
 }
 
 // The newest runs worth listing among the latest few pages of runs
-async function scannedRuns(quiet: Set<string>, limit: number) {
+async function scannedRuns(
+    quiet: Set<string>,
+    { limit, status, before }: RunsWanted
+) {
     const shown: WorkflowStatus[] = []
+    let after = before
     for (let page = 0; page < SHOWN_PAGES; page++) {
-        const statuses = await listWorkflows({
-            sortDesc: true,
-            limit: SHOWN_PAGE,
-            offset: page * SHOWN_PAGE,
-            loadInput: false,
-            loadOutput: false
-        })
-        for (const status of statuses) {
-            if (shown.length < limit && worthListing(status, quiet)) {
-                shown.push(status)
-            }
-        }
-        if (shown.length >= limit || statuses.length < SHOWN_PAGE) {
+        const statuses = await newestRuns({ status }, SHOWN_PAGE, after)
+        shown.push(...statuses.filter((each) => worthListing(each, quiet)))
+        const last = statuses.at(-1)
+        if (
+            shown.length >= limit ||
+            statuses.length < SHOWN_PAGE ||
+            last === undefined
+        ) {
             break
         }
+        after = placeOfRun(last)
     }
     return shown
+}
+
+// The newest `limit` runs that come after `before`, in the list's order,
+// without their inputs and outputs. A status that's several of DBOS's is
+// asked for one at a time: each is then the end of an index of DBOS's
+// (README.md, "Reading runs"), where asking for both at once sorts every
+// run that has either.
+async function newestRuns(
+    { status, workflowName }: { status?: RunStatus; workflowName?: string[] },
+    limit: number,
+    before: RunPlace | undefined
+) {
+    const asked = status === undefined ? [undefined] : DBOS_STATUSES[status]
+    const found: WorkflowStatus[] = []
+    for (const each of asked) {
+        const filter = { status: each, workflowName }
+        found.push(...(await newestMatching(filter, limit, before)))
+    }
+    return found.sort(inListOrder).slice(0, limit)
+}
+
+// `newestRuns` for one filter of DBOS's. DBOS sorts by when a run was made
+// alone, to the millisecond, so wherever a page starts or ends among runs
+// made in the same one, that millisecond's are all read, and sorted here.
+async function newestMatching(
+    filter: GetWorkflowsInput,
+    limit: number,
+    before: RunPlace | undefined
+) {
+    const bare = {
+        ...filter,
+        sortDesc: true,
+        loadInput: false,
+        loadOutput: false
+    }
+    const madeAt = async (time: string) =>
+        await listWorkflows({ ...bare, startTime: time, endTime: time })
+
+    const found: WorkflowStatus[] = []
+    if (before !== undefined) {
+        const together = await madeAt(before.created_at)
+        found.push(
+            ...together.filter(
+                (each) => newestFirst(before, placeOfRun(each)) < 0
+            )
+        )
+    }
+    const older = await listWorkflows({
+        ...bare,
+        // One more than the page, which says whether the page ends among
+        // runs made together
+        limit: limit + 1,
+        ...(before === undefined
+            ? {}
+            : {
+                  endTime: new Date(
+                      Date.parse(before.created_at) - 1
+                  ).toISOString()
+              })
+    })
+    const last = older[limit - 1]
+    if (last !== undefined && older[limit]?.createdAt === last.createdAt) {
+        found.push(
+            ...older.filter((each) => each.createdAt !== last.createdAt),
+            ...(await madeAt(placeOfRun(last).created_at))
+        )
+    } else {
+        found.push(...older)
+    }
+    return found.sort(inListOrder).slice(0, limit)
+}
+
+function placeOfRun(status: WorkflowStatus): RunPlace {
+    return {
+        id: status.workflowID,
+        created_at: new Date(status.createdAt).toISOString()
+    }
+}
+
+function inListOrder(one: WorkflowStatus, other: WorkflowStatus) {
+    return newestFirst(placeOfRun(one), placeOfRun(other))
 }
 
 /** A run a script puts on a workflow's queue (`enqueueFromScript`). */
