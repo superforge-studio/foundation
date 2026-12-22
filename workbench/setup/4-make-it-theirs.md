@@ -104,8 +104,18 @@ from the home page only if visitors should see it yet.
 
 Keep the admin too, `source/frontend/routes/admin/`, behind login: its
 Overview says the dashboard is the business's to build, a section at a
-time, and its Settings shows who's on the team, each as their role
-allows. Then add the rest of the team to `ACCESS` in
+time, and its Settings says so too and shows who's on the team, each as
+their role allows. As you build its first sections, make two choices for
+this business (`source/frontend/components/dashboard/README.md`, "The
+Overview" and "The sections"):
+
+- **The Overview** becomes the business at a glance: the few numbers the
+  owner would ask for first thing, and what needs someone today.
+- **A phone's tabs** become the few pages this team opens most, from the
+  interview. The Overview is the first until you choose. If the team
+  starts its day on another page, have the admin open there instead.
+
+Then add the rest of the team to `ACCESS` in
 `source/backend/auth/app.ts`, the app's own, which no update changes,
 after the owner step 3 listed:
 

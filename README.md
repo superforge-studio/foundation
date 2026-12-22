@@ -64,7 +64,8 @@ development"), and logging in at `/login` shows its code on the page
 rather than emailing it. After `pnpm database:seed`, log in as the
 team's owner, the first `source/backend/auth/app.ts` lists
 (`ada@example.com` as the template ships), to see the whole admin at
-`/admin`: the Overview, where your own sections go, and Settings.
+`/admin`: the Overview, which says how to add sections of your own, and
+Settings.
 
 Deploys run on Railway when a PR merges to `main`. Setting Railway up is a
 one-time job for each copy

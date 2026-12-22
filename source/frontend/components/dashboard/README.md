@@ -24,7 +24,8 @@ by a screen. A screen is what goes in its `<main>`.
   sidebar's order, each its icon over its name, then **More**, a sheet
   with the business's mark, every section in its groups, and who's
   logged in with the gear. More looks current when the address is none
-  of the tabs'. **When no section someone sees is marked**, the tabs are
+  of the tabs'. The Overview is the first tab while fewer than four are
+  marked. **When no section someone sees is marked**, the tabs are
   the first three, so every dashboard has some on a phone (`phoneTabs`).
   The open Galaxy Fold, about 880 pixels wide, has the sidebar.
 - **A screen can have a phone's bottom edge**: `useHidePhoneTabs(true)`
@@ -98,14 +99,24 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
   sections in `APP_NAVIGATION` says `home: true`, the first if several
   do: then `routes/admin/index.tsx` sends `/admin` to it (`ADMIN_HOME`,
   `navigation.ts`), in the history's place, so Back skips it, and the
-  Overview leaves the sidebar, since nothing reaches it any more. Mark a
+  Overview leaves the sidebar, a phone's tabs and the palette, since
+  nothing reaches it any more. Mark a
   section everyone on the team may read, or one with no `area`: a role
   that can't opens the admin on `NotPermitted`.
-- **`phone: true`** marks the few sections the team opens on a phone,
-  four at most: past four, a marked section is only under More. Mark
-  what's used standing up, between jobs, and leave what's read at a desk
-  to More. Keep a tab's name short: on the narrowest phones, five tabs
-  leave each about 70 pixels, and a longer name is cut short.
+- **`phone: true`** marks the few sections this business's team opens
+  most on a phone, four at most: past four, a marked section is only under
+  More. Mark what's used standing up, between jobs, and leave what's read
+  at a desk to More. Keep a tab's name short: on the narrowest phones,
+  five tabs leave each about 70 pixels, and a name longer than
+  "Conversations" is cut short.
+- **Choose a phone's tabs once you know the business.** Until then the
+  Overview is the first (`phone: "if-room"`, its own mark). Then find out
+  which pages the team opens first and most through the day, and mark
+  those. The Overview gives up its place by itself: it's the first tab
+  beside up to three marked sections, and with four marked the bar is
+  theirs. If the team starts its day on another page, mark that one `home`
+  as well, which takes the Overview out of the bar and the sidebar. Look
+  at the choice again whenever a page is added that the team will live in.
 - **A section's `area`** is the permission area its routes name
   (`utilities/permissions/`). `shownTo` leaves a section out of the
   sidebar for a role that can't read its area, and a group with none
@@ -199,16 +210,15 @@ item can navigate or run a mutation. It answers `groups` and `searches`
 
 - **The Overview**, `/admin` (`routes/admin/index.tsx`, `overview.tsx`),
   where the admin opens unless a section is marked `home`, for everyone
-  on the team: it says the dashboard is the business's to build, and how. It writes the prompt for a section
-  of the business's own from what it keeps track of, and suggests
-  sections for what the app already has with no screen yet, the team's
-  files and the workflows' runs, each gone once a section in the sidebar
-  shows its area, and the site's visits on the Overview itself. It's a
-  starting point: a business makes it the home its team wants to open on.
+  on the team: the business at a glance, as this app lists it
+  (`APP_OVERVIEW`, `overview/app.ts`; "The Overview", below). While it
+  lists nothing, as the template ships, it says how to build the dashboard
+  instead (`BuildYourDashboard`, `overview/building.tsx`).
 - **Settings**, `/admin/settings` (`routes/admin/settings.tsx`,
   `settings/`): what the app runs on, a part each (`SettingsPart`), each
-  shown to a role that may read its area. The template's part is the team
-  (`settings/team.tsx`), then this app's own, `APP_SETTINGS_PARTS` (`app.ts`).
+  shown to a role that may read its area. The template's parts are the team
+  (`settings/team.tsx`), the live settings (`settings/live.tsx`) and how to
+  build the dashboard, then this app's own, `APP_SETTINGS_PARTS` (`app.ts`).
   A role that reads none has no gear, and Settings draws `NotPermitted`.
 - **Your account**, `/admin/account` (`routes/admin/account.tsx`,
   `account.tsx`), everyone's own: who they're listed as, what their role
@@ -233,6 +243,70 @@ shown once (`backend/auth/README.md`, "A login link for someone").
 asks the API for what it shows and draws a `Section` (`layout.tsx`), as
 `Team` does. It goes in `APP_SETTINGS_PARTS` with its
 `key` and the `area` its routes name.
+
+**How to build the dashboard** (`BuildYourDashboard`) writes the prompt
+for a section of the business's own from what it keeps track of, and
+suggests sections for what the app already has with no screen yet, the
+team's files and the workflows' runs, each gone once a section in the
+sidebar shows its area, and the site's visits on the Overview itself. It's
+in Settings, for a role that may read `settings`, so it's still found once
+the Overview shows the business.
+
+## The Overview
+
+**The Overview is the business at a glance**: the few numbers someone
+would ask for first thing, then what needs them today, each a link to the
+screen it's from. It's never a second copy of a screen, and nothing is
+edited there but what one press settles, like ticking a task.
+
+**Keep it up to date.** Whenever you add or change something the business
+runs on, a section, a kind of record, a number the owner watches, check
+the Overview in the same change:
+
+- **Should it show this?** A number, if the team would want it without
+  opening the page. A part, if some of it needs someone today. Most
+  sections need neither.
+- **Does what's there still fit?** Change what a change made wrong, and
+  take out what the business doesn't run on, or what the team never acts
+  on. About five numbers and four parts is a page; more is a report.
+
+A business whose day starts on another page may have no Overview: mark
+that page `home` ("The sections", above).
+
+**What it shows is `APP_OVERVIEW`** (`overview/app.ts`), the app's own,
+which no update from the template changes: `numbers`, the strip across the
+top, and the parts, `main` and the narrower `side`, two columns on a
+computer and one on a phone, `main` first. The order there is the order on
+the page. Each has a `key`, its component and the `area` its routes name,
+so a role that can't read it never asks for it, and the rest closes up
+with no gap. The API still decides: `permitted("<area>")` on its routes. A
+number only some may see, inside a screen others may read, has an area of
+its own.
+
+```tsx
+export const APP_OVERVIEW: Overview = {
+    numbers: [{ key: "jobs", area: "jobs", Tile: JobsToday }],
+    main: [{ key: "jobs", area: "jobs", Part: TodaysJobs }],
+    side: []
+}
+```
+
+- **A number** is a component that asks the API and draws a `NumberTile`
+  (`overview/parts.tsx`): its `name`, its `value`, `undefined` until it's
+  known, a `note` of a few words ("2 late"), `failed` when it couldn't be
+  loaded, the `link` it opens and its `track`. `wide: true` in the list
+  gives one with longer words under it more room. What it opens shows the
+  same number, counted the same way.
+- **A part** is a component that draws a `Section` (`layout.tsx`) whose
+  title is a `PartTitle`, linking to its screen. Under it, a few rows on a
+  `card`, then a `MoreLink` when there are more ("3 more in Bookings"). It
+  draws its own loading, its own failure (`CouldNotLoad`), so one that
+  can't load leaves the rest standing, and when there's nothing, an
+  `EmptyCard` saying what comes next or what would show there.
+- **Each number and part asks for itself**, through the same query its
+  screen or its neighbor uses where there is one, so a number and the list
+  under it never disagree. Name its query under the kinds of change that
+  touch it (`frontend/live/README.md`), and it refreshes as things happen.
 
 ## In front of a screen
 
@@ -294,8 +368,11 @@ them where they meant to go.
    hides it from a role that can't read the area, and draws
    `NotPermitted` if they open it anyway. With `phone: true`, it's one of
    a phone's tabs, four at most across the app; and with `home: true`,
-   the admin opens on it, for a team whose day starts there.
-7. **Look at it**: `pnpm dev`, with `pnpm database:seed` for rows to show,
+   the admin opens on it, for a team whose day starts there. Say in the
+   PR which tabs a phone has and why, when this changes them.
+7. **The Overview**: whether it should show a number or a part for this,
+   and whether what it shows still fits ("The Overview", above).
+8. **Look at it**: `pnpm dev`, with `pnpm database:seed` for rows to show,
    at a phone's width and a computer's, in light and dark
    (`workbench/designing.md`), logged in as the owner and as the member.
    On a phone, the tabs, More, and a detail with the tabs hidden.
@@ -431,6 +508,7 @@ the right.
 | `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws          |
 | `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                                        |
 | `palette/`        | The palette (above): `PaletteProvider`, `PaletteBox` and `PaletteButton` (`palette.tsx`), what it lists (`items.ts`, `template.ts`, and the app's own, `app.ts`), how it matches (`match.ts`), its searches (`searches.ts`), its keys (`keys.ts`) and a phone's keyboard (`keyboard.ts`) |
+| `overview/`       | The Overview (`overview.tsx` draws it): this app's own numbers and parts (`app.ts`), what they're drawn with (`parts.tsx`: `NumberTile`, `PartTitle`, `MoreLink`) and how to build the dashboard (`building.tsx`)                                                                        |
 | `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                           |
 | `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                                       |
 | `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                                       |
