@@ -12,12 +12,15 @@ type StepInfo = NonNullable<
 // in and out as JSON text.
 
 /** Where a run is: waiting its turn, running, finished, failed or stopped. */
-export type RunStatus =
-    | "queued"
-    | "running"
-    | "succeeded"
-    | "failed"
-    | "canceled"
+export const RUN_STATUSES = [
+    "queued",
+    "running",
+    "succeeded",
+    "failed",
+    "canceled"
+] as const
+
+export type RunStatus = (typeof RUN_STATUSES)[number]
 
 /** A run, as the list of runs shows it. */
 export type Run = {
@@ -75,6 +78,55 @@ export const LAST_STEPS = 20
 
 // The most steps one page of a run's steps has
 export const MOST_STEPS = 200
+
+// The most runs one page of the list has
+export const MOST_RUNS = 200
+
+/** A run's place in the list of runs: when it was made, then its id. */
+export type RunPlace = Pick<Run, "id" | "created_at">
+
+/**
+ * Sorts runs as the list has them, newest first. Runs a write queued
+ * together were made in the same millisecond, so their ids settle which
+ * comes first, and a page can start after any run without missing one or
+ * showing one twice.
+ */
+export function newestFirst(one: RunPlace, other: RunPlace) {
+    const later = Date.parse(other.created_at) - Date.parse(one.created_at)
+    if (later !== 0) {
+        return later
+    } else if (one.id === other.id) {
+        return 0
+    } else {
+        return one.id < other.id ? 1 : -1
+    }
+}
+
+/** A run's place as one string, which the next page is asked for with. */
+export function placeText({ id, created_at }: RunPlace) {
+    return `${Date.parse(created_at)}-${id}`
+}
+
+/** The place `placeText` wrote, or null for anything else. */
+export function placeOf(text: string): RunPlace | null {
+    // Twelve to fourteen digits of milliseconds: every date from 1973 to
+    // the year 5138, so it's always one a Date can hold
+    const [, made, id] = /^(\d{12,14})-([\s\S]+)$/.exec(text) ?? []
+    if (made === undefined || id === undefined) {
+        return null
+    } else {
+        return { id, created_at: new Date(Number(made)).toISOString() }
+    }
+}
+
+/** The statuses DBOS has for a run's, which `runStatus` reads back. */
+export const DBOS_STATUSES = {
+    queued: ["ENQUEUED", "DELAYED"],
+    running: ["PENDING"],
+    succeeded: ["SUCCESS"],
+    failed: ["ERROR", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"],
+    canceled: ["CANCELLED"]
+} as const satisfies Record<RunStatus, WorkflowStatus["status"][]>
 
 /** What DBOS's statuses mean, in a run's words. */
 export function runStatus(status: string): RunStatus {

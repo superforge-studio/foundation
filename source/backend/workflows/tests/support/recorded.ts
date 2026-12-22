@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { Workflows } from "../../define"
-import type { Run, RunWithSteps } from "../../runs"
+import { newestFirst, type Run, type RunWithSteps } from "../../runs"
 
 /**
  * Workflows that are recorded rather than run, for a route's test to put on
@@ -37,11 +37,14 @@ export function recordedWorkflows() {
             return id
         },
 
-        async runs({ limit = 100 } = {}) {
+        async runs({ limit = 100, status, before } = {}) {
             return [...runs.values()]
-                .sort((one, other) =>
-                    other.created_at.localeCompare(one.created_at)
+                .filter(
+                    (run) =>
+                        (status === undefined || run.status === status) &&
+                        (before === undefined || newestFirst(before, run) < 0)
                 )
+                .sort(newestFirst)
                 .slice(0, limit)
                 .map(({ output: _output, steps: _steps, ...run }): Run => run)
         },

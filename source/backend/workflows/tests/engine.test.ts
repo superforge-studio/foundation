@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises"
 import { DBOS } from "@dbos-inc/dbos-sdk"
 import { sql } from "drizzle-orm"
-import type pg from "pg"
+import pg from "pg"
 import {
     afterAll,
     beforeAll,
@@ -30,6 +30,7 @@ import {
 } from "../engine"
 import { type WorkflowDependencies, workflowsProcess } from "../process"
 import { queueWorkflow } from "../queue"
+import type { Run, RunStatus } from "../runs"
 
 // The workflows on DBOS itself, in real time, on a database of their own:
 // the gate, a run started before DBOS has launched, a run that carries on
@@ -305,6 +306,186 @@ describe("the workflows on DBOS", { timeout: 60_000 }, () => {
         )
         const still = (await dbosWorkflows.runs()).map((run) => run.id)
         expect(still).toContain(queued.broken)
+    })
+
+    test("list runs by status, found however old, a page at a time, each once", async () => {
+        const [model] = await dbosWorkflows.runs({ status: "failed" })
+        if (model === undefined) {
+            throw new Error("The test before this one left a failed run")
+        }
+        // Old failures and canceled runs, of a listed workflow, a quiet one
+        // and one that's gone, thirty made in each millisecond as a write
+        // that queues many makes them, under a thousand that went fine
+        const old = Date.UTC(2025, 0, 1)
+        const copies = async (
+            prefix: string,
+            count: number,
+            columns: { status: string; name: string; made: string }
+        ) => {
+            await database.$client.query(
+                `
+                insert into dbos.workflow_status
+                select (jsonb_populate_record(model, jsonb_build_object(
+                    'workflow_uuid', $1 || lpad(each::text, 4, '0'),
+                    'status', $2::text,
+                    'name', $3::text,
+                    'created_at', ${columns.made}
+                ))).*
+                from dbos.workflow_status model, generate_series(0, $4 - 1) each
+                where model.workflow_uuid = $5`,
+                [prefix, columns.status, columns.name, count, model.id]
+            )
+        }
+        const together = `${old} + each / 30`
+        await copies("old-error-", 70, {
+            status: "ERROR",
+            name: "breaks-once",
+            made: together
+        })
+        await copies("old-crash-", 40, {
+            status: "MAX_RECOVERY_ATTEMPTS_EXCEEDED",
+            name: "quietly",
+            made: together
+        })
+        await copies("old-cancel-", 5, {
+            status: "CANCELLED",
+            name: "gone",
+            made: together
+        })
+        await copies("quiet-cancel-", 5, {
+            status: "CANCELLED",
+            name: "quietly",
+            made: together
+        })
+        await copies("newer-fine-", 1200, {
+            status: "SUCCESS",
+            name: "breaks-once",
+            made: `${old} + 1000 + each`
+        })
+
+        const paged = async (status: RunStatus | undefined, limit: number) => {
+            const found: Run[] = []
+            for (;;) {
+                const page = await dbosWorkflows.runs({
+                    limit,
+                    status,
+                    before: found.at(-1)
+                })
+                found.push(...page)
+                if (page.length < limit) {
+                    return found
+                }
+            }
+        }
+
+        // The latest hundred have none of the old ones, and the failed ones
+        // all come by status, with why each failed
+        const latest = await dbosWorkflows.runs()
+        expect(latest).toHaveLength(100)
+        expect(latest.some((run) => run.id.startsWith("old-"))).toBe(false)
+        const failed = await paged("failed", 7)
+        const stored = await database.$client.query(
+            `select workflow_uuid as id from dbos.workflow_status
+            where status in ('ERROR', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED')
+            order by created_at desc, workflow_uuid collate "C" desc`
+        )
+        expect(stored.rows.length).toBeGreaterThanOrEqual(111)
+        expect(failed.map((run) => run.id)).toEqual(
+            z
+                .array(z.object({ id: z.string() }))
+                .parse(stored.rows)
+                .map((row) => row.id)
+        )
+        expect(failed.every((run) => run.status === "failed")).toBe(true)
+        expect(failed[0]?.error).toBe("broken broke")
+
+        // A page's size changes nothing, even one that ends just where a
+        // millisecond's runs do
+        expect(await paged("failed", 30)).toEqual(failed)
+
+        // A quiet run that didn't fail is off every other status's list too,
+        // and a run of a workflow that's gone is on it
+        const canceled = await paged("canceled", 2)
+        expect(canceled.map((run) => run.id)).toEqual([
+            "old-cancel-0004",
+            "old-cancel-0003",
+            "old-cancel-0002",
+            "old-cancel-0001",
+            "old-cancel-0000"
+        ])
+        const succeeded = await paged("succeeded", 100)
+        expect(
+            succeeded.filter((run) => run.id.startsWith("newer-fine-"))
+        ).toHaveLength(1200)
+        expect(succeeded.some((run) => run.workflow === "quietly")).toBe(false)
+        expect(await dbosWorkflows.runs({ status: "queued" })).toEqual([])
+
+        // With no status, the pages reach the old ones too, each run once
+        const every = await paged(undefined, 100)
+        const ids = every.map((run) => run.id)
+        expect(new Set(ids).size).toBe(ids.length)
+        expect(ids).toEqual(expect.arrayContaining(failed.map(({ id }) => id)))
+    })
+
+    test("find failed runs through an index in a large table, without reading the rest", async () => {
+        // The queries DBOS sends, caught as they go, then explained on a
+        // 60,000 runs, one in twenty of them failed
+        await database.$client.query(`
+            insert into dbos.workflow_status
+                (workflow_uuid, status, name, created_at, updated_at)
+            select 'bulk-' || each,
+                case when each % 20 = 0 then 'ERROR' else 'SUCCESS' end,
+                'breaks-once', 1600000000000 + each, 1600000000000 + each
+            from generate_series(1, 60000) each`)
+        await database.$client.query("analyze dbos.workflow_status")
+        const asked = vi.spyOn(pg.Client.prototype, "query")
+        const page = await dbosWorkflows.runs({
+            status: "failed",
+            limit: 3,
+            before: {
+                id: "bulk-40000",
+                created_at: new Date(1600000040000).toISOString()
+            }
+        })
+        expect(page.map((run) => run.id)).toEqual([
+            "bulk-39980",
+            "bulk-39960",
+            "bulk-39940"
+        ])
+
+        // Every query DBOS was asked for the page with, as it sent them, is
+        // read through an index: the failed runs', but for the last, which
+        // loads the page's own runs by their ids
+        const sent = asked.mock.calls.flatMap(([text, values]) =>
+            typeof text === "string" && text.includes(".workflow_status")
+                ? [{ text, values: z.array(z.unknown()).parse(values) }]
+                : []
+        )
+        asked.mockRestore()
+        expect(sent.length).toBeGreaterThan(1)
+        for (const [index, { text, values }] of sent.entries()) {
+            const { rows } = await database.$client.query(
+                `explain (format json) ${text}`,
+                values
+            )
+            const plan = JSON.stringify(rows)
+            expect(plan).not.toMatch(
+                /"Seq Scan"[^{}]*"Relation Name":"workflow_status"/
+            )
+            // The page's end is read in order, never found by sorting every
+            // failed run
+            if (text.includes("LIMIT")) {
+                expect(plan).not.toContain('"Node Type":"Sort"')
+            }
+            expect(plan).toContain(
+                index === sent.length - 1
+                    ? "workflow_status_pkey"
+                    : "idx_workflow_status_failed"
+            )
+        }
+        await database.$client.query(
+            "delete from dbos.workflow_status where workflow_uuid like 'bulk-%'"
+        )
     })
 
     test("apply each workflow's schedule as DBOS launches, fire it, and delete a schedule no workflow has", async () => {

@@ -6,7 +6,7 @@ import { MINUTE } from "@/utilities/primitives/durations"
 import type { EventName, EventsFor } from "./events"
 import { workflowsProcess } from "./process"
 import type { QueueName } from "./queues"
-import type { Run, RunWithSteps } from "./runs"
+import type { Run, RunPlace, RunStatus, RunWithSteps } from "./runs"
 
 /**
  * A workflow: work that runs in the background, outside any request, and
@@ -73,8 +73,16 @@ export type Workflows = {
         input: Input,
         options?: { id?: string }
     ): Promise<string>
-    /** The latest runs, newest first, of every workflow. */
-    runs(options?: { limit?: number }): Promise<Run[]>
+    /**
+     * The latest runs, newest first, of every workflow: only those with
+     * `status`, when it's given, and only those after the run at `before`
+     * in the list, which is how the next page is read.
+     */
+    runs(options?: {
+        limit?: number
+        status?: RunStatus
+        before?: RunPlace
+    }): Promise<Run[]>
     /** One run, with what it returned and each step it has finished. */
     run(id: string): Promise<RunWithSteps | null>
     /**

@@ -244,7 +244,8 @@ export async function clearConnections(
         } else {
             console.warn("Claude's connections weren't ended", {
                 left: ids.length - index,
-                cause: ended.error
+                // Never Infra's own message, which could hold a login link
+                reason: ended.error.reason
             })
             break
         }
@@ -325,7 +326,7 @@ export async function endConnectionsOfGone(database: Database, infra: Infra) {
         } else {
             console.warn("Claude's connections weren't ended", {
                 left: gone.length - index,
-                cause: result.error
+                reason: result.error.reason
             })
             break
         }
