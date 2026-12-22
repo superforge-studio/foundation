@@ -88,7 +88,9 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
   More. It opens by itself while someone's on one of its pages and closes
   as they leave, and the palette finds its pages like any other. A group
   with no name can't be opened by it, so it's drawn open.
-
+- **`keywords`** are other words the palette finds a section by, which
+  aren't shown: what it was called before it was renamed, or something on
+  it that its name doesn't say, like `["Stripe"]` on Payments.
 - **`ADMIN_NAVIGATION`** (`navigation.ts`) is the Overview, in a group of its
   own with no name, then this app's own groups, `APP_NAVIGATION`
   (`app.ts`): none, as the template ships.
@@ -125,7 +127,8 @@ sidebar, Search beside a screen's title (`ScreenHeader`'s and
 It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 
 - **What it lists**, in this order: the app's own groups (`palette/app.ts`),
-  then the template's **Go to**, the sections someone's role may read and
+  then the template's **Go to**, the sections someone's role may read,
+  each found by its name, its `keywords` and its group's name, and
   Settings, then **Results**, what the app's search finds, then what the
   app's own **searches** find on the server, then **You**, their account
   and Log out (`palette/template.ts`). A screen
