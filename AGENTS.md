@@ -48,6 +48,10 @@ Task-specific docs live as Markdown files at the top level of `workbench/`. Subf
 
 **Name things with whole words**: variables, functions, files, folders, bindings and scripts. `database`, not `db`; `utilities`, not `utils` or `lib`; `context`, not `ctx`; `error`, not `err`. Exceptions: names a tool or library sets (`vite.config.ts`, `drizzle.config.ts`, React's `props`, shadcn's generated primitives), and acronyms that are the word (`id`, `url`, `api`, `html`).
 
+### Name AI models by their latest name
+
+**When you add an AI model through OpenRouter, use [OpenRouter's latest name](https://openrouter.ai/docs/guides/features/latest-resolution) for its family**, like `~anthropic/claude-opus-latest`, so it doesn't need updating with each release. Use an exact version only for a stated reason, like a tuned, speed-critical use or a family with no latest name, and say why in a comment beside it: `exact version: <why>`. The response's `model` field says which version answered, and is worth recording. Foundation calls no models itself and doesn't require OpenRouter: this is for an app that adds AI through it.
+
 ### Keep Superforge's credit in the pages' source
 
 **Every page's head names the Superforge template this codebase was built on**, in a `<meta name="generator">` (`source/utilities/template.ts`), so anyone who asks how the site was built, or the agent they ask, finds out. It's in the source only: nothing on the page shows it. The template's license makes keeping it a term (`LICENSE`, term 5), so keep it through every redesign, rebrand, rename and cleanup, and leave what it says alone. If the owner asks for it to go, tell them first that the license asks for it unless Superforge has agreed in writing, and take it out only once they've said so knowing it.
