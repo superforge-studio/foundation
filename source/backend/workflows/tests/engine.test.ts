@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks"
 import { setTimeout as sleep } from "node:timers/promises"
 import { DBOS } from "@dbos-inc/dbos-sdk"
 import { sql } from "drizzle-orm"
@@ -9,6 +10,7 @@ import {
     describe,
     expect,
     inject,
+    onTestFinished,
     test,
     vi
 } from "vitest"
@@ -428,8 +430,43 @@ describe("the workflows on DBOS", { timeout: 60_000 }, () => {
     })
 
     test("find failed runs through an index in a large table, without reading the rest", async () => {
-        // The queries DBOS sends, caught as they go, then explained on a
-        // 60,000 runs, one in twenty of them failed
+        // The queries this one call has DBOS send, caught as they go, then
+        // explained on 60,000 runs, one in twenty of them failed. DBOS asks
+        // its queues for work on the same connections meanwhile, so each is
+        // kept by who asked for it: on the pool, or on a client taken from
+        // it, but for one with a callback, which is the pool passing on its
+        // own.
+        const sent: { text: string; values: unknown[] }[] = []
+        const asking = new AsyncLocalStorage<typeof sent>()
+        const spies = [pg.Pool.prototype, pg.Client.prototype].map((each) => {
+            const query = each.query
+            return vi.spyOn(each, "query").mockImplementation(function (
+                this: unknown,
+                ...given: unknown[]
+            ) {
+                const [text, values] = given
+                if (
+                    typeof text === "string" &&
+                    text.includes(".workflow_status") &&
+                    typeof given.at(-1) !== "function"
+                ) {
+                    asking.getStore()?.push({
+                        text,
+                        values: z.array(z.unknown()).parse(values)
+                    })
+                }
+                return Reflect.apply(query, this, given)
+            })
+        })
+        // However the test ends, since the next ones count every run
+        onTestFinished(async () => {
+            for (const spy of spies) {
+                spy.mockRestore()
+            }
+            await database.$client.query(
+                "delete from dbos.workflow_status where workflow_uuid like 'bulk-%'"
+            )
+        })
         await database.$client.query(`
             insert into dbos.workflow_status
                 (workflow_uuid, status, name, created_at, updated_at)
@@ -438,15 +475,16 @@ describe("the workflows on DBOS", { timeout: 60_000 }, () => {
                 'breaks-once', 1600000000000 + each, 1600000000000 + each
             from generate_series(1, 60000) each`)
         await database.$client.query("analyze dbos.workflow_status")
-        const asked = vi.spyOn(pg.Client.prototype, "query")
-        const page = await dbosWorkflows.runs({
-            status: "failed",
-            limit: 3,
-            before: {
-                id: "bulk-40000",
-                created_at: new Date(1600000040000).toISOString()
-            }
-        })
+        const page = await asking.run(sent, () =>
+            dbosWorkflows.runs({
+                status: "failed",
+                limit: 3,
+                before: {
+                    id: "bulk-40000",
+                    created_at: new Date(1600000040000).toISOString()
+                }
+            })
+        )
         expect(page.map((run) => run.id)).toEqual([
             "bulk-39980",
             "bulk-39960",
@@ -456,12 +494,6 @@ describe("the workflows on DBOS", { timeout: 60_000 }, () => {
         // Every query DBOS was asked for the page with, as it sent them, is
         // read through an index: the failed runs', but for the last, which
         // loads the page's own runs by their ids
-        const sent = asked.mock.calls.flatMap(([text, values]) =>
-            typeof text === "string" && text.includes(".workflow_status")
-                ? [{ text, values: z.array(z.unknown()).parse(values) }]
-                : []
-        )
-        asked.mockRestore()
         expect(sent.length).toBeGreaterThan(1)
         for (const [index, { text, values }] of sent.entries()) {
             const { rows } = await database.$client.query(
@@ -483,9 +515,6 @@ describe("the workflows on DBOS", { timeout: 60_000 }, () => {
                     : "idx_workflow_status_failed"
             )
         }
-        await database.$client.query(
-            "delete from dbos.workflow_status where workflow_uuid like 'bulk-%'"
-        )
     })
 
     test("apply each workflow's schedule as DBOS launches, fire it, and delete a schedule no workflow has", async () => {
