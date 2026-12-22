@@ -32,7 +32,7 @@
 //      to it alone as Railway sends it, and exits 0, which Railway reads
 //      as a clean stop rather than a crash
 //
-// So a value that's `undefined` in the build alone, a start script that
+// So a value the build leaves `undefined`, a start script that
 // crashes, a migration that won't apply from empty, a page the server
 // can't find, a broken cache header, workflows that
 // never start, a build that would show login codes on the page, a live

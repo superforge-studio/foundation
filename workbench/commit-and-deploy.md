@@ -56,10 +56,10 @@ the ruleset: CI runs and Railway deploys the same without it.
 
 - **Every PR runs all of `pnpm check`**. The required `check` job runs
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
-  the CI verifier, migrations and types, builds and prerenders the app,
-  then runs the production smoke test. `pnpm typecheck` runs TypeScript
-  7's native compiler. The tests that inspect source still use TypeScript
-  6's JavaScript API.
+  the CI verifier, the load order check, migrations and types, builds and
+  prerenders the app, then runs the production smoke test. `pnpm typecheck`
+  runs TypeScript 7's native compiler. The tests that inspect source still
+  use TypeScript 6's JavaScript API.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
   suite in a single shard (`[1/1]`). To spread a larger suite over
   more runners, list every shard in order, for example `[1/2, 2/2]`.
@@ -90,7 +90,7 @@ the ruleset: CI runs and Railway deploys the same without it.
   server launched its workflows, that login answers 503 with no secret
   key rather than showing a code, and last, that it stops as Railway stops
   it, SIGTERM to that one process, sending its traces to a collector and
-  exiting 0. So a value that's missing in the build alone, a start that
+  exiting 0. So a value the build leaves `undefined`, a start that
   crashes, a migration that won't apply from
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
@@ -305,20 +305,20 @@ log:
   before source/backend/auth/app.ts sets it (output/server/…js:1234)
 ```
 
-**It's a real fault, though every test passes and `pnpm dev` works.** The
-two files import each other in a circle, often through several between
-them, and the first copies the second's value as it loads. Which of them
-loads first depends on every import in the app, so a new one in a file that
-has nothing to do with either can set it off. In the source that would
-throw. In the build it doesn't: Vite writes a file's constants as `var`, so
-the copy is `undefined` until the next deploy, and what uses it fails
-later, perhaps without a word. So never merge past it.
+**It's a real fault, though every test passes.** The two files import each
+other in a circle, often through several between them, and the first copies
+the second's value as it loads. Which of them loads first depends on every
+import in the app, so a new one in a file that has nothing to do with
+either can set it off, and the tests load them from somewhere else in the
+circle. JavaScript throws when a `const` is read too early, but Vite writes
+the build's as `var`, so the copy is `undefined` until the next deploy, and
+what uses it fails later, perhaps without a word. So never merge past it.
 
 **Fix the file that reads it**, not the import that set it off, since the
 next one would again:
 
 - **Read it as it's used**, in a function, or a getter for a value kept in
-  an object:
+  an object, as long as nothing spreads or copies that object as it loads:
 
   ```typescript
   // Copied as the file loads: `undefined` in some orders
@@ -339,9 +339,16 @@ next one would again:
   that imports neither.
 
 When the line says the reader is `called by` another file, that file calls
-its function as it loads: make the call where its answer is used. The check
-is `workbench/scripts/check-load-order.mjs`, and the top of that file has
-what it follows and what it can't see.
+its function as it loads: make the call where its answer is used. The names
+come from the notes the bundler leaves in the build, and it can move a
+short list into the file that uses it, or leave a file's note out. So when
+a file it names doesn't have the value, search `source/` for the value's
+name. The line in `output/server/` is always right.
+
+**The check is Node itself** (`workbench/scripts/check-load-order.mjs`): it
+loads a copy of the build in which reading a value too early throws. It
+names the first in each part of the server, so once that's fixed, another
+can show.
 
 ## Setting up Railway
 

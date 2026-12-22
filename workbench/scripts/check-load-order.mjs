@@ -8,487 +8,252 @@
 // the first import of any of them sets off. A constant one copies from
 // another as it loads, like `const LIVE = { access: ACCESS }`, isn't there
 // yet in some of those orders, so a new import somewhere else can break it.
-// In the source that throws. In the build it doesn't: Vite writes each
-// file's constants as `var`, so the copy is `undefined` for good and
-// nothing says so. A test loads the files from another place in the circle,
-// so it can pass while the build is broken.
+// JavaScript throws when a `const` is read too early, but Vite writes each
+// file's constants as `var`, so in the build the copy is `undefined` for
+// good and nothing says so. A test loads the files from another place in
+// the circle, so it can pass while the build is broken.
 //
-// It follows what each of the build's files (chunks) does as it loads, in
-// the order they load: its statements, the functions they call, and the
-// callbacks handed to an array's methods. What any other function does
-// comes later, once everything's set, and is left alone. It doesn't see
-// into an async function, a class's constructor or a callback handed to
-// anything else, so it can miss one there, rather than report one that
-// isn't.
+// So this makes a copy of the build that has `let` where Vite wrote `var`,
+// and loads it as the server does, then each part the server only loads
+// later (`import()`). Node throws at a value read too early, and says where.
+// Nothing's started: the build loads the server the same way to prerender
+// its pages, and the copy gets none of the shell's variables, so no key.
+//
+// It sees what happens as the files load, and nothing after. Node stops at
+// the first in each part, so once that's fixed, the next can show. What it
+// can miss is a TypeScript `namespace`, or the whole of a file in another
+// part (`import * as`), handed on too early.
 //
 // workbench/commit-and-deploy.md, "When the build reads a value too early",
 // has what to do about one.
-import { readdirSync, readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import {
+    cpSync,
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync
+} from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseAst } from "vite"
 
-const FUNCTIONS = new Set([
-    "FunctionDeclaration",
-    "FunctionExpression",
-    "ArrowFunctionExpression"
-])
+// How long the copy may take to load. A real one takes a second or so
+const LOADS_WITHIN = 60_000
 
-// The array methods that call what they're handed at once
-const CALLS_AT_ONCE = new Set([
-    "every",
-    "filter",
-    "find",
-    "findIndex",
-    "findLast",
-    "findLastIndex",
-    "flatMap",
-    "forEach",
-    "map",
-    "reduce",
-    "reduceRight",
-    "some",
-    "sort",
-    "toSorted"
-])
+// Loads each file it's given in turn, and hands back what the ones that
+// failed threw. It ends there, whatever the files left running.
+const LOAD = `
+    import { writeSync } from "node:fs"
+    import { pathToFileURL } from "node:url"
+    Error.stackTraceLimit = 100
+    process.on("unhandledRejection", () => {})
+    const failed = []
+    for (const file of process.argv.slice(1)) {
+        try {
+            await import(pathToFileURL(file).href)
+        } catch (error) {
+            failed.push({
+                file,
+                message: String(error?.message ?? error),
+                stack: String(error?.stack ?? "")
+            })
+        }
+    }
+    writeSync(3, JSON.stringify(failed))
+    process.exit(0)
+`
 
 /**
  * Each place the built server in `directory` reads a value before it's set,
  * as a sentence naming the value, the source file that reads it and the one
- * that sets it. Throws when there's no built server there.
+ * that sets it. Throws when there's no built server there, or it can't be
+ * loaded at all.
  */
 export function earlyReads(directory) {
     const root = path.resolve(directory)
-    const chunks = new Map()
-    for (const file of readdirSync(root, { recursive: true })) {
-        if (/\.m?js$/.test(file)) {
-            const full = path.join(root, file)
-            chunks.set(full, readChunk(full))
-        }
-    }
-    const entry = path.join(root, "server.js")
-    if (!chunks.has(entry)) {
+    if (!existsSync(path.join(root, "server.js"))) {
         throw new Error(`No built server in ${directory}: run pnpm build first`)
     }
-
-    const ran = loadOrder(entry, chunks)
-    const found = new Map()
-    for (const chunk of chunks.values()) {
-        for (const statement of chunk.body) {
-            follow(chunk, usesOf(statement), null, new Set(), {
-                chunk,
-                statement
-            })
-        }
-    }
-    return [...found.values()]
-
-    // Looks at each name of `chunk`'s used as the `running` statement does
-    // what it does, and into each function it calls. `moment` is where in
-    // the statement that function was called, or null in the statement
-    // itself.
-    function follow(chunk, used, moment, seen, running) {
-        for (const use of used) {
-            const at = moment ?? use.at
-            const home = homeOf(chunk, use.name, chunks)
-            if (home === null) {
-                // A global, a package's or Node's own
-                continue
-            }
-            const value = home.chunk.values.get(home.name)
-            if (value !== undefined && !isSet(home.chunk, value, at, running)) {
-                report(chunk, use, home, value, running)
-            }
-            const called = home.chunk.functions.get(home.name)
-            if (use.called && called !== undefined && !seen.has(called)) {
-                seen.add(called)
-                follow(home.chunk, usesOfCall(called), at, seen, running)
+    // Beside the build, so it finds the same packages
+    const copy = realpathSync(
+        mkdtempSync(path.join(path.dirname(root), "load-order-"))
+    )
+    try {
+        cpSync(root, copy, { recursive: true })
+        const chunks = new Map()
+        for (const file of readdirSync(copy, { recursive: true })) {
+            if (/\.m?js$/.test(file)) {
+                const full = path.join(copy, file)
+                const code = throwingWhenEarly(readFileSync(full, "utf8"))
+                writeFileSync(full, code)
+                chunks.set(full, code)
             }
         }
-    }
-
-    // Whether a chunk's value is there at a moment of the running chunk's:
-    // set above it, or in a chunk that has run. A value read inside what
-    // sets it, as an enum's is, is meant to be.
-    function isSet(owner, value, at, running) {
-        return owner === running.chunk
-            ? value.start <= at
-            : ran.get(owner.file) < ran.get(running.chunk.file)
-    }
-
-    function report(chunk, use, home, value, running) {
-        const key = `${chunk.file} ${use.at}`
-        if (!found.has(key)) {
-            const reader = placeOf(chunk, use.at)
-            const setter = placeOf(home.chunk, value.start)
-            const caller = placeOf(running.chunk, running.statement.start)
-            // The bundler numbers names two files share: ACCESS$1
-            const name = home.name.replace(/\$\d+$/, "")
-            const calling =
-                caller.name === reader.name ? "" : `, called by ${caller.name},`
-            found.set(
-                key,
-                `${reader.name}${calling} reads ${name} as the server loads, before ${setter.name} sets it (${path.relative(process.cwd(), chunk.file)}:${reader.line})`
-            )
-        }
-    }
-}
-
-// The order the chunks run in, by file: each after the ones it imports,
-// but those still waiting on it, from the server's entry, then the ones
-// only loaded later (`import()`)
-function loadOrder(entry, chunks) {
-    const ran = new Map()
-    const started = new Set()
-    const run = (file) => {
-        const chunk = chunks.get(file)
-        if (chunk === undefined || started.has(file)) {
-            return
-        }
-        started.add(file)
-        for (const imported of chunk.sources) {
-            run(imported)
-        }
-        ran.set(file, ran.size)
-    }
-    for (const file of [entry, ...chunks.keys()]) {
-        run(file)
-    }
-    return ran
-}
-
-// A chunk's statements, the functions and values its top level names, what
-// it imports from other chunks and what it hands them
-function readChunk(file) {
-    const code = readFileSync(file, "utf8")
-    const { body } = parseAst(code)
-    const chunk = {
-        file,
-        code,
-        body,
-        functions: new Map(),
-        values: new Map(),
-        imports: new Map(),
-        exports: new Map(),
-        sources: []
-    }
-    for (const outer of body) {
-        const from = outer.source?.value?.startsWith(".")
-            ? path.resolve(path.dirname(file), outer.source.value)
-            : null
-        if (from !== null) {
-            chunk.sources.push(from)
-        }
-        for (const each of outer.specifiers ?? []) {
-            if (outer.type === "ExportNamedDeclaration") {
-                const name = nameOf(each.local)
-                chunk.exports.set(
-                    nameOf(each.exported),
-                    outer.source === null ? { name } : { name, from }
+        const entry = path.join(copy, "server.js")
+        const found = new Set()
+        for (const failed of loadEach([entry, ...loadedLater(chunks)])) {
+            const early = earlyRead(failed, chunks, copy, root)
+            if (early !== null) {
+                found.add(early)
+            } else if (failed.file === entry) {
+                throw new Error(
+                    `The built server doesn't load, so what it reads too early can't be checked: ${failed.stack || failed.message}`
                 )
-            } else if (from !== null && each.type === "ImportSpecifier") {
-                chunk.imports.set(each.local.name, {
-                    name: nameOf(each.imported),
-                    from
-                })
+            } else {
+                console.warn(
+                    `  - ${path.relative(copy, failed.file)} doesn't load by itself, so it isn't checked for what it reads too early: ${failed.message}`
+                )
             }
         }
-        const statement = outer.declaration ?? outer
-        if (statement.type === "FunctionDeclaration" && statement.id) {
-            // There before anything runs, so never set too late
-            chunk.functions.set(statement.id.name, statement)
-        } else if (statement.type === "ClassDeclaration" && statement.id) {
-            chunk.values.set(statement.id.name, statement)
-        } else if (statement.type === "VariableDeclaration") {
-            for (const declared of statement.declarations) {
-                // `var x;` is set by whatever assigns it, which isn't
-                // followed
-                if (declared.init === null) {
-                    continue
-                }
-                for (const name of namesIn(declared.id)) {
-                    if (!chunk.values.has(name)) {
-                        chunk.values.set(name, declared)
-                    }
-                }
-                const init = unwrapped(declared.init)
-                if (
-                    declared.id.type === "Identifier" &&
-                    FUNCTIONS.has(init.type)
-                ) {
-                    chunk.functions.set(declared.id.name, init)
-                }
+        return [...found]
+    } finally {
+        rmSync(copy, { recursive: true, force: true })
+    }
+}
+
+// A chunk's code with `let` for the `var` of each value its top level sets,
+// which is as long, so every line and column stays where it was
+function throwingWhenEarly(code) {
+    const starts = parseAst(code)
+        .body.map((statement) => statement.declaration ?? statement)
+        .filter(
+            (each) =>
+                each.type === "VariableDeclaration" &&
+                each.kind === "var" &&
+                each.declarations.every((declared) => setsOnce(declared, code))
+        )
+        .map((each) => each.start)
+    let changed = ""
+    let done = 0
+    for (const start of starts) {
+        changed += `${code.slice(done, start)}let`
+        done = start + "var".length
+    }
+    return changed + code.slice(done)
+}
+
+// Whether a `var` is there only once it's set where it's written. One with
+// no value can be set before that, and an enum, or a namespace, reads
+// itself as it's made, to add to what's there: `(Level || {})`
+function setsOnce({ id, init }, code) {
+    return (
+        init !== null &&
+        !code.slice(init.start, init.end).includes(`(${id.name} || {})`)
+    )
+}
+
+// The chunks the server loads as it needs them, with `import()`
+function loadedLater(chunks) {
+    const later = new Set()
+    for (const [file, code] of chunks) {
+        for (const [, from] of code.matchAll(
+            /\bimport\(\s*["'`](\.[^"'`]+)["'`]\s*\)/g
+        )) {
+            const target = path.resolve(path.dirname(file), from)
+            if (chunks.has(target)) {
+                later.add(target)
             }
         }
     }
-    return chunk
+    return later
 }
 
-// Which chunk's top level a name in `chunk` is, and what it's called
-// there, or null when it's none's
-function homeOf(chunk, name, chunks, passed = new Set()) {
-    if (chunk.values.has(name) || chunk.functions.has(name)) {
-        return { chunk, name }
+// Loads each file, in a Node of its own, and answers what the ones that
+// couldn't be loaded threw
+function loadEach(files) {
+    const run = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", LOAD, ...files],
+        {
+            env: { PATH: process.env.PATH, NODE_ENV: "production" },
+            stdio: ["ignore", "ignore", "pipe", "pipe"],
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+            timeout: LOADS_WITHIN
+        }
+    )
+    const answered = run.output?.[3]
+    if (run.status !== 0 || !answered) {
+        throw new Error(
+            `The built server stopped as it loaded (${run.error?.message ?? run.signal ?? run.status}), so what it reads too early can't be checked: ${run.stderr}`
+        )
     }
-    const imported = chunk.imports.get(name)
-    return imported === undefined
-        ? null
-        : exportOf(imported.from, imported.name, chunks, passed)
+    return JSON.parse(answered)
 }
 
-function exportOf(file, name, chunks, passed) {
-    const chunk = chunks.get(file)
-    const exported = chunk?.exports.get(name)
-    // Two chunks can hand a name back and forth
-    if (exported === undefined || passed.has(`${file} ${name}`)) {
+// What a chunk that failed to load read too early, in words, or null when
+// it failed for another reason
+function earlyRead({ message, stack }, chunks, copy, root) {
+    const name = /^Cannot access '(.+)' before initialization$/.exec(
+        message
+    )?.[1]
+    // Where it was, then what called that, down to the file being loaded
+    const places = stack.split("\n").flatMap((line) => {
+        const at = /(file:\/\/\S+?):(\d+):\d+\)?$/.exec(line)
+        const file = at === null ? null : fileURLToPath(at[1])
+        return chunks.has(file) ? [{ file, line: Number(at[2]) }] : []
+    })
+    const [reads] = places
+    if (name === undefined || reads === undefined) {
         return null
     }
-    passed.add(`${file} ${name}`)
-    if (exported.from === undefined) {
-        return homeOf(chunk, exported.name, chunks, passed)
-    }
-    return exported.from === null
-        ? null
-        : exportOf(exported.from, exported.name, chunks, passed)
+    const reader = sourceOf(chunks.get(reads.file), reads.line)
+    const loading = places.at(-1)
+    const caller = sourceOf(chunks.get(loading.file), loading.line)
+    const setter = setterOf(name, reads.file, chunks)
+    const built = path.relative(
+        process.cwd(),
+        path.join(root, path.relative(copy, reads.file))
+    )
+    return [
+        reader ?? path.basename(reads.file),
+        caller === null || caller === reader ? "" : `, called by ${caller},`,
+        // The bundler numbers names two files share: ACCESS$1
+        ` reads ${name.replace(/\$\d+$/, "")} as the server loads, before `,
+        setter === null ? "it's set" : `${setter} sets it`,
+        ` (${built}:${reads.line})`
+    ].join("")
 }
 
-const uses = new WeakMap()
-
-// The top-level names a statement uses as it runs: where, and whether it
-// calls each. A function or a class only declared uses none of what its
-// body does.
-function usesOf(statement) {
-    return usesOnce(statement, (use) =>
-        visit(statement, namesInBlocks(statement), use)
+// The source file that sets `name`: in the chunk that reads it, or else in
+// the one other chunk that has it
+function setterOf(name, reading, chunks) {
+    const sets = new RegExp(
+        `^(?:let|const|class) ${name.replaceAll("$", "\\$")}\\b`,
+        "m"
+    )
+    const lineIn = (file) => {
+        const at = chunks.get(file).search(sets)
+        return at === -1 ? [] : [{ file, at }]
+    }
+    const [own] = lineIn(reading)
+    const others = [...chunks.keys()].flatMap(lineIn)
+    const set = own ?? (others.length === 1 ? others[0] : undefined)
+    if (set === undefined) {
+        return null
+    }
+    const code = chunks.get(set.file)
+    return (
+        sourceOf(code, code.slice(0, set.at).split("\n").length) ??
+        path.basename(set.file)
     )
 }
 
-// And those a function uses as it's called
-function usesOfCall(made) {
-    return usesOnce(made, (use) => runFunction(made, new Set(), use))
-}
-
-function usesOnce(node, look) {
-    const known = uses.get(node)
-    if (known !== undefined) {
-        return known
-    }
-    const found = []
-    look((name, at, called) => found.push({ name, at, called }))
-    uses.set(node, found)
-    return found
-}
-
-// What a function does when it's called, but an async one or a generator,
-// part of which comes later
-function runFunction(made, hidden, use) {
-    if (!made.async && !made.generator) {
-        const own = new Set([
-            ...hidden,
-            ...made.params.flatMap(namesIn),
-            ...namesDeclared(made.body)
-        ])
-        visit(made.params, own, use)
-        visit(made.body, own, use)
-    }
-}
-
-// Calls `use` with each name `node` uses as it runs, where, and whether
-// it's called, but the `hidden` ones, which are a function's or a block's
-// own. The functions it only makes run later, so they're left out.
-function visit(node, hidden, use) {
-    if (node === null || typeof node !== "object") {
-        return
-    } else if (Array.isArray(node)) {
-        for (const each of node) {
-            visit(each, hidden, use)
-        }
-        return
-    } else if (FUNCTIONS.has(node.type)) {
-        return
-    }
-    const go = (each) => visit(each, hidden, use)
-    // A function that's run where it's written, or handed to what runs it
-    const run = (each) => {
-        const made = unwrapped(each)
-        if (FUNCTIONS.has(made.type)) {
-            runFunction(made, hidden, use)
-        } else if (made.type === "Identifier") {
-            if (!hidden.has(made.name)) {
-                use(made.name, made.start, true)
-            }
-        } else {
-            go(made)
+// The source file a line of a chunk came from, which the bundler writes
+// above each file's code, or null for a chunk without it
+function sourceOf(code, line) {
+    const above = code.split("\n").slice(0, line).reverse()
+    for (const each of above) {
+        const source = /^\/\/(?:#region)? (\S+\.\w+)(?:\?\S*)?$/.exec(each)
+        if (source !== null) {
+            return source[1]
         }
     }
-    switch (node.type) {
-        case "ImportDeclaration":
-        case "ExportAllDeclaration":
-        case "BreakStatement":
-        case "ContinueStatement":
-        case "MetaProperty":
-            return
-        case "Identifier":
-            if (!hidden.has(node.name)) {
-                use(node.name, node.start, false)
-            }
-            return
-        case "ExportNamedDeclaration":
-            // `export { x }` hands on x itself, whatever it's set to later
-            go(node.declaration)
-            return
-        case "CallExpression":
-        case "NewExpression": {
-            const callee = unwrapped(node.callee)
-            run(callee)
-            const at_once =
-                callee.type === "MemberExpression" &&
-                !callee.computed &&
-                CALLS_AT_ONCE.has(callee.property.name)
-            for (const argument of node.arguments) {
-                if (at_once) {
-                    run(argument)
-                } else {
-                    go(argument)
-                }
-            }
-            return
-        }
-        case "MemberExpression":
-            go(node.object)
-            if (node.computed) {
-                go(node.property)
-            }
-            return
-        case "Property":
-            if (node.computed) {
-                go(node.key)
-            }
-            go(node.value)
-            return
-        case "VariableDeclarator":
-            go(node.init)
-            return
-        case "AssignmentExpression":
-            if (node.left.type !== "Identifier") {
-                go(node.left)
-            }
-            go(node.right)
-            return
-        case "UnaryExpression":
-            // `typeof x` asks whether it's there
-            if (node.operator !== "typeof") {
-                go(node.argument)
-            }
-            return
-        case "ClassDeclaration":
-        case "ClassExpression":
-            go(node.superClass)
-            for (const member of node.body.body) {
-                if (member.computed) {
-                    go(member.key)
-                }
-                if (member.type === "StaticBlock") {
-                    go(member.body)
-                } else if (member.static) {
-                    go(member.value)
-                }
-            }
-            return
-        case "LabeledStatement":
-            go(node.body)
-            return
-        default:
-            for (const [key, value] of Object.entries(node)) {
-                if (key !== "type") {
-                    go(value)
-                }
-            }
-    }
-}
-
-function unwrapped(node) {
-    return node.type === "ParenthesizedExpression"
-        ? unwrapped(node.expression)
-        : node
-}
-
-// The names the blocks inside a top-level statement declare, like a loop's,
-// which are never another file's constant of the same name
-function namesInBlocks(statement) {
-    const inner = statement.declaration ?? statement
-    return inner?.type === "VariableDeclaration" ||
-        inner?.type === "ClassDeclaration"
-        ? new Set()
-        : namesDeclared(statement)
-}
-
-// Every name declared in a function's body or a block, but in the functions
-// inside it
-function namesDeclared(node) {
-    const own = new Set()
-    const look = (each) => {
-        if (each === null || typeof each !== "object") {
-            return
-        } else if (Array.isArray(each)) {
-            each.forEach(look)
-            return
-        } else if (each.type === "VariableDeclarator") {
-            for (const name of namesIn(each.id)) {
-                own.add(name)
-            }
-        } else if (each.type === "CatchClause") {
-            for (const name of namesIn(each.param)) {
-                own.add(name)
-            }
-        } else if (/^(Function|Class)/.test(each.type) && each.id) {
-            own.add(each.id.name)
-        }
-        if (!FUNCTIONS.has(each.type)) {
-            Object.values(each).forEach(look)
-        }
-    }
-    look(node)
-    return own
-}
-
-// The names a pattern sets: `x`, `{ a, b: c }`, `[d, ...rest]`
-function namesIn(pattern) {
-    switch (pattern?.type) {
-        case "Identifier":
-            return [pattern.name]
-        case "ObjectPattern":
-            return pattern.properties.flatMap((each) =>
-                namesIn(each.type === "RestElement" ? each : each.value)
-            )
-        case "ArrayPattern":
-            return pattern.elements.flatMap(namesIn)
-        case "AssignmentPattern":
-            return namesIn(pattern.left)
-        case "RestElement":
-            return namesIn(pattern.argument)
-        default:
-            return []
-    }
-}
-
-// An import's or an export's name, which can be a string
-function nameOf(node) {
-    return node.name ?? node.value
-}
-
-// Where something in a chunk is: its line, and the source file it came
-// from, which the bundler writes above each file's code, or else the
-// chunk's own name
-function placeOf({ file, code }, at) {
-    const before = code.slice(0, at)
-    const sources = before.matchAll(
-        /^\/\/(?:#region)? (\S+\.[cm]?[jt]sx?)(?:\?\S*)?$/gm
-    )
-    return {
-        name: [...sources].at(-1)?.[1] ?? path.basename(file),
-        line: before.split("\n").length
-    }
+    return null
 }
 
 if (fileURLToPath(import.meta.url) === process.argv[1]) {
