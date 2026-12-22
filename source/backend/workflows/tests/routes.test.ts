@@ -1,8 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest"
+import { z } from "zod"
 import { ACCESS } from "@/backend/auth/app"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
 import { api_failure } from "@/utilities/schemas/failures"
+import { defineWorkflow } from "../define"
+import { WORKFLOWS } from "../index"
+import { onlyPeopleRetry } from "../runs"
 
 // The workflows' runs, through the whole API, on workflows recorded rather
 // than run (tests/support/recorded.ts): only a role that may read the
@@ -287,4 +291,87 @@ test("the runs are listed by status, a page at a time, each run once", async () 
         )
         expect(refused.status, query).toBe(400)
     }
+})
+
+test("a run only a person may run again isn't run for a token", async () => {
+    // Texts a customer when its input says so
+    const textCustomer = defineWorkflow({
+        name: "test-text-customer",
+        input: z.object({ channel: z.enum(["text", "log"]) }),
+        only_people_retry: ({ channel }) => channel === "text",
+        run: async () => null
+    })
+    WORKFLOWS.push(textCustomer)
+    try {
+        const api = await testApi()
+        const owner = await logInAs(api, "ada@example.com")
+        const made = await api.client.api.account.tokens.$post(
+            { json: { name: "Script", scopes: ["read", "act"] } },
+            { headers: { cookie: owner.cookie } }
+        )
+        if (made.status !== 200) {
+            throw new Error(`The token wasn't made: ${made.status}`)
+        }
+        const { token } = await made.json()
+        const failed = (id: string, input: unknown) =>
+            api.runs.set(id, {
+                id,
+                workflow: textCustomer.name,
+                title: id,
+                status: "failed",
+                input: JSON.stringify(input),
+                error: "The provider didn't answer",
+                created_at: new Date().toISOString(),
+                completed_at: new Date().toISOString(),
+                output: null,
+                steps: []
+            })
+        failed("texts", { channel: "text" })
+        failed("logs", { channel: "log" })
+        const retry = (id: string, headers: Record<string, string>) =>
+            api.client.api.workflows.runs[":id"].retry.$post(
+                { param: { id } },
+                { headers }
+            )
+
+        const refused = await retry("texts", {
+            authorization: `Bearer ${token}`
+        })
+        expect(refused.status).toBe(403)
+        expect(api_failure.parse(await refused.json()).error.reason).toBe(
+            "browser-only"
+        )
+        expect(api.retried).toEqual([])
+
+        const allowed = await retry("logs", {
+            authorization: `Bearer ${token}`
+        })
+        expect(allowed.status).toBe(200)
+        const by_hand = await retry("texts", { cookie: owner.cookie })
+        expect(by_hand.status).toBe(200)
+        expect(api.retried).toEqual(["logs", "texts"])
+    } finally {
+        WORKFLOWS.pop()
+    }
+})
+
+test("a run whose input no longer fits is a person's, when its workflow asks", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const input = z.object({ id: z.string() })
+    const run = async () => null
+    const asks = defineWorkflow({
+        name: "test-asks",
+        input,
+        only_people_retry: () => false,
+        run
+    })
+    const never_asks = defineWorkflow({ name: "test-never-asks", input, run })
+    const workflows = [asks, never_asks]
+    const people = (workflow: string, stored: string) =>
+        onlyPeopleRetry({ workflow, input: stored }, workflows)
+    expect(people("test-asks", '{ "id": "1" }')).toBe(false)
+    expect(people("test-asks", '{ "old": 1 }')).toBe(true)
+    expect(people("test-asks", "[object Object]")).toBe(true)
+    expect(people("test-never-asks", '{ "old": 1 }')).toBe(false)
+    expect(people("test-gone", "{}")).toBe(false)
 })

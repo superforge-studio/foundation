@@ -4,9 +4,11 @@ import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
 import { failure, validated } from "../failures"
+import { WORKFLOWS } from "./index"
 import {
     MOST_RUNS,
     MOST_STEPS,
+    onlyPeopleRetry,
     placeOf,
     placeText,
     RUN_STATUSES,
@@ -52,7 +54,8 @@ const steps_query = z.object({
 /**
  * The workflows' runs, under /api/workflows, for whoever's role may
  * (`permitted("workflows")`): reading them, and retrying one, which
- * writes, from a screen of the app's own, a script or Claude. They're read
+ * writes, from a screen of the app's own, a script or Claude, unless the
+ * run is one only a person may (`only_people_retry`). They're read
  * through `context.var.workflows`, so through DBOS's own functions, never
  * its tables (engine.ts).
  */
@@ -128,12 +131,25 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .post(
         "/workflows/runs/:id/retry",
         described(
-            "Runs a failed or canceled run again, from the step it stopped at."
+            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only."
         ),
         permitted("workflows"),
         validated("param", run_path),
         async (context) => {
             const { id } = context.req.valid("param")
+            // Claude and a script are asked of first: a session isn't
+            const run =
+                context.var.logged_in_with === "session"
+                    ? null
+                    : await context.var.workflows.run(id)
+            if (run !== null && onlyPeopleRetry(run, WORKFLOWS)) {
+                return failure(
+                    context,
+                    403,
+                    "browser-only",
+                    "Only a person logged in on the dashboard can run this one again"
+                )
+            }
             const retried = await context.var.workflows.retry(id)
             if (retried.ok) {
                 console.info("A run was retried", {

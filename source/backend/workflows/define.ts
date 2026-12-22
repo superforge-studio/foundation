@@ -38,6 +38,10 @@ export type Workflow<Input = unknown> = {
     // started with as DBOS kept it, or null when that no longer fits the
     // workflow
     title: (stored: unknown) => string | null
+    // Whether only a person logged in on the dashboard may run a stopped run
+    // of it again (routes.ts), from what it was started with as DBOS kept
+    // it: always so when that no longer fits a workflow that asks
+    only_people_retry: (stored: unknown) => boolean
 }
 
 /** What a workflow's body runs with. */
@@ -121,8 +125,9 @@ export type ScheduledInput = z.infer<typeof scheduled_input>
  * operations, the same functions the routes call, to do so (README.md).
  * `on` names the events that start it, each one whose data fits its input,
  * `schedule` the cron schedule it runs on by itself, for a workflow that
- * takes `scheduled_input`, and `quiet` keeps its runs out of the list of
- * runs unless one fails.
+ * takes `scheduled_input`, `quiet` keeps its runs out of the list of runs
+ * unless one fails, and `only_people_retry` says which runs a connected app
+ * or an API token may never run again.
  */
 export function defineWorkflow<Input, Output>(definition: {
     name: string
@@ -136,9 +141,12 @@ export function defineWorkflow<Input, Output>(definition: {
     // What a run is called in the list of runs, like "Tell the team about
     // ada@example.com"; the workflow's name when it has none
     title?: (input: Input) => string
+    // Which of its runs only a person logged in on the dashboard may run
+    // again, by what it was started with: one that texts a customer, say
+    only_people_retry?: (input: Input) => boolean
     run: (input: Input, context: WorkflowContext) => Promise<Output>
 }): Workflow<Input> {
-    const { name, input, run, title, schedule } = definition
+    const { name, input, run, title, schedule, only_people_retry } = definition
 
     // A run its schedule fired is handed the moment it fired, which DBOS
     // keeps as its first argument: made the input a scheduled run takes
@@ -176,6 +184,14 @@ export function defineWorkflow<Input, Output>(definition: {
                 return name
             } else {
                 return title(parsed.data)
+            }
+        },
+        only_people_retry: (stored) => {
+            if (only_people_retry === undefined) {
+                return false
+            } else {
+                const parsed = input.safeParse(fromStored(stored))
+                return !parsed.success || only_people_retry(parsed.data)
             }
         }
     }
