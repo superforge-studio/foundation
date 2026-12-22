@@ -1,6 +1,11 @@
 import { Link, type LinkProps, useLocation } from "@tanstack/react-router"
 import { cn } from "cn"
-import { ArrowLeft, type LucideIcon, Settings } from "lucide-react"
+import {
+    ArrowLeft,
+    ChevronRight,
+    type LucideIcon,
+    Settings
+} from "lucide-react"
 import {
     createContext,
     type ReactNode,
@@ -16,12 +21,14 @@ import { Screen, ScreenHeader } from "./layout"
 import { NewVersion } from "./new-version"
 import { PaletteBox } from "./palette/palette"
 import {
+    isAt,
     PhoneTabs,
     phoneTabs,
     useHidePhoneTabs,
     usePhoneTabsHidden
 } from "./phone"
-import { navTrack } from "./track"
+import { SectionsBox } from "./sections-box"
+import { navTrack, trackName } from "./track"
 
 // The dashboard's frame: on a computer, a sidebar down the left with its
 // sections and, at its foot, who's logged in, which opens their account,
@@ -50,6 +57,10 @@ export type Navigation = readonly {
     // Its name, over its sections in the sidebar. The first group, the
     // one the dashboard opens on, goes without one
     group?: string
+    // Closed until it's opened, for the pages people rarely need. It opens
+    // by itself while someone's on one of its pages. It opens by its name,
+    // so a group without one is drawn open
+    collapsed?: true
     sections: readonly Section[]
 }[]
 
@@ -83,15 +94,26 @@ export type Section = {
  */
 export function shownTo(navigation: Navigation, permissions: Permissions) {
     return navigation
-        .map(({ group, sections }) => ({
-            group,
-            sections: sections.filter(
+        .map((group) => ({
+            ...group,
+            sections: group.sections.filter(
                 (section) =>
                     section.area === undefined ||
                     allows(permissions, section.area, "read")
             )
         }))
         .filter(({ sections }) => sections.length > 0)
+}
+
+/**
+ * The address of the section a page is in, or undefined for a page in
+ * none, like Settings'.
+ */
+export function sectionAt(
+    sections: readonly Section[],
+    pathname: string
+): string | undefined {
+    return sections.find((section) => isAt(section, pathname))?.to
 }
 
 /**
@@ -144,6 +166,10 @@ export function DashboardFrame({
 }) {
     const navigation = shownTo(every_group, permissions)
     const pathname = useLocation({ select: (location) => location.pathname })
+    const current = sectionAt(
+        navigation.flatMap(({ sections }) => sections),
+        pathname
+    )
     // What a screen has said hides a phone's tabs (`useHidePhoneTabs`)
     const phone = usePhoneTabsHidden()
     // Whether `<main>` has the room for `Panes` to split (`usePanesSplit`)
@@ -181,9 +207,14 @@ export function DashboardFrame({
                     </div>
                     <nav
                         aria-label="Dashboard"
-                        className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2 pt-4"
+                        className="flex min-h-0 flex-1 flex-col"
                     >
-                        <SectionGroups navigation={navigation} />
+                        <SectionsBox current={current} className="p-2 pt-4">
+                            <SectionGroups
+                                navigation={navigation}
+                                pathname={pathname}
+                            />
+                        </SectionsBox>
                     </nav>
                     <div className="mt-auto flex items-center gap-1 border-t p-2 pb-safe-2">
                         {foot()}
@@ -211,11 +242,14 @@ export function DashboardFrame({
                         tabs={phoneTabs(navigation)}
                         pathname={pathname}
                         sections={(close) => (
-                            <SectionGroups
-                                navigation={navigation}
-                                onFollow={close}
-                                roomy
-                            />
+                            <SectionsBox current={current} className="p-2 pt-3">
+                                <SectionGroups
+                                    navigation={navigation}
+                                    pathname={pathname}
+                                    onFollow={close}
+                                    roomy
+                                />
+                            </SectionsBox>
                         )}
                         foot={foot}
                     />
@@ -230,50 +264,129 @@ export function DashboardFrame({
 // where following one calls `onFollow`
 function SectionGroups({
     navigation,
+    pathname,
     roomy = false,
     onFollow
 }: {
     navigation: Navigation
+    pathname: string
     roomy?: boolean
     onFollow?: () => void
 }) {
     return (
         <div className="flex flex-col gap-5">
-            {navigation.map(({ group, sections }) => (
-                <div
-                    key={group ?? sections[0]?.to}
-                    className="flex flex-col gap-0.5"
-                >
-                    {group !== undefined && (
-                        // layout-exception: a group's name in the sidebar, not a part of a screen
-                        <h2 className="px-2.5 pb-1 font-medium text-muted-foreground text-xs">
-                            {group}
-                        </h2>
+            {navigation.map(({ group, collapsed, sections }) =>
+                collapsed === true && group !== undefined ? (
+                    <ClosedGroup
+                        key={group}
+                        name={group}
+                        current={sectionAt(sections, pathname)}
+                        roomy={roomy}
+                    >
+                        <SectionLinks
+                            sections={sections}
+                            roomy={roomy}
+                            onFollow={onFollow}
+                        />
+                    </ClosedGroup>
+                ) : (
+                    <div key={group ?? sections[0]?.to}>
+                        {group !== undefined && (
+                            // layout-exception: a group's name in the sidebar, not a part of a screen
+                            <h2 className="px-2.5 pb-1.5 font-medium text-muted-foreground text-xs">
+                                {group}
+                            </h2>
+                        )}
+                        <SectionLinks
+                            sections={sections}
+                            roomy={roomy}
+                            onFollow={onFollow}
+                        />
+                    </div>
+                )
+            )}
+        </div>
+    )
+}
+
+// A group's sections, each a link to its page
+function SectionLinks({
+    sections,
+    roomy,
+    onFollow
+}: {
+    sections: readonly Section[]
+    roomy: boolean
+    onFollow?: () => void
+}) {
+    return (
+        <div className="flex flex-col gap-0.5">
+            {sections.map((section) => (
+                <Link
+                    data-track={navTrack(section.to)}
+                    key={section.to}
+                    to={section.to}
+                    activeOptions={{ exact: section.exact ?? false }}
+                    onClick={onFollow}
+                    className={cn(
+                        "flex items-center gap-2.5 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground",
+                        roomy
+                            ? "min-h-11 aria-[current=page]:bg-muted"
+                            : "py-1.5 pointer-coarse:min-h-10 aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
                     )}
-                    {sections.map((section) => (
-                        <Link
-                            data-track={navTrack(section.to)}
-                            key={section.to}
-                            to={section.to}
-                            activeOptions={{ exact: section.exact ?? false }}
-                            onClick={onFollow}
-                            className={cn(
-                                "flex items-center gap-2.5 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground",
-                                roomy
-                                    ? "min-h-11 aria-[current=page]:bg-muted"
-                                    : "py-1.5 pointer-coarse:min-h-10 aria-[current=page]:bg-background aria-[current=page]:shadow-xs aria-[current=page]:ring-1 aria-[current=page]:ring-border"
-                            )}
-                        >
-                            <section.icon
-                                aria-hidden
-                                className="size-4 shrink-0"
-                            />
-                            {section.name}
-                        </Link>
-                    ))}
-                </div>
+                >
+                    <section.icon aria-hidden className="size-4 shrink-0" />
+                    {section.name}
+                </Link>
             ))}
         </div>
+    )
+}
+
+// A group that's closed until it's opened, by its name (`collapsed`).
+// `current` is the address of its section that's open, if one is: it opens
+// by itself as someone arrives at one, and closes as they leave. Anywhere
+// else it stays as they left it
+function ClosedGroup({
+    name,
+    current,
+    roomy,
+    children
+}: {
+    name: string
+    current: string | undefined
+    roomy: boolean
+    children: ReactNode
+}) {
+    const [open, setOpen] = useState(current !== undefined)
+    // Set as it's drawn, not in an effect, so it's open by the time the
+    // box it's in scrolls to the page (`SectionsBox`)
+    const [last, setLast] = useState(current)
+    if (last !== current) {
+        setLast(current)
+        setOpen(current !== undefined)
+    }
+    return (
+        <details
+            open={open}
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+            className="group/closed"
+        >
+            <summary
+                data-track={trackName("nav-group", name)}
+                className={cn(
+                    "flex cursor-pointer select-none list-none items-center gap-1 rounded-md px-2.5 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden",
+                    roomy ? "min-h-11" : "min-h-7 pointer-coarse:min-h-10"
+                )}
+            >
+                {name}
+                <ChevronRight
+                    aria-hidden
+                    className="size-3.5 transition-transform group-open/closed:rotate-90 motion-reduce:transition-none"
+                />
+            </summary>
+            {children}
+        </details>
     )
 }
 
