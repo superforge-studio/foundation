@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import { explained, scrub } from "../errors"
 import { logLine } from "../line"
+import { isSecretName } from "../names"
 
 // What anyone can send is read for its secrets on the server's one thread,
 // so nothing they write may take long: a pattern that goes back over what
@@ -76,6 +77,19 @@ describe("a text made to be slow takes no longer than any other", () => {
         expect(milliseconds(() => scrub(`:${text}x@`))).toBeLessThan(1000)
     })
 })
+
+test.each(["[]", "[1]", "[123456789]", "[", "a["])(
+    "a name made of %j is as quick to read as any other",
+    (part) => {
+        const name = `${part.repeat(390 / part.length)}-`
+        const taken = milliseconds(() => {
+            for (let read = 0; read < 30_000; read++) {
+                isSecretName(name)
+            }
+        })
+        expect(taken).toBeLessThan(1000)
+    }
+)
 
 test("a line costs what's kept of it, not what was sent", () => {
     // As large a body as the API takes, in one text, in many, and in many

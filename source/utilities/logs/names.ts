@@ -30,7 +30,8 @@ function decodedName(name: string) {
     return asWritten(name).replace(LIST_ITEM, "")
 }
 
-const LIST_ITEM = /(?:\[\d{0,9}\])+$/
+// No list is in more than a few others, and a name can be all brackets
+const LIST_ITEM = /(?:\[\d{0,9}\]){1,5}$/
 
 function asWritten(name: string) {
     let said = name.slice(0, NAME_AT_MOST)

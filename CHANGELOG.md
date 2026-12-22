@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.45.1](.superforge/releases/1.45.1.md) (2026-12-22): a field named with nothing but brackets, `[][][]…`, no longer slows the server as its log line is written. A patch, best taken with 1.45.0.
 - [1.45.0](.superforge/releases/1.45.0.md) (2026-12-22): the server's logs and traces carry people's details, whom something was about, what they sent and what refused it, and never what lets someone in or moves money, which is taken out as each line is written (`utilities/logs/`); each log is one line of JSON, searched by its fields, and every refusal, thrown route and failed step is logged with them. A minor.
 - [1.44.2](.superforge/releases/1.44.2.md) (2026-12-22): starting a checkout's Postgres on a Mac also clears the semaphores that killed servers left, which ran out until the Mac restarted and stopped every project's database from starting. Only a dead checkout's own go; `node source/database/local/server.ts semaphores` lists them. A patch.
 - [1.44.1](.superforge/releases/1.44.1.md) (2026-12-22): "Build your dashboard" no longer suggests a page the app already has but leaves out of its sidebar, like Files. A patch.

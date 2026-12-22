@@ -114,6 +114,8 @@ const HOSTILE: Record<string, (length: number) => string> = {
         `{${many(length, (index) => `"${index.toString(36)}":0`)}}`,
     "fields with odd names": (length) =>
         `{${many(length, (index) => `"${index}%2525<%5B\\n\\u0000":"\\u0000"`)}}`,
+    "names that are lists in lists": (length) =>
+        `{${many(length, (index) => `"${index}${"[]".repeat(190)}-":0`)}}`,
     "a name as long as the body": (length) =>
         `{"${"%25".repeat(length / 3)}token":"abc"}`,
     "long values in lists": (length) =>
