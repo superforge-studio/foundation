@@ -87,8 +87,9 @@ export type Section = {
     // One of the few the team opens on a phone: below 768 pixels the
     // frame draws the sections marked so, the first four in the sidebar's
     // order, as tabs along the bottom, and every section under More. With
-    // none marked, the tabs are the first three (`phoneTabs`)
-    phone?: true
+    // none marked, the tabs are the first three (`phoneTabs`). `"if-room"`,
+    // the Overview's own, is a tab only while fewer than four are marked
+    phone?: true | "if-room"
     // Where the admin opens, in the Overview's place: one of the app's own
     // sections, the first marked so (`homeOf`). The Overview leaves the
     // sidebar, since /admin is no longer it

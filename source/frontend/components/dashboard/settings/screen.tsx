@@ -3,15 +3,17 @@ import { useSession } from "@/frontend/queries/auth"
 import { type Area, allows, type Permissions } from "@/utilities/permissions"
 import { APP_SETTINGS_PARTS } from "../app"
 import { Screen, ScreenHeader } from "../layout"
+import { BuildYourDashboard } from "../overview/building"
 import { NotPermitted } from "../shell"
 import { LiveSettings } from "./live"
 import { Team } from "./team"
 
 // Settings, which the gear beside who's logged in opens: what the app runs
 // on, on one page, a part each, each shown to a role that may read its
-// area. The template's parts are the team, as the app's code lists it, and
-// the live settings, which change here at once (./live.tsx), and this
-// app's own follow them (../app.ts). Most of it is set in the app's
+// area. The template's parts are the team, as the app's code lists it, the
+// live settings, which change here at once (./live.tsx), and how to build
+// the rest of the dashboard (../overview/building.tsx), and this app's own
+// follow them (../app.ts). Most of it is set in the app's
 // code, so a change there is a prompt for Claude Code (../prompt.tsx), and
 // the API answers each part only to a role that may read it.
 
@@ -29,6 +31,7 @@ export type SettingsPart = {
 const SETTINGS: readonly SettingsPart[] = [
     { key: "team", area: "team", Part: Team },
     { key: "live-settings", area: "settings", Part: LiveSettings },
+    { key: "building", area: "settings", Part: BuildYourDashboard },
     ...APP_SETTINGS_PARTS
 ]
 

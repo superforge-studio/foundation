@@ -8,6 +8,7 @@ import { FolderOpen, MessagesSquare } from "lucide-react"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { expect, test } from "vitest"
+import { ADMIN_HOME, ADMIN_NAVIGATION } from "../navigation"
 import { isAt, PhoneTabs, phoneTabs } from "../phone"
 import type { Section } from "../shell"
 
@@ -15,11 +16,14 @@ import type { Section } from "../shell"
 // address is whose
 
 // A dashboard's sections by name, the ones marked for a phone among them
-function section(name: string, phone = false): { name: string; phone?: true } {
-    if (phone) {
-        return { name, phone: true }
-    } else {
+function section(
+    name: string,
+    phone: boolean | "if-room" = false
+): { name: string; phone?: true | "if-room" } {
+    if (phone === false) {
         return { name }
+    } else {
+        return { name, phone }
     }
 }
 function names(sections: readonly { name: string }[]) {
@@ -55,6 +59,76 @@ test("a phone holds four tabs at most, the first four marked", () => {
         "Two",
         "Three",
         "Four"
+    ])
+})
+
+test("the admin's own Overview asks for a tab only while there's room, or isn't there at all", () => {
+    const overview = ADMIN_NAVIGATION.flatMap(({ sections }) => sections).find(
+        ({ to }) => to === "/admin"
+    )
+    if (ADMIN_HOME === undefined) {
+        // A copy may keep it a tab for good, with `true`
+        expect(overview?.phone).toBeDefined()
+    } else {
+        expect(overview).toBeUndefined()
+    }
+})
+
+// The Overview, which takes a place only while there's one
+const OVERVIEW = { sections: [section("Overview", "if-room")] }
+
+test("the Overview is the first tab while the app marks fewer than four", () => {
+    const navigation = [
+        OVERVIEW,
+        {
+            group: "Customers",
+            sections: [
+                section("Conversations", true),
+                section("Orders"),
+                section("Contacts", true),
+                section("Calendar", true)
+            ]
+        }
+    ]
+    expect(names(phoneTabs(navigation))).toEqual([
+        "Overview",
+        "Conversations",
+        "Contacts",
+        "Calendar"
+    ])
+})
+
+test("the Overview never takes a tab from a full bar", () => {
+    const navigation = [
+        OVERVIEW,
+        {
+            group: "Customers",
+            sections: ["Schedule", "Conversations", "Contacts", "Calendar"].map(
+                (name) => section(name, true)
+            )
+        }
+    ]
+    expect(names(phoneTabs(navigation))).toEqual([
+        "Schedule",
+        "Conversations",
+        "Contacts",
+        "Calendar"
+    ])
+})
+
+test("the Overview is among the first three when the app marks nothing", () => {
+    const navigation = [
+        OVERVIEW,
+        {
+            sections: ["Contacts", "Orders", "Tasks"].map((name) =>
+                section(name)
+            )
+        }
+    ]
+    expect(names(phoneTabs(navigation))).toEqual([
+        "Overview",
+        "Contacts",
+        "Orders"
     ])
 })
 
