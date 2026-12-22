@@ -338,6 +338,20 @@ tables, which are DBOS's to change (`engine.ts`):
   last it finished, so the steps before keep what they returned and don't
   run again. Fix whatever made it fail first.
 
+**Some runs only a person may run again.** A role that may change the
+workflows can have Claude, a connected app or an API token retry a run for
+it. For work that shouldn't start without a person, like a text to a
+customer, `only_people_retry` in `defineWorkflow` says which runs, from what
+each was started with, and the route answers anything but a session 403
+`browser-only`:
+
+```typescript
+only_people_retry: ({ channel }) => channel === "text"
+```
+
+A run whose input no longer fits its workflow counts as one of them. DBOS's
+own tries of a step aren't a retry, and go on as ever.
+
 **A run's title** is its workflow's `title`, from its input, like "Tell the
 team about ada@example.com", or the workflow's name without one; give a
 new workflow a title, since it's what the list of runs names it by.
