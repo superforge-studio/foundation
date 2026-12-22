@@ -124,9 +124,12 @@ export function ScreenHeader({
 
 /**
  * The head of the list in `Panes` (shell.tsx), above its rows: the screen's
- * `h1`, at a part's size, since the list is narrow and its rows are what it
- * shows, a line on what's in it, what acts on it beside them, like Add, and
+ * `h1`, a line on what's in it, what acts on it beside them, like Add, and
  * under them `children`, like a search box. It doesn't scroll with the rows.
+ * Beside the detail (`split:`), the title is a part's size, since the list
+ * is narrow and its rows are what it shows. Alone, as on a phone, the list
+ * is the screen, so its title is every screen's (`ScreenHeader`), as large
+ * and as far from the top.
  */
 export function ListHeader({
     title,
@@ -140,21 +143,21 @@ export function ListHeader({
     children?: ReactNode
 }) {
     return (
-        <header className="flex shrink-0 flex-col gap-3 border-b px-4 py-3">
+        <header className="flex shrink-0 flex-col gap-3 border-b px-4 pt-6 pb-3 split:pt-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
-                    <h1 className="text-balance font-heading font-semibold text-base tracking-tight">
+                    <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight split:text-base">
                         {title}
                     </h1>
                     {description !== undefined && (
-                        <p className="text-pretty text-muted-foreground text-xs">
+                        <p className="text-pretty text-muted-foreground text-sm split:text-xs">
                             {description}
                         </p>
                     )}
                 </div>
                 {actions}
                 {/* A phone's way to the palette, as beside a screen's title */}
-                <PaletteButton className="-my-2 -mr-2 self-center" />
+                <PaletteButton className="-mr-2 self-start pointer-coarse:-my-1" />
             </div>
             {children}
         </header>
