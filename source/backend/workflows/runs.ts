@@ -182,6 +182,31 @@ export function runOf(status: WorkflowStatus, workflows: Workflow[]): Run {
     }
 }
 
+/**
+ * Whether only a person logged in on the dashboard may run `run` again
+ * (`only_people_retry` in `defineWorkflow`), read from its input as the
+ * run shows it. One whose input can't be read back is a person's too, when
+ * its workflow asks.
+ */
+export function onlyPeopleRetry(
+    run: Pick<Run, "workflow" | "input">,
+    workflows: Workflow[]
+) {
+    const workflow = workflows.find((each) => each.name === run.workflow)
+    return workflow?.only_people_retry(readBack(run.input)) ?? false
+}
+
+// A run's input from the JSON it's shown as (`asJson`), or undefined for
+// one that couldn't be shown as JSON
+function readBack(input: string): unknown {
+    try {
+        return JSON.parse(input)
+    } catch (error) {
+        console.warn("A run's input couldn't be read back", { error })
+        return undefined
+    }
+}
+
 /** A run with what it returned and its steps, for its own page. */
 export function runWithStepsOf(
     status: WorkflowStatus,

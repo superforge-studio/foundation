@@ -38,20 +38,27 @@ const UNMARKED_TABS = 3
 /**
  * A phone's tabs, in the sidebar's order: the sections marked `phone`, the
  * first four of them, or, when none of those shown is marked, the first
- * three, so a dashboard that marks nothing still has some. Given the
+ * three, so a dashboard that marks nothing still has some. One marked
+ * `"if-room"`, as the Overview is, is a tab only while the others leave it
+ * a place, so it never takes one from a section the app chose. Given the
  * sections someone's role may read (`shownTo`), so a marked section they
  * can't see leaves its place to the next.
  */
-export function phoneTabs<Shown extends { phone?: true }>(
+export function phoneTabs<Shown extends { phone?: true | "if-room" }>(
     navigation: readonly { group?: string; sections: readonly Shown[] }[]
 ): readonly Shown[] {
     const sections = navigation.flatMap((group) => group.sections)
     const marked = sections.filter((section) => section.phone === true)
-    if (marked.length > 0) {
-        return marked.slice(0, MOST_TABS)
-    } else {
+    if (marked.length === 0) {
         return sections.slice(0, UNMARKED_TABS)
     }
+    const tabs = new Set(
+        [
+            ...marked,
+            ...sections.filter((section) => section.phone === "if-room")
+        ].slice(0, MOST_TABS)
+    )
+    return sections.filter((section) => tabs.has(section))
 }
 
 /**
@@ -117,12 +124,13 @@ export function useHidePhoneTabs(hide: boolean) {
 }
 
 /**
- * A phone's tabs along the bottom: each tab's icon over its name, then
- * More, which opens a sheet of `sections`, every one in its groups, in
- * the box they scroll in (`SectionsBox`), with `foot` under them, the
- * account and the gear. Each is given `close`, for
- * its links to call as they're followed, the current page's too. More
- * looks current when the address is none of the tabs'.
+ * A phone's tabs along the bottom: each tab's icon over its name, the
+ * short one it has for a tab (`tab_name`) or else its own, then More, which
+ * opens a sheet of `sections`, every one in its groups, in the box they
+ * scroll in (`SectionsBox`), with `foot` under them, the account and the
+ * gear. Each is given `close`, for its links to call as they're followed,
+ * the current page's too. More looks current when the address is none of
+ * the tabs'.
  */
 export function PhoneTabs({
     tabs,
@@ -154,7 +162,7 @@ export function PhoneTabs({
                 >
                     <TabFace
                         icon={section.icon}
-                        name={section.name}
+                        name={section.tab_name ?? section.name}
                         current={isAt(section, pathname)}
                     />
                 </Link>
@@ -182,12 +190,15 @@ export function PhoneTabs({
 }
 
 // A tab, a link's or More's: as wide as its share of the bar, and at least
-// 44 pixels tall, as a finger needs
+// 44 pixels tall, as a finger needs. Its name has all of its width, so one
+// as long as "Conversations" fits beside three others and More from 360
+// pixels wide
 const TAB =
-    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 pt-1.5 pb-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+    "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 pt-1.5 pb-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
 
 // A tab's icon, in a pill that's lit while it's current, over its name,
-// cut short rather than wrapped when it's long
+// cut short rather than wrapped when it's long. Neither is ever wider than
+// the tab, however large someone has set their text
 function TabFace({
     icon: Icon,
     name,
@@ -202,7 +213,7 @@ function TabFace({
             <span
                 aria-hidden
                 className={cn(
-                    "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                    "flex h-7 w-12 max-w-full items-center justify-center rounded-full transition-colors",
                     current &&
                         "bg-background text-foreground shadow-xs ring-1 ring-border"
                 )}
@@ -211,7 +222,7 @@ function TabFace({
             </span>
             <span
                 className={cn(
-                    "max-w-full truncate text-[0.6875rem] leading-tight",
+                    "max-w-full truncate text-[0.6875rem] leading-tight tracking-tight",
                     current && "font-medium text-foreground"
                 )}
             >

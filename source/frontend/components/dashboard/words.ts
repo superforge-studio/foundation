@@ -43,6 +43,15 @@ export function day(when: Date | string, now: Date = new Date()) {
     })
 }
 
+/** A day in full, as a page's date: "Tuesday, December 22". */
+export function fullDay(when: Date | string) {
+    return new Date(when).toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "numeric"
+    })
+}
+
 /** The moment in full: "Nov 15, 11:28 AM". */
 export function moment(when: Date | string) {
     return new Date(when).toLocaleString("en-US", {

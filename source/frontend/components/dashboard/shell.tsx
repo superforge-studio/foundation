@@ -68,6 +68,10 @@ export type Navigation = readonly {
 export type Section = {
     to: NonNullable<LinkProps["to"]>
     name: string
+    // A shorter name for its tab on a phone, where its own doesn't fit, like
+    // "Chats" for Conversations. Only the tab shows it, and the palette finds
+    // the section by it too: the sidebar, More and the screen keep `name`
+    tab_name?: string
     // Other words the palette finds it by, which aren't shown (./palette/):
     // what it was called before, or what's on it that its name doesn't say
     keywords?: readonly string[]
@@ -83,8 +87,9 @@ export type Section = {
     // One of the few the team opens on a phone: below 768 pixels the
     // frame draws the sections marked so, the first four in the sidebar's
     // order, as tabs along the bottom, and every section under More. With
-    // none marked, the tabs are the first three (`phoneTabs`)
-    phone?: true
+    // none marked, the tabs are the first three (`phoneTabs`). `"if-room"`,
+    // the Overview's own, is a tab only while fewer than four are marked
+    phone?: true | "if-room"
     // Where the admin opens, in the Overview's place: one of the app's own
     // sections, the first marked so (`homeOf`). The Overview leaves the
     // sidebar, since /admin is no longer it
