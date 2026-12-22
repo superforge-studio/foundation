@@ -23,8 +23,7 @@ export const LOCAL_DATABASE = "app"
  * of its own (server.ts), which may not be able to reach the checkout: then
  * it's in the system's temporary folder, named for the checkout.
  */
-export function localDirectory() {
-    const checkout = process.cwd()
+export function localDirectory(checkout = process.cwd()) {
     if (process.getuid?.() === 0) {
         const name = createHash("sha256")
             .update(checkout)

@@ -94,7 +94,13 @@ runs at once, and running as root.
   `.postgres/port`, logging to `.postgres/server.log`, reachable from
   this computer alone, with 500 connections and `fsync` off, since its
   data is made again in seconds. Then it makes the `app` database, and
-  gives the server its idle watch.
+  gives the server its idle watch. `binaries.ts` finds Postgres's own
+  programs in npm's package and runs them.
+- **`lock.ts`** has one process at a time start, stop or reset it: a file,
+  `.postgres/lock`, that names who holds it, which the next one waits for,
+  or takes over when that process is gone or five minutes have passed.
+  `.postgres/lock-clearing` is there for the moment that takes, so only
+  one of them does.
 - **`idle.ts`** is that watch: a process of its own, whose connection is
   `app idle watch` in `pg_stat_activity`. Each minute it counts the other
   connections, and once there have been none for half an hour
@@ -102,7 +108,17 @@ runs at once, and running as root.
   server.
 - **`hold.ts`** is a Vite plugin (`vite.config.ts`) that holds one
   connection, `app dev server`, for as long as a dev server runs, so the
-  watch never stops the server under one.
+  watch never stops the server under one, and starts it again when that
+  connection is lost. Requests wait for it meanwhile, 15 seconds at most.
+  It tries at once and then after 1, 2, 4 and 8 seconds, and has all five
+  tries again once the server's been up for a minute. Each start is
+  `server.ts revive`, in a process of its own, which a dev server that
+  closes meanwhile leaves to finish, idle watch and all. After the last,
+  or when it was stopped on purpose, it only looks every 3 seconds for
+  whether something else has started it.
+- **`stopped.ts`** is how a stop on purpose is told from a kill, which
+  Postgres reports in the same words: `server.ts stop` writes
+  `.postgres/stopped` first, and the next start deletes it.
 - **`leftovers.ts`** clears the shared memory slots killed servers left on
   a Mac, just before `server.ts` starts one (`clearLeftovers`), and does
   nothing elsewhere. A segment goes only if it's this user's, private, 56
@@ -123,7 +139,7 @@ scripts in `package.json` and one command of its own:
 | `pnpm test`                                  | Starts it in vitest's global setup, and makes the tests' databases beside `app`            |
 | `pnpm database:seed`                         | `server.ts migrate`, then the seed                                                         |
 | `pnpm database:sql "<query>"`                | `server.ts sql`: one query on `app`, in a session that's read-only by default              |
-| `pnpm database:reset`                        | `server.ts reset`: stops it, deletes `.postgres/`, and migrates a new one                  |
+| `pnpm database:reset`                        | `server.ts reset`: stops it, deletes its data, and migrates a new one on the same port     |
 | `pnpm database:stop`                         | `server.ts stop`                                                                           |
 | `node source/database/local/server.ts start` | Starts it and nothing else, and prints what went wrong when it can't                       |
 

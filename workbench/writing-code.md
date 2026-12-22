@@ -828,7 +828,8 @@ on it.
   makes the server with `initdb` the first time and starts it with
   `pg_ctl`. It runs in the background, like a database in Docker would,
   until `pnpm database:stop`, a restart, or half an hour with nothing
-  connected, and `pnpm database:reset` empties it. It sorts text with ICU's
+  connected, and `pnpm database:reset` empties it, on the port it had. It
+  sorts text with ICU's
   `en-US`, as production's `en_US.utf8` does, and allows 500 connections,
   as Railway's does, each process of it holding at most 100 files open
   (`max_files_per_process`, a thousand by default), so even 500 can't use
@@ -841,6 +842,16 @@ on it.
   (`local/hold.ts`), so it's never stopped under one. In
   `pg_stat_activity` the dev server's connection is `app dev server`, and
   the watch's own `app idle watch`.
+- **A dev server starts it again when it's killed**, as it is when an
+  agent's session that started it ends while `pnpm dev` runs on in another
+  terminal (`local/hold.ts`). Requests wait the second or so it takes, 15
+  seconds at most, and the workflows start again within a minute. Only what
+  was written in the last second or so may be gone, since it doesn't wait
+  for the disk. **`pnpm database:stop` is left alone**: a dev server that's
+  running says so, and carries on once `node
+  source/database/local/server.ts start`, a test or anything else starts
+  it. One that won't start is tried five times, over 15 seconds, and then
+  left the same way, with the reason in the dev server's output.
 - **Each checkout has its own**, with its data, its port and its log in
   `.postgres/` (ignored by git), so a branch's migration never lands under
   another worktree's code. Its port is picked free the first time and kept
@@ -1185,18 +1196,18 @@ characters each and 16 KB a line. A lot is logged already:
 **Name a field as every other line does**, so one person or one run is
 followed through all of them by searching its value:
 
-| Field                                      | What it holds                                                            |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| `contact_id`, `order_id`, …                | The record it's about, by the ID the database has                        |
-| `name`, `email`, `phone`                   | Whom it's about, or whom it was for                                      |
-| `user_id`, `user_email`                    | Who on the team was logged in, or did it                                 |
-| `ip`, `user_agent`                         | Where the request came from                                              |
-| `submitted`, `searched`, `payload`         | What someone sent, what they looked for, what a webhook said             |
-| `workflow`, `run_id`, `step`, `attempt`    | The run, and where it was                                                |
-| `job`, `event`, `input`                    | The job or the event, and what it was given                              |
-| `service`, `status`, `answer`              | The other service, the status it answered, and what it said              |
-| `reason`, `problem`                        | Why, as a word the code branches on, and in a sentence                   |
-| `error`                                    | What was thrown: the error itself, never its message put into a string   |
+| Field                                   | What it holds                                                          |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `contact_id`, `order_id`, …             | The record it's about, by the ID the database has                      |
+| `name`, `email`, `phone`                | Whom it's about, or whom it was for                                    |
+| `user_id`, `user_email`                 | Who on the team was logged in, or did it                               |
+| `ip`, `user_agent`                      | Where the request came from                                            |
+| `submitted`, `searched`, `payload`      | What someone sent, what they looked for, what a webhook said           |
+| `workflow`, `run_id`, `step`, `attempt` | The run, and where it was                                              |
+| `job`, `event`, `input`                 | The job or the event, and what it was given                            |
+| `service`, `status`, `answer`           | The other service, the status it answered, and what it said            |
+| `reason`, `problem`                     | Why, as a word the code branches on, and in a sentence                 |
+| `error`                                 | What was thrown: the error itself, never its message put into a string |
 
 On Railway each line is JSON (`source/tracing.ts` sets it up), so
 `railway logs --filter "@email:ada@example.com"` finds every line about

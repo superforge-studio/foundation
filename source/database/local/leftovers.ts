@@ -155,9 +155,12 @@ function leftovers() {
     return leftoversIn(listing ?? "", userInfo().username, isGone)
 }
 
-// Only "no such process" is gone: one of someone else's is still a process,
-// and so is one that has taken a dead one's ID
-function isGone(pid: number) {
+/**
+ * Whether no process has this ID. Only "no such process" is gone: one of
+ * someone else's is still a process, and so is one that has taken a dead
+ * one's ID.
+ */
+export function isGone(pid: number) {
     try {
         process.kill(pid, 0)
         return false
@@ -212,7 +215,8 @@ function isDeleted(path: string) {
     }
 }
 
-function codeOf(error: unknown) {
+/** A system error's code, like `ENOENT`. */
+export function codeOf(error: unknown) {
     return error instanceof Error && "code" in error ? error.code : undefined
 }
 

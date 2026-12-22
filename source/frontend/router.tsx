@@ -1,9 +1,8 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
-import { client } from "@/backend/client"
 import { NotFound } from "@/frontend/components/states/not-found"
 import { routeTree } from "./routeTree.gen"
-import { excludePreview } from "./visitors/exclude"
+import { startTestingMode } from "./visitors/exclude"
 
 // A tab open across a deploy asks for a page's code the new build doesn't
 // have: load the page again for the new build's, rather than leave its
@@ -24,24 +23,10 @@ if (typeof window !== "undefined") {
 }
 
 export async function getRouter() {
+    // Before anything of the page's runs, a loader or an advertising script
+    // among them. When testing mode can't start, this never goes on
     if (typeof window !== "undefined") {
-        try {
-            const clean = await excludePreview(
-                window.location.href,
-                async () => {
-                    const response = await client.api.visits.exclude.$post()
-                    if (!response.ok)
-                        throw new Error("Could not mark this browser")
-                    return (await response.json()).established
-                }
-            )
-            if (clean !== null)
-                window.history.replaceState(window.history.state, "", clean)
-        } catch (error) {
-            document.body.textContent =
-                "Testing mode could not start. Allow site cookies and reload before testing."
-            throw error
-        }
+        await startTestingMode()
     }
     return createTanStackRouter({
         routeTree,

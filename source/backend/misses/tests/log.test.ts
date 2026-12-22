@@ -22,17 +22,20 @@ function logged(spy: MockInstance<(...data: unknown[]) => void>) {
 test("a webhook sent to the wrong address is a warning, with why", () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
     logMiss(
-        new Request("https://example.com/webhooks/stripe?key=hidden&email=ada%40example.com", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Content-Length": "2",
-                "Stripe-Signature": "t=1,v1=hidden",
-                "X-Real-IP": "203.0.113.7",
-                "User-Agent": "Stripe/1.0"
-            },
-            body: "{}"
-        }),
+        new Request(
+            "https://example.com/webhooks/stripe?key=hidden&email=ada%40example.com",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Content-Length": "2",
+                    "Stripe-Signature": "t=1,v1=hidden",
+                    "X-Real-IP": "203.0.113.7",
+                    "User-Agent": "Stripe/1.0"
+                },
+                body: "{}"
+            }
+        ),
         404
     )
     const { message, line, facts } = logged(warned)
