@@ -54,20 +54,32 @@ the ruleset: CI runs and Railway deploys the same without it.
 `.github/workflows/ci.yml` runs on every pull request and every push to
 `main`:
 
-- **`code`** and **`tests`** run `pnpm check` between them, side by side:
-  `code` is biome, the migration check, the typecheck, the build and the
-  smoke test (`check.sh code`), and `tests` the tests in two shards (`check.sh tests
-  1/2` and `2/2`), each on a Postgres of the runner's own from npm, as on a
-  laptop, with the PR's base (or `main`, on a push) as the upgrade test's:
-  the base's migrations, sample rows in every table, then the PR's
-  (`source/database/tests/upgrade.test.ts`). A new `NOT NULL` column or
-  unique index that existing rows break fails it, and so does a migration
-  the deploy would skip.
+- **Every PR runs all of `pnpm check`**. The two `code` jobs run
+  `workbench/scripts/check.sh static` (Biome, the CI verifier's tests,
+  migration checks and typecheck) and `production` (build, prerender and
+  smoke test). `pnpm typecheck` runs TypeScript 7's native compiler.
+  The tests that inspect source still use TypeScript 6's JavaScript API.
+  The matrix in `.github/workflows/tests.yml` runs the entire Vitest
+  suite. One shard (`[1/1]`) runs it on one machine. To spread a larger
+  suite over more runners, list every shard in order, for example
+  `[1/2, 2/2]`. An empty shard fails the check.
+  Each runner has its own Postgres. Each database test gets a
+  fresh database. The upgrade test applies the base's migrations, fills
+  the tables with sample rows, then applies the PR's migrations and checks
+  the journal. The base is the first parent of GitHub's test merge, checked
+  against the PR event. A missing commit fails the job.
+- **Installing dependencies** (`.github/actions/install/action.yml`)
+  uses the Node and pnpm versions in `package.json`. The cache holds
+  `node_modules` from a frozen install, saved before running tests. A change
+  to Node, platform, package manifest, lockfile, pnpm configuration or
+  patches gets a new install. GitHub keeps caches written by a PR under
+  its merge ref. A push seeds the cache on `main`, which PRs can read.
 - **The smoke test** (`workbench/scripts/smoke-test.mjs`, the end of
-  `code`) does with the build what a deploy does, on a new database of its
+  `production`) does with the build what a deploy does, on a new database of its
   own: `pnpm database:migrate` from empty, the server started as
   `.railway/railway.ts` starts it, then
-  `/api/health`, every prerendered page, a hashed asset, `/api`, the admin
+  `/api/health`, every prerendered page (including a check for a failed
+  React boundary in a 200 page), a hashed asset, `/api`, the admin
   and a missing page, each with the status and cache header
   `source/node.ts` promises, a POST to a page refused 405, every answer's
   security headers, and each page's credit to the template; then that the
@@ -78,10 +90,24 @@ the ruleset: CI runs and Railway deploys the same without it.
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
   can't stop cleanly fail the PR, not the deploy.
-- **`check`** is the gate: it passes once `code` and every shard of `tests`
-  have. A failure shows on the PR and on the commit. Read why with
-  `gh run list --limit 5` and `gh run view <id> --log-failed`. The `main`
-  ruleset requires it, by its name.
+- **`check`** requires both code jobs, every shard and, when it applies,
+  `release-version`. Read a failure with `gh run view <id> --log-failed`.
+  Keep its name, which the ruleset requires.
+- **On a push to `main`**, `check` first looks for a passed PR
+  (`workbench/scripts/reuse.mjs`). GitHub records the test merge's SHA
+  on the run because the tests use a local reusable workflow. The PR
+  must have merged as this push, with exactly the same tree (including
+  the workflow files), previous tip and head commit that GitHub tested.
+  The verifier checks the run and each required job through GitHub's API.
+  Each shard checks its number and total against the matrix, and the
+  verifier requires the full sequence of successful jobs. Keep job names
+  in sync with the verifier and its tests. No result comes from the PR's cache or
+  an artifact. This saves repeating a passing run, so a flaky test gets
+  one chance to fail. To force another full check, rerun the push.
+  A fork, an ambiguous, canceled, failed or rerun PR, a different base,
+  a squash or rebase, an unavailable API or any other missing proof
+  runs the whole gate again. The upgrade starts at the tip before the
+  push, or the pushed commit on the first push to a new branch.
 - **`railway-apply`**, on a push, runs `railway config apply --yes` once
   `check` passes. It's the only job with production's token, so only
   merged code runs with it: a project token can do anything in its
@@ -112,11 +138,14 @@ the ruleset: CI runs and Railway deploys the same without it.
   release whose tagging fails doesn't deploy the template's own site
   either.
 
-**The workflow holds itself to a few rules**: its token can only read the
-code (`permissions`), but for `release-tag`'s, which may push its tag;
-each job stops within 15 minutes rather than GitHub's six hours; and a new push to a PR's branch cancels the run on the push
-before it (`concurrency`), while pushes to `main` each run to the end, in
-order. It reads Node's version from `engines` in `package.json`, as
+**Workflow permissions** default to reading code. Only `check` also reads
+PRs and Actions runs. Only `release-tag` can push a tag.
+Each job stops within 15 minutes. A new push to a PR's branch cancels
+the previous run. On `main`, checks can finish out of order.
+Applies queue up, one at a time. Each verifies the current tip of `main`
+just before applying. A superseded push fails there to keep it from
+deploying over a newer one. CI reads Node's version from `engines` in
+`package.json`, as
 Railway does, so the two can't drift.
 
 **Dependabot**, in the template, opens a PR a month for what's out of date

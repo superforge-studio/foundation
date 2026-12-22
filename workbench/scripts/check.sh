@@ -3,23 +3,23 @@
 # jobs run side by side (.github/workflows/ci.yml), and so does this, so a
 # branch that passes here passes there.
 #
-#   code       biome, read-only (formatting, lint and imports); the
-#              migrations: the journal's order, and squawk
-#              (check-migrations.sh); the typecheck; the production build,
-#              with its prerender; and the smoke test: the build migrated,
+#   static     biome, read-only (formatting, lint and imports), tests of
+#              CI's result verifier, migration order, squawk and typecheck
+#   production the build with its prerender, then the smoke test, migrated,
 #              started and probed the way Railway runs it (smoke-test.mjs)
+#   code       static and production together
 #   tests      the tests, on this checkout's Postgres (source/database/local/),
 #              the upgrade test among them: the branch's migrations over the
 #              base branch's, with rows in between
 #              (source/database/tests/upgrade.test.ts)
 #
 # `check.sh <part>` runs one part, as each of CI's jobs does, and
-# `check.sh tests 1/2` one shard of the tests. With no part named, it runs
+# `check.sh tests 1/4` one shard of the tests. With no part named, it runs
 # them both at once, each into a log of its own, prints each part's log
 # whole once it's done, then which passed and how long each took.
 #
 # The upgrade test upgrades from origin/main, or UPGRADE_FROM (CI's is the
-# PR's base). It's fetched first, so it's what GitHub has now; offline, it's
+# PR's base or the tip before the push). It's fetched first. Offline, it's
 # what was fetched last. A copy that isn't on GitHub yet, with no
 # origin/main, upgrades from its own main, and before main has a commit (a
 # download isn't a git repository until its setup's step 3), the upgrade
@@ -35,9 +35,9 @@ argument=${2:-}
 upgrade_from=${UPGRADE_FROM:-origin/main}
 
 case $part in
-all | code | tests) ;;
+all | code | static | production | tests) ;;
 *)
-    echo "Usage: check.sh [code | tests [shard]], like check.sh tests 1/2" >&2
+    echo "Usage: check.sh [code | static | production | tests [shard]], like check.sh tests 1/4" >&2
     exit 2
     ;;
 esac
@@ -64,20 +64,23 @@ fetch() {
     fi
 }
 
-code() {
+static_checks() {
     step "Biome"
     pnpm exec biome ci .
+
+    step "CI result verification"
+    node --test workbench/scripts/reuse.test.mjs
 
     step "Migrations"
     workbench/scripts/check-migrations.sh
 
-    # package.json's `typecheck`, which gives tsc 4 GB of heap. Node's own
-    # limit is about a quarter of the machine's memory, 2 GB on GitHub's
-    # runners for a private repository, and a large copy's typecheck needs
-    # more: past it, tsc dies with "JavaScript heap out of memory"
+    # TypeScript 7's native compiler. The source inspection tests use
+    # TypeScript 6's JavaScript API, which is a separate package.
     step "Typecheck"
     pnpm typecheck
+}
 
+production() {
     step "Build"
     pnpm exec vite build
 
@@ -109,16 +112,16 @@ has_commit() {
     git rev-parse --verify --quiet "$1^{commit}" >/dev/null 2>&1
 }
 
-# The tests, or one shard of them. A shard can be left with no test files
-# once there are fewer files than shards, which isn't a failure
+# An empty suite or shard means discovery or the matrix needs fixing.
 run_tests() {
-    # shellcheck disable=SC2086
-    pnpm exec vitest run ${1:+--shard="$1" --passWithNoTests}
+    node_modules/.bin/vitest run ${1:+--shard="$1"}
 }
 
 if [ "$part" != all ]; then
     case $part in
-    code) code ;;
+    code) static_checks; production ;;
+    static) static_checks ;;
+    production) production ;;
     tests) tests "$argument" ;;
     esac
     exit 0

@@ -13,7 +13,7 @@
         "start": "node --disable-warning=ExperimentalWarning --import ./source/tracing.ts source/node.ts",
         "preview": "DATABASE_URL=$(node --disable-warning=ExperimentalWarning source/database/local/server.ts url) PORT=3001 pnpm start",
         "format": "biome check --write .",
-        "typecheck": "NODE_OPTIONS=\"--max-old-space-size=4096 $NODE_OPTIONS\" tsc --noEmit",
+        "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit",
         "test": "vitest run",
         "check": "workbench/scripts/check.sh",
         "smoke-test": "node workbench/scripts/smoke-test.mjs",
@@ -84,6 +84,7 @@
         "railway": "^3.16.0",
         "squawk-cli": "2.68.0",
         "typescript": "^6.0.2",
+        "typescript-native": "npm:typescript@7.1.2",
         "vite": "^8.3.5",
         "vitest": "^5.0.5"
     }

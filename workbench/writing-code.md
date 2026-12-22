@@ -873,7 +873,7 @@ on it.
 
 ```bash
 pnpm format                          # biome: format, lint, organize imports
-pnpm typecheck                       # tsc --noEmit, with 4 GB of heap for a large copy
+pnpm typecheck                       # native TypeScript 7, with --noEmit
 pnpm database:check                  # when the change has a migration
 pnpm exec vitest run <file>          # the one test file you're writing, alone
 pnpm dev                             # http://localhost:3000
@@ -893,7 +893,7 @@ them in a `tests/` folder beside the code they cover, like
 `source/backend/tests/`. Code that queries the database runs against a real
 Postgres, in a database of each test's own: `await testDatabase()`
 (`source/database/tests/support/database.ts`) copies a template that every
-migration was applied to once that run (`setup.ts`, vitest's global setup),
+migration was applied to once per run (`setup.ts`, Vitest's global setup),
 and drops the copy when the test finishes. So a route is tried on real rows
 through the whole API, with `testApi()` (`source/backend/tests/support/api.ts`):
 the API as the server mounts it, on a database of the test's own, the
@@ -906,6 +906,15 @@ their code. A workflow that needs
 DBOS itself is tested as `source/backend/workflows/tests/engine.test.ts`
 is. The server is the checkout's own, here and in CI, which the setup
 starts when it isn't running.
+
+Files in the same worker share packages. The app loads afresh for each
+file. `source/database/tests/support/shared-worker.ts` restores spies,
+timers and stubs and flags unexpected changes to globals, the environment
+and the working directory. It can't detect changes inside a package's
+objects. List a file that changes process-wide package state under
+`ISOLATED` in `vitest.config.ts`, as for DBOS and tracing. Typechecks
+use the native compiler. Tests that read source through TypeScript's
+JavaScript API still use version 6.
 
 ## What biome enforces — don't hand-manage style
 

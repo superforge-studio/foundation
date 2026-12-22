@@ -245,7 +245,12 @@ async function stopServer() {
         console.error("The server had already stopped", { error })
         return
     }
-    const exit = await Promise.race([server_exit, sleep(20_000, null)])
+    // Unreferenced, so once the server has stopped, what's left of the 20
+    // seconds doesn't hold this process open
+    const exit = await Promise.race([
+        server_exit,
+        sleep(20_000, null, { ref: false })
+    ])
     if (exit === null) {
         problems.push("The server didn't stop within 20 seconds of SIGTERM")
     } else if (exit.code !== 0) {
@@ -335,6 +340,11 @@ function prerenderedPages() {
             if (entry.isDirectory() && entry.name !== "assets") {
                 walk(path)
             } else if (entry.name === "index.html") {
+                // A thrown component can leave a 200 page with the
+                // right head and only a failed React boundary for a body.
+                if (readFileSync(path, "utf8").includes("<!--$!-->")) {
+                    problems.push(`${path} failed to render on the server`)
+                }
                 const page = relative(BUILD, folder)
                 pages.push(page === "" ? "/" : `/${page}`)
             }
@@ -352,6 +362,9 @@ function prerenderedPages() {
 async function waitForHealth(base) {
     const deadline = Date.now() + 30_000
     while (Date.now() < deadline) {
+        if (server.exitCode !== null || server.signalCode !== null) {
+            throw new Error("The server exited before its healthcheck passed")
+        }
         const response = await fetch(`${base}/api/health`).catch(() => null)
         if (response?.ok) {
             return

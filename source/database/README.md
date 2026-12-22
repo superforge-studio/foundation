@@ -198,11 +198,18 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
 
 - **`setup.ts`** is vitest's global setup: it starts the checkout's
   Postgres, drops what runs that are no longer running left behind
-  (`dropLeftovers()`, in `server.ts`), and makes the run's template
-  database, with every migration applied by the function the deploy runs.
+  (`dropLeftovers()`, in `server.ts`), and makes one template database
+  per run, shared by both Vitest projects, with every migration applied
+  by the function the deploy runs.
   Every database a run makes is named for its process,
   `app_test_<run>_<what>` (`runDatabaseName()`), so two runs at once
   don't meet, and a later run can tell what a stopped one left.
+- **`shared-worker.ts`** runs in the shared Vitest workers. It reloads app
+  modules for each file, clears the app's process state and restores spies,
+  timers and stubs. It fails a file that leaves an unexpected environment
+  variable, global binding or working directory behind. It cannot see a
+  change inside an object a package holds. Put a file that changes process
+  state like DBOS or tracing in `ISOLATED` in `vitest.config.ts`.
 - **`database.ts`**'s `testDatabase()` is a database of one test's own: a
   copy of the template, with a pool of two connections, dropped when the
   test finishes. Call it inside a test. Its drop is registered before the
