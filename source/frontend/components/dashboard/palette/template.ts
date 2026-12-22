@@ -70,6 +70,7 @@ export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
                         "Profile",
                         "Notifications",
                         "API tokens",
+                        "Connected apps",
                         "Claude",
                         "Logged in"
                     ],

@@ -132,8 +132,8 @@ export function OverviewScreen() {
                 >
                     your account
                 </Link>
-                : the browsers you're logged in on, where you've let Claude in
-                to work here as you, and your API tokens.
+                : the browsers you're logged in on, the apps you've let in to
+                work here as you, and your API tokens.
             </p>
         </Screen>
     )

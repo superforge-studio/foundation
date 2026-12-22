@@ -262,7 +262,7 @@ export const loggedInThemselves = createFactory<LoggedIn>().createMiddleware(
                 context,
                 403,
                 "email-login-needed",
-                "You're logged in with a link Claude or an API token made. Log out and log in with your email to do this."
+                "You're logged in with a link a connected app or an API token made. Log out and log in with your email to do this."
             )
         } else {
             await next()

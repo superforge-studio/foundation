@@ -41,7 +41,7 @@ function wrongRedirect(context: Context) {
         context,
         502,
         "bad-redirect",
-        "Claude's login sent back an address the page can't go to"
+        "The login sent back an address the page can't go to"
     )
 }
 
@@ -69,7 +69,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
                     context,
                     404,
                     "not-found",
-                    "That request was allowed already, or has run out: ask Claude to connect again"
+                    "That request was allowed already, or has run out: go back to the app and connect again"
                 )
             }
         }
@@ -102,7 +102,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
                     context,
                     404,
                     "not-found",
-                    "That request was allowed already, or has run out: ask Claude to connect again"
+                    "That request was allowed already, or has run out: go back to the app and connect again"
                 )
             }
             const allowed = await context.var.infra.allowAgent(request_id, {
@@ -124,14 +124,14 @@ export const agentRoutes = new Hono<ApiEnvironment>()
                     context,
                     400,
                     "not-asked",
-                    "Claude didn't ask for that"
+                    `${asked.data.client_name} didn't ask for that`
                 )
             } else {
                 return failure(
                     context,
                     404,
                     "not-found",
-                    "That request was allowed already, or has run out: ask Claude to connect again"
+                    "That request was allowed already, or has run out: go back to the app and connect again"
                 )
             }
         }

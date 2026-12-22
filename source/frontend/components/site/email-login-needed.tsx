@@ -5,9 +5,9 @@ import { logOut } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
 
 // When the API refuses something 403 `email-login-needed`: this browser's
-// session started from a login link Claude or an API token made, which
-// can't make a login link, an API token or let Claude in until its person
-// logs in with their email (backend/auth/logged-in.ts's
+// session started from a login link a connected app, like Claude, or an API
+// token made, which can't make a login link, an API token or let an app in
+// until its person logs in with their email (backend/auth/logged-in.ts's
 // `loggedInThemselves`). Every screen that does one of those shows this in
 // place of the refusal.
 
@@ -33,9 +33,9 @@ export function EmailLoginNeeded({
     return (
         <div role="alert" className={cn("flex flex-col gap-3", className)}>
             <p className="max-w-prose text-pretty text-sm leading-relaxed">
-                You logged in with a link Claude or an API token made. To {to},
-                log in with your email first: log out here, and this page asks
-                for it.
+                You logged in with a link a connected app or an API token made.
+                To {to}, log in with your email first: log out here, and this
+                page asks for it.
             </p>
             <Button
                 size="sm"
