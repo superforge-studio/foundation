@@ -37,25 +37,33 @@ export function scrolledToShow({
 
 // Scrolls the box, and nothing it's in, to show something in it.
 // `scrollIntoView` would scroll the page too, on a phone held sideways,
-// whose window is shorter than the frame
+// whose window is shorter than the frame, so there it's the part of the
+// box above the window's edge that counts
 function show(box: HTMLElement, shown: Element) {
-    const edge = box.getBoundingClientRect().top - box.scrollTop
+    const { top: edge } = box.getBoundingClientRect()
     const { top, bottom } = shown.getBoundingClientRect()
+    const start = edge - box.scrollTop
     box.scrollTop = scrolledToShow({
-        top: top - edge,
-        bottom: bottom - edge,
+        top: top - start,
+        bottom: bottom - start,
         scrolled: box.scrollTop,
-        height: box.clientHeight,
+        height: Math.min(box.clientHeight, window.innerHeight - edge),
         clear: CLEAR
     })
 }
 
+// The link to the section that's open, in the box or in one of its groups
+function openLink(within: Element) {
+    return within.querySelector("[aria-current=page]")
+}
+
 /**
  * The box itself. `current` is the address of the section that's open, or
- * undefined for none: as it changes, the box scrolls to it, and moving
- * about inside one section leaves the box where it was scrolled. A closed
- * group that's opened is brought into view too, so opening the last one
- * shows what's in it.
+ * undefined for none: as it changes, or the box first shows, as when a
+ * phone is turned sideways, the box scrolls to it, and moving about inside
+ * one section leaves the box where it was scrolled. A closed group that's
+ * opened by hand is brought into view too, so opening the last one shows
+ * what's in it.
  */
 export function SectionsBox({
     current,
@@ -70,9 +78,11 @@ export function SectionsBox({
     const content = useRef<HTMLDivElement>(null)
 
     useLayoutEffect(() => {
-        const link = box.current?.querySelector("[aria-current=page]")
-        if (current !== undefined && box.current !== null && link != null) {
-            show(box.current, link)
+        if (current !== undefined && box.current !== null) {
+            const link = openLink(box.current)
+            if (link !== null) {
+                show(box.current, link)
+            }
         }
     }, [current])
 
@@ -84,6 +94,16 @@ export function SectionsBox({
         if (element === null || inside === null) {
             return
         }
+        // Not drawn at all where a phone has its tabs instead (`md:flex`)
+        let drawn = element.clientHeight > 0
+        const resized = () => {
+            const link = openLink(element)
+            if (!drawn && element.clientHeight > 0 && link !== null) {
+                show(element, link)
+            }
+            drawn = element.clientHeight > 0
+            measure()
+        }
         const measure = () => {
             const below =
                 element.scrollHeight - element.clientHeight - element.scrollTop
@@ -93,15 +113,11 @@ export function SectionsBox({
         const opened = (event: Event) => {
             const group = event.target
             if (group instanceof HTMLDetailsElement && group.open) {
-                show(element, group)
-                const link = group.querySelector("[aria-current=page]")
-                if (link !== null) {
-                    show(element, link)
-                }
+                show(element, openLink(group) ?? group)
             }
         }
         measure()
-        const observer = new ResizeObserver(measure)
+        const observer = new ResizeObserver(resized)
         observer.observe(element)
         observer.observe(inside)
         element.addEventListener("scroll", measure, { passive: true })
@@ -117,7 +133,9 @@ export function SectionsBox({
         <div
             ref={box}
             className={cn(
-                "relative min-h-0 flex-1 overflow-y-auto data-more:mask-b-from-[calc(100%-3rem)]",
+                // `scroll-pb-12` keeps a link the keyboard moves to out of
+                // the fade
+                "relative min-h-0 flex-1 scroll-pb-12 overflow-y-auto data-more:mask-b-from-[calc(100%-3rem)]",
                 className
             )}
         >

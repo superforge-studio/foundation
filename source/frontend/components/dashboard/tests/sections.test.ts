@@ -47,7 +47,7 @@ test("a closed group stays closed as a role's sections are picked out", () => {
     ])
 })
 
-test("a closed group's pages are all still there for the palette", () => {
+test("a closed group keeps every page a role may read, which the palette lists", () => {
     expect(
         shownTo(NAVIGATION, EVERYTHING).flatMap(({ sections }) =>
             sections.map(({ name }) => name)
@@ -55,7 +55,7 @@ test("a closed group's pages are all still there for the palette", () => {
     ).toEqual(["Contacts", "Home", "Imports", "Exports"])
 })
 
-test("a group opens for its own pages, and those under them, and no other", () => {
+test("the section a page is in is the one at its address or above it, or none", () => {
     const sections = NAVIGATION[1]?.sections ?? []
     expect(sectionAt(sections, "/admin/settings")).toBe("/admin/settings")
     expect(sectionAt(sections, "/admin/settings/one")).toBe("/admin/settings")

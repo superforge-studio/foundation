@@ -441,7 +441,7 @@ like `settings-team-add` or `contacts-add-tag`: the screen's word, then
 what the click does. The pages' script counts a click by it
 (`frontend/visitors/README.md`), and inside `data-private` it keeps no
 text, so without a name every button on the admin is only `button`, and
-Usage can't tell Send from Redraft.
+nothing that counts clicks can tell Send from Redraft.
 
 ```tsx
 ;<Button data-track="needs-send" onClick={send}>
