@@ -135,19 +135,25 @@ export function clearLeftovers(data: string) {
 
 /**
  * Whether what Postgres printed says it didn't start because every shared
- * memory slot is taken. The log keeps earlier starts' errors, so only the
- * last one counts.
+ * memory slot is taken.
  */
 export function isOutOfSlots(log: string) {
-    const last = log
-        .split("\n")
-        .filter((line) => line.includes("FATAL:"))
-        .at(-1)
-    return (
-        last?.includes(
-            "could not create shared memory segment: No space left on device"
-        ) ?? false
+    return lastFailure(log).includes(
+        "could not create shared memory segment: No space left on device"
     )
+}
+
+/** Whether it says that every semaphore is (semaphores.ts). */
+export function isOutOfSemaphores(log: string) {
+    return lastFailure(log).includes(
+        "could not create semaphores: No space left on device"
+    )
+}
+
+// The log keeps earlier starts' errors, so only the last one counts
+function lastFailure(log: string) {
+    const failures = log.split("\n").filter((line) => line.includes("FATAL:"))
+    return failures.at(-1) ?? ""
 }
 
 function leftovers() {
@@ -220,8 +226,8 @@ export function codeOf(error: unknown) {
     return error instanceof Error && "code" in error ? error.code : undefined
 }
 
-// What a command printed, or undefined if it failed or took too long
-function run(command: string, args: string[]) {
+/** What a command printed, or undefined if it failed or took too long. */
+export function run(command: string, args: string[]) {
     const { status, stdout } = spawnSync(command, args, {
         encoding: "utf8",
         env: { LC_ALL: "C" },
