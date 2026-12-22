@@ -1,5 +1,10 @@
 import { APP_SECRET_SHAPES } from "./app.ts"
-import { isSecretName, isSecretParameter, SECRET } from "./names.ts"
+import {
+    isSecretBeside,
+    isSecretName,
+    isSecretParameter,
+    SECRET
+} from "./names.ts"
 import {
     isAboutACode,
     withoutCards,
@@ -59,11 +64,12 @@ function withoutEncoded(text: string, decodings: number) {
     return decodings === 0
         ? text
         : text.replace(RUN, (run) => {
-              if (!/[+%]/.test(run)) {
+              // One too short for a secret, or with nothing encoded in it
+              if (run.length < 6 || !/[+%]/.test(run)) {
                   return run
               }
               const said = decoded(run)
-              const kept = scrubbed(said, decodings - 1)
+              const kept = said === run ? run : scrubbed(said, decodings - 1)
               return kept === said ? run : encoded(kept)
           })
 }
@@ -107,9 +113,9 @@ function withoutSecretParameters(text: string) {
 }
 
 // A name and its value in a sentence, a header or a list of settings:
-// `password: hunter2`, `X-Hook-Signature = …`
+// `password: hunter2`, `X-Hook-Signature = …`, but not `Signature: Ada`
 const NAMED =
-    /(?<![\w-])([\w-]{2,80})\s{0,4}[:=]\s{0,4}(?=[^\s"'<>&,;[{\\][^\s"'<>&,;]{2})/g
+    /(?<![\w-])([\w-]{2,80})\s{0,20}[:=](?:\s|\\[nrt]){0,20}(?=[^\s"'<>&,;[{][^\s"'<>&,;]{2})/g
 
 // An element of XML, to its value, and a field of a form sent in parts
 const XML_TAG = /<([\w:.-]{1,80})(?:\s[^<>]{0,300})?>(?=[^<])/g
@@ -117,9 +123,12 @@ const FORM_PART =
     /\bname="([^"\r\n]{1,80})"[^\r\n]{0,300}(?:\r?\n[^\r\n]{1,300}){0,4}\r?\n\r?\n/gi
 
 function withoutNamed(text: string) {
-    const said = hidden(text, NAMED, (found) =>
-        isSecretName(found[1] ?? "") ? wordAt(text, endOf(found)) : undefined
-    )
+    const said = hidden(text, NAMED, (found) => {
+        const [start, end] = wordAt(text, endOf(found))
+        return isSecretBeside(found[1] ?? "", text.slice(start, end))
+            ? [start, end]
+            : undefined
+    })
     const tagged = hidden(said, XML_TAG, (found) =>
         isSecretName(found[1] ?? "") ? upTo(said, "<", endOf(found)) : undefined
     )
@@ -182,7 +191,7 @@ const SHAPES: readonly RegExp[] = [
     // A login link's token, which is what follows its `#`
     /(?<=\/login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
     // What a name of two words, or a sentence, says is one
-    /(?<=\b(?:api|access|private|secret|signing|encryption|webhook) key\s{0,4}[:=]\s{0,4})[^\s"'&,;]{4,}/gi,
+    /(?<=\b(?:api|access|private|secret|signing|encryption|webhook) key\s{0,20}[:=]\s{0,20})[^\s"'&,;]{4,}/gi,
     /(?<=\b(?:password|passphrase|passcode|pin(?: code| number)?) is:?\s{1,4})(?=[^\s\d]{0,40}\d)[^\s"'&,;]{3,}/gi,
     /(?<=\b(?:cvv2?|cvc2?|csc|security code)\W{1,3}(?:is )?)\d{3,4}(?!\w)/gi,
     /(?<=\b(?:account|acct|routing)\.?(?: number| num\.?| no\.?)\W{1,3}(?:is |was )?)\d[\d -]{4,16}\d/gi,
@@ -202,6 +211,10 @@ const SHAPES: readonly RegExp[] = [
     )
 ]
 
+// The ID the database gives a record, on its own or after its kind
+const RECORD_ID =
+    /(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])/gi
+
 // A long run with no spaces, as a token is, but not an email's Message-ID,
 // which has an @ after it
 const RANDOM_RUN = /(?<![\w-])[\w-]{40,}(?![\w-]|@)/g
@@ -210,7 +223,12 @@ function withoutShapes(text: string) {
     return SHAPES.reduce(
         (kept, shape) => kept.replace(shape, SECRET),
         text
-    ).replace(RANDOM_RUN, (run) => (looksRandom(run) ? SECRET : run))
+    ).replace(RANDOM_RUN, (run) => {
+        // A record's ID, or a workflow's run's, which ends with one, is how
+        // it's followed from line to line
+        const besides = run.replaceAll(RECORD_ID, "")
+        return besides.length >= 40 && looksRandom(besides) ? SECRET : run
+    })
 }
 
 // Whether a run of letters, digits, `-` and `_` looks drawn at random, as
@@ -241,18 +259,16 @@ function kindOf(character: string) {
     }
 }
 
-// The ID of a record, which is how it's followed from line to line, and
-// whose digits are a card's now and then
-const RECORD_ID =
-    /((?<![\w-])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![\w-]))/i
-
+// Cards and bank accounts, but for in a record's ID, whose digits are one's
+// now and then
 function withoutAccounts(text: string) {
-    return text
-        .split(RECORD_ID)
-        .map((part) =>
-            RECORD_ID.test(part) ? part : withoutIbans(withoutCards(part))
-        )
-        .join("")
+    let kept = ""
+    let from = 0
+    for (const { 0: id, index } of text.matchAll(RECORD_ID)) {
+        kept += `${withoutIbans(withoutCards(text.slice(from, index)))}${id}`
+        from = index + id.length
+    }
+    return kept + withoutIbans(withoutCards(text.slice(from)))
 }
 
 function withoutLoginCodes(text: string) {

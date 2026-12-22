@@ -10,6 +10,8 @@ import { SECRET } from "../names"
 // Where the logs and the spans leave the process: each thing logged is one
 // line of JSON, and a span has lost its secrets by the time it's exported
 
+const RUN_ID = "tell-team-of-new-member-1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c"
+
 const LEVELS = ["debug", "info", "log", "warn", "error"] as const
 
 let kept: Pick<Console, (typeof LEVELS)[number]>
@@ -82,7 +84,9 @@ test("a span is exported with who it's about, and without its secrets", () => {
             "url.query": "email=ada%40example.com&text=blue+door&token=abc123",
             "url.full": "https://api.example/check?api_key=abc123&phone=555",
             "db.query.text": 'select "token" from "things" where "code" = $1',
-            "http.request.header.authorization": ["Bearer abc123"]
+            "http.request.header.authorization": ["Bearer abc123"],
+            // What a run's trace is found by
+            "dbos.operation.workflow_id": RUN_ID
         }
     })
     span.recordException(new Error("password: abc123"))
@@ -94,7 +98,8 @@ test("a span is exported with who it's about, and without its secrets", () => {
         "url.query": `email=ada%40example.com&text=blue+door&token=${SECRET}`,
         "url.full": `https://api.example/check?api_key=${SECRET}&phone=555`,
         "db.query.text": 'select "token" from "things" where "code" = $1',
-        "http.request.header.authorization": SECRET
+        "http.request.header.authorization": SECRET,
+        "dbos.operation.workflow_id": RUN_ID
     })
     expect(finished?.status.message).toBe(`token=${SECRET}`)
     expect(JSON.stringify(finished?.events)).not.toContain("abc123")

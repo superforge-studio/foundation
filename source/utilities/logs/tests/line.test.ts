@@ -115,11 +115,24 @@ describe("a line", () => {
         }
     })
 
+    test("never keeps a key's start where it's cut, nor a code said to be one later", () => {
+        const key = "q7Gx/Lm+2".repeat(200)
+        for (const before of [900, 1900, 2700]) {
+            const text = `${"x ".repeat(before / 2)}${key}==`
+            const line = JSON.stringify(lineFor("Cut", { text }))
+            expect(line).not.toContain(key.slice(0, 9))
+        }
+        const email = `482913 ${"Some more words. ".repeat(400)}Your login code`
+        expect(lineFor("Sent", { email }).email).not.toContain("482913")
+    })
+
     test("takes what a package logs its own way", () => {
         expect(lineFor(new Error("Broke")).error.message).toBe("Broke")
         expect(lineFor("Broke", new Error("Why")).error.message).toBe("Why")
         expect(lineFor("%s broke at %d", "It", 3).message).toBe("It broke at 3")
         expect(lineFor({ a: 1 }).details).toEqual([{ a: 1 }])
+        expect(lineFor("The token:", "abc").details).toBe(SECRET)
+        expect(lineFor("The answer:", "abc").details).toBe("abc")
         const itself: Record<string, unknown> = { name: "Ada" }
         itself.itself = itself
         expect(lineFor("Round", itself).itself).toBe("[itself]")
@@ -140,6 +153,7 @@ describe("a line", () => {
             state: "IL",
             code: "23505",
             postal_code: "560001",
+            "Code:": "482913",
             otp_code: "4829",
             bank_account_number: "000123456789",
             password_confirmation: "blue door",
@@ -159,6 +173,7 @@ describe("a line", () => {
             state: "IL",
             code: "23505",
             postal_code: "560001",
+            "Code:": SECRET,
             otp_code: SECRET,
             bank_account_number: SECRET,
             password_confirmation: SECRET,
@@ -174,8 +189,10 @@ describe("a line", () => {
                 oauth: { grant_type: "authorization_code", code: "abc" },
                 answers: [
                     { name: "email", value: "ada@example.com" },
-                    { name: "password", value: "blue door" }
+                    { name: "password", value: "blue door" },
+                    { label: "Session", value: "Tuesday 3pm" }
                 ],
+                customer: { client_id: "c_12", state: "IL", code: "A1" },
                 headers: [["X-Api-Key", "abc"]],
                 email: { subject: "Your login code", text: "482 913" }
             })
@@ -184,8 +201,10 @@ describe("a line", () => {
             oauth: { grant_type: "authorization_code", code: SECRET },
             answers: [
                 { name: "email", value: "ada@example.com" },
-                { name: "password", value: SECRET }
+                { name: "password", value: SECRET },
+                { label: "Session", value: "Tuesday 3pm" }
             ],
+            customer: { client_id: "c_12", state: "IL", code: "A1" },
             headers: [["X-Api-Key", SECRET]],
             email: { subject: "Your login code", text: SECRET }
         })

@@ -82,6 +82,15 @@ test("a line costs what's kept of it, not what was sent", () => {
                 `${" ".repeat(32 * 1024)}x`
             ])
         ),
+        // Names someone wrote, as long as values, and slow to decode
+        ...["<%", "<a>%", "<+", "%2525aa<"].map((part) =>
+            Object.fromEntries(
+                Array.from({ length: 900 }, (_, index) => [
+                    `${index}${many(part).slice(0, 1000)}`,
+                    1
+                ])
+            )
+        ),
         Array.from({ length: 30 }, () =>
             Array.from({ length: 30 }, () =>
                 Array.from({ length: 30 }, () => "a: 4242 %2B")

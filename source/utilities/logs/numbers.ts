@@ -1,4 +1,4 @@
-import { SECRET } from "./names.ts"
+import { normalized, SECRET } from "./names.ts"
 import { hidden } from "./parts.ts"
 
 // Secrets told by their digits: cards, bank accounts and login codes, in
@@ -38,13 +38,15 @@ export function withoutCards(text: string) {
 }
 
 // Where the card that starts at `start` ends, if one does: groups of digits
-// with the same thing between them, so an expiry or a price beside a card
-// isn't part of it, nor two phone numbers a card
+// with the same thing between them, or of four or more, so an expiry beside
+// a card isn't part of it, nor two phone numbers a card
 function cardEnd(text: string, start: number) {
     const group = /(\d+)(\s{1,3}|[-.–—])?/y
     group.lastIndex = start
     let digits = ""
     let between: string | undefined
+    let mixed = false
+    let short = false
     while (digits.length < 19) {
         const found = group.exec(text)
         if (found === null) {
@@ -57,11 +59,12 @@ function cardEnd(text: string, start: number) {
             return end
         }
         const separator = after?.trim()
+        mixed ||= between !== undefined && between !== separator
+        short ||= grouped.length < 4
+        // A dot after a few digits is a price's, or any number's decimals
         if (
             separator === undefined ||
-            (between !== undefined && between !== separator) ||
-            // A price, or any number with its decimals
-            (separator === "." && grouped.length < 4)
+            (short && (mixed || separator === "."))
         ) {
             return undefined
         }
@@ -127,10 +130,15 @@ export function isAboutACode(text: string) {
     return ABOUT_A_CODE.test(text)
 }
 
-// Six digits on their own, together or in two threes, that aren't the
-// middle of a phone number
+// Six digits on their own, together or in two threes, unless what's before
+// them says they're a phone number's: its country's code, or a 0
 const SIX_DIGITS =
-    /(?<=^|\W|\\[nrtbf])(?<!\d\.)(?:\d{6}|\d{3}[ .-]\d{3}(?! \d{4}\b))(?!\w|[.-]\d)/g
+    /(?<=^|\W|\\[nrtbf])(?<!\d\.)(?<!(?:\+\d{1,3}(?:[ .-]\d{2,4})?|(?<!\d)0\d{2,4})[ .-])(?:\d{6}|\d{3}[ .-]\d{3})(?!\w|[.-]\d)/g
+
+/** Whether `text` has six digits a login's code could be. */
+export function hasSixDigits(text: string) {
+    return text.search(SIX_DIGITS) !== -1
+}
 
 /**
  * `text` with every six digits in it hidden. A login's code can't be told
@@ -147,8 +155,7 @@ export function withoutSixDigits(text: string) {
  */
 export function isLoginCode(name: string, value: string) {
     return (
-        /code$/i.test(name) &&
-        !/(?:zip|postal|post)[ _-]?code$/i.test(name) &&
+        /(?<!zip|postal|post)code$/.test(normalized(name)) &&
         /^\s?\d{3}[ .-]?\d{3}\s?$/.test(value)
     )
 }

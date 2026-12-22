@@ -44,7 +44,9 @@ describe("what lets someone in", () => {
     test.each([
         ["482913 is your login code", "482913"],
         ["Your code is:482913", "482913"],
-        ["Your verification code: 482-913.", "482-913"]
+        ["Your verification code: 482-913.", "482-913"],
+        ["Your code: 482 913 2026 Example Inc.", "482 913"],
+        ["2026 Your code 1 482913", "482913"]
     ])("a code said beside what it's for: %s", (text, code) => {
         hides(text, code)
     })
@@ -132,6 +134,9 @@ describe("what lets someone in", () => {
         "x-hub-signature-256: sha256=hunter2",
         "my password is hunter2",
         "API key = hunter2",
+        "Password:     hunter2",
+        "Password:\r\n\r\n\thunter2",
+        'Failed: {"text":"Password:\\nhunter2"}',
         "Bearer hunter2",
         "/x?password=it'shunter2",
         "postgres://app:p@ss/hunter2@db.example/app",
@@ -179,6 +184,7 @@ describe("what moves money", () => {
         "4242  4242  4242  4242",
         "4242\u00a04242\u00a04242\u00a04242",
         "4242.4242.4242.4242",
+        "4242 4242-4242-4242",
         "4242424242424242",
         "5555-5555-5555-4444",
         "378282246310005",
@@ -219,6 +225,11 @@ describe("what stays, being only about a person", () => {
         // Records' IDs whose digits are a card's and a bank account's
         "46443375-5690-4696-8929-4b4eb29b64ca",
         "/api/contacts/be053716-17c5-4ffd-a86d-835f8659976e?page=2",
+        "tell-team-of-new-member-46443375-5690-4696-8929-4b4eb29b64ca",
+        "contact_1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
+        "0102018f1b2c3d4e-1b2c3d4e-5f60-7181-92a3-b4c5d6e7f809-000000",
+        "Next session: Tuesday at 3pm. Signature: Ada Lovelace",
+        "To verify my number: 0482 913 123, 07700 900 123, +44 7700 900 123",
         "SM0123456789abcdef0123456789abcdef",
         "2026-12-22T09:30:00.000Z, 1766395800000",
         "<CAF8x7Jq2Lk9PzVnQw3RtYbHsD5mGcXe0uAiTf4oNvKjWlEr1B@mail.example>",

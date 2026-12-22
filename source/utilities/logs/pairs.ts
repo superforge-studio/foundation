@@ -3,6 +3,7 @@ import {
     isNaming,
     isOAuth,
     isOAuthName,
+    isSecretBeside,
     isSecretName,
     isSecretsName,
     SECRET
@@ -30,24 +31,24 @@ export function withoutSecretPairs(text: string) {
     const oauth = isOAuth(pairs.map(({ name }) => name))
     let kept = ""
     let from = 0
-    // Whether the last field held a secret's name, so the next holds it
-    let names_secret = false
+    // What the last field said the one after it is
+    let named = ""
     for (const pair of pairs) {
         const { index, name, start } = pair
+        const value = () => text.slice(start, endOfValue(text, pair))
         if (index < from) {
             // Inside one that's gone already
         } else if (
-            (names_secret && isNamed(name)) ||
+            (isNamed(name) && isSecretBeside(named, value())) ||
             (oauth && isOAuthName(name)) ||
             holdsSecret(text, pair)
         ) {
             const end = endOfValue(text, pair)
             kept += `${text.slice(from, start)}${end > start ? SECRET : ""}`
             from = end
-            names_secret = false
+            named = ""
         } else if (isNaming(name) && pair.quote !== undefined) {
-            const [named] = text.slice(start, start + 80).split(pair.quote)
-            names_secret = isSecretName(named ?? "")
+            named = text.slice(start, start + 80).split(pair.quote)[0] ?? ""
         }
     }
     return kept + text.slice(from)

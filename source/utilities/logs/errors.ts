@@ -1,4 +1,5 @@
 import { isSecretName, SECRET } from "./names.ts"
+import { hasSixDigits, isAboutACode, withoutSixDigits } from "./numbers.ts"
 import { scrubText } from "./secrets.ts"
 
 // An error as the logs and the traces say it. Node runs this file from
@@ -70,8 +71,15 @@ export function scrub(text: string) {
 // How much past what's kept of a text is read, so a secret where it's cut
 // is still whole when it's looked for, and how much of the end of what was
 // read is dropped, where half of one could be
-const READ_PAST = 1000
+export const READ_PAST = 1000
 const DROPPED = 200
+
+// How far a text is looked through for what it's about, if there's a code
+// in the start of it: an email can say so after a page of styles
+const ABOUT_WITHIN = 32 * 1024
+
+// What a long key's start is where it's cut: nothing else shows it's one
+const CUT_OFF = /(?<![\w+/=-])[\w+/=-]{40,}$/
 
 /**
  * The first `most` characters of `text`, its secrets replaced, and how long
@@ -79,14 +87,24 @@ const DROPPED = 200
  * megabytes costs no more than a short one.
  */
 export function scrubbedTo(most: number, text: string) {
-    const read = scrub(text.slice(0, most + READ_PAST))
-    const whole = text.length <= most + READ_PAST
-    if (whole && read.length <= most) {
-        return read
-    } else {
-        const kept = whole ? most : Math.min(most, read.length - DROPPED)
-        return `${read.slice(0, Math.max(0, kept))}… (${text.length} characters)`
+    if (text.length <= most + READ_PAST) {
+        const kept = scrub(text)
+        return kept.length <= most ? kept : cutTo(most, kept, text)
     }
+    const read = text.slice(0, most + READ_PAST)
+    const sure = read.replace(CUT_OFF, "")
+    const start = scrub(sure)
+    const kept =
+        hasSixDigits(start) && isAboutACode(text.slice(0, ABOUT_WITHIN))
+            ? withoutSixDigits(start)
+            : start
+    // With no long key at the end, a short one could still be there
+    const dropped = sure.length < read.length ? 0 : DROPPED
+    return cutTo(Math.min(most, kept.length - dropped), kept, text)
+}
+
+function cutTo(most: number, kept: string, whole: string) {
+    return `${kept.slice(0, Math.max(0, most))}… (${whole.length} characters)`
 }
 
 // What Postgres's error says that helps: the rest is where in Postgres's

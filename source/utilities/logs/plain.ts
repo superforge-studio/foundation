@@ -3,6 +3,7 @@ import {
     isPostgresError,
     mayHoldSecrets,
     postgresFields,
+    READ_PAST,
     saidByPostgres,
     scrubbedTo,
     stackOf
@@ -12,6 +13,7 @@ import {
     isNaming,
     isOAuth,
     isOAuthName,
+    isSecretBeside,
     isSecretName,
     isSecretParameter,
     isSecretsName,
@@ -97,9 +99,12 @@ function copied(value: unknown, reading: Reading): unknown {
 }
 
 // As much of a text as is kept, without its secrets
-function cut(text: string, { limits, left }: Reading) {
-    left.characters -= Math.min(text.length, limits.text)
-    return scrubbedTo(limits.text, text)
+function cut(text: string, { limits, left }: Reading, most = limits.text) {
+    if (left.characters <= 0) {
+        return UNREAD
+    }
+    left.characters -= Math.min(text.length, most + READ_PAST)
+    return scrubbedTo(most, text)
 }
 
 function copiedNumber(value: number) {
@@ -177,8 +182,16 @@ function copiedList(items: unknown[], reading: Reading) {
         // A name and its value, as `Object.entries` lists a header
         return [first, SECRET]
     }
-    const kept = items.slice(0, most).map((item) => copied(item, reading))
-    return items.length > most ? [...kept, `… (${items.length} in all)`] : kept
+    const kept: unknown[] = []
+    for (const item of items.slice(0, most)) {
+        // Past what's read, the rest are only counted
+        if (reading.left.characters > 0) {
+            kept.push(copied(item, reading))
+        }
+    }
+    return kept.length < items.length
+        ? [...kept, `… (${items.length} in all)`]
+        : kept
 }
 
 // An object's fields, each by its name first: a secret's goes whatever it
@@ -193,11 +206,8 @@ function copiedFields(
 ) {
     const { items: most } = reading.limits
     const oauth = isOAuth(fields.map(([name]) => name))
-    const names_secret = fields.some(
-        ([name, held]) =>
-            isNaming(name) &&
-            typeof held === "string" &&
-            isSecretName(held.slice(0, 80))
+    const names = fields.flatMap(([name, held]) =>
+        isNaming(name) && typeof held === "string" ? [held.slice(0, 80)] : []
     )
     const about_a_code = fields.some(
         ([name, held]) =>
@@ -205,26 +215,34 @@ function copiedFields(
             typeof held === "string" &&
             isAboutACode(held.slice(0, 300))
     )
-    const kept = fields
-        .filter(([, held]) => held !== undefined)
-        .slice(0, most)
-        .map(([name, held]) => {
+    const said = fields.filter(([, held]) => held !== undefined)
+    const kept: [string, unknown][] = []
+    for (const [name, held] of said.slice(0, most)) {
+        if (reading.left.characters > 0) {
             const secret =
                 holdsSecret(name, held, isSecret) ||
                 (oauth && isOAuthName(name)) ||
-                (names_secret && isNamed(name))
-            const said = secret ? SECRET : copied(held, reading)
-            return [
-                scrubbedTo(100, name),
-                about_a_code && typeof said === "string"
-                    ? withoutSixDigits(said)
-                    : said
-            ]
-        })
-    if (fields.length > most) {
-        kept.push([UNREAD, `${fields.length} fields in all`])
+                (isNamed(name) &&
+                    names.some((named) => isSecretBeside(named, String(held))))
+            const value = secret ? SECRET : copied(held, reading)
+            kept.push([
+                copiedName(name, reading),
+                about_a_code && typeof value === "string"
+                    ? withoutSixDigits(value)
+                    : value
+            ])
+        }
+    }
+    if (kept.length < said.length) {
+        kept.push([UNREAD, `${said.length} fields in all`])
     }
     return Object.fromEntries(kept)
+}
+
+// A field's name, which someone can write as they can its value, but for
+// one that's plainly the code's
+function copiedName(name: string, reading: Reading) {
+    return /^[a-z][a-z_.]{0,39}$/i.test(name) ? name : cut(name, reading, 100)
 }
 
 function holdsSecret(

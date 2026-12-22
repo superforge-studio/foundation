@@ -10,7 +10,7 @@ export const SECRET = "[secret]"
 
 // A name with its case, hyphens and underscores gone, so `X-Api-Key`,
 // `api_key` and `apiKey` are one
-function normalized(name: string) {
+export function normalized(name: string) {
     return name.toLowerCase().replace(/[^a-z0-9]/g, "")
 }
 
@@ -120,6 +120,33 @@ export function isSecretName(name: string) {
     )
 }
 
+// The names that are an everyday word too, on their own
+const EVERYDAY_WORDS = new Set([
+    "session",
+    "signature",
+    "auth",
+    "pass",
+    "hash",
+    "salt",
+    "cookie",
+    "bearer",
+    "assertion",
+    "credential",
+    "credentials"
+])
+
+/**
+ * Whether `value` is a secret because someone wrote `name` beside it, as in
+ * a sentence or a form's list of answers. A word after an everyday one
+ * isn't: `Next session: Tuesday`, `Signature: Ada Lovelace`.
+ */
+export function isSecretBeside(name: string, value: string) {
+    const words = /\S\s+\S|^\p{L}{1,15}[.!?]?$/u.test(value.slice(0, 200))
+    return (
+        isSecretName(name) && !(words && EVERYDAY_WORDS.has(normalized(name)))
+    )
+}
+
 /**
  * Whether `name` is several secrets', like `cookies` or `tokens`, which a
  * count can go by too: `tokens: 512` says how long an answer was.
@@ -143,9 +170,9 @@ export function isSecretParameter(name: string) {
     return SECRET_PARAMETERS.has(normalized(name)) || isSecretName(name)
 }
 
-// The fields OAuth's own requests and answers have beside `code` and `state`
+// The fields only OAuth's own requests have beside `code` and `state`
 const OAUTH_NAMES = new Set(
-    ["grant_type", "redirect_uri", "client_id", "response_type"].map(normalized)
+    ["grant_type", "redirect_uri", "response_type"].map(normalized)
 )
 
 /**

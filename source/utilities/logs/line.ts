@@ -1,5 +1,6 @@
 import { format } from "node:util"
 import { scrubbedTo } from "./errors.ts"
+import { isSecretBeside, SECRET } from "./names.ts"
 import { LIMITS, type Limits, plain } from "./plain.ts"
 
 // One line of the server's logs, from what `console` was given: JSON, which
@@ -58,9 +59,19 @@ export function read(logged: readonly unknown[], limits = LIMITS): Logged {
     } else {
         return {
             message: scrubbedTo(limits.text, first),
-            fields: fieldsBeside(rest, limits)
+            fields: isNameOfSecret(first, rest)
+                ? { details: SECRET }
+                : fieldsBeside(rest, limits)
         }
     }
+}
+
+// Whether what's logged is a secret's name and then the secret, as in
+// `console.log("Token:", token)`
+function isNameOfSecret(message: string, rest: readonly unknown[]) {
+    const [name = ""] =
+        /[\w-]{1,80}(?=\W{0,3}$)/.exec(message.slice(-100)) ?? []
+    return typeof rest[0] === "string" && isSecretBeside(name, rest[0])
 }
 
 function fieldsBeside(rest: readonly unknown[], limits: Limits) {
