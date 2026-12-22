@@ -68,6 +68,9 @@ export type Navigation = readonly {
 export type Section = {
     to: NonNullable<LinkProps["to"]>
     name: string
+    // Other words the palette finds it by, which aren't shown (./palette/):
+    // what it was called before, or what's on it that its name doesn't say
+    keywords?: readonly string[]
     icon: LucideIcon
     // The area of the app it shows (utilities/permissions/): someone
     // whose role can't read it doesn't see the section, and opening it
