@@ -54,15 +54,17 @@ the ruleset: CI runs and Railway deploys the same without it.
 `.github/workflows/ci.yml` runs on every pull request and every push to
 `main`:
 
-- **Every PR runs all of `pnpm check`**. The two `code` jobs run
-  `workbench/scripts/check.sh static` (Biome, the CI verifier's tests,
-  migration checks and typecheck) and `production` (build, prerender and
-  smoke test). `pnpm typecheck` runs TypeScript 7's native compiler.
-  The tests that inspect source still use TypeScript 6's JavaScript API.
+- **Every PR runs all of `pnpm check`**. The required `check` job runs
+  `workbench/scripts/check.sh code` while the tests run. It checks Biome,
+  the CI verifier, migrations and types, builds and prerenders the app,
+  then runs the production smoke test. `pnpm typecheck` runs TypeScript
+  7's native compiler. The tests that inspect source still use TypeScript
+  6's JavaScript API.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
-  suite. One shard (`[1/1]`) runs it on one machine. To spread a larger
-  suite over more runners, list every shard in order, for example
-  `[1/2, 2/2]`. An empty shard fails the check.
+  suite in a single shard (`[1/1]`). To spread a larger suite over
+  more runners, list every shard in order, for example `[1/2, 2/2]`.
+  An empty shard fails the check. Hosted Linux runners keep temporary
+  database files in memory when there's room in `/dev/shm`.
   Each runner has its own Postgres. Each database test gets a
   fresh database. The upgrade test applies the base's migrations, fills
   the tables with sample rows, then applies the PR's migrations and checks
@@ -90,9 +92,14 @@ the ruleset: CI runs and Railway deploys the same without it.
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
   can't stop cleanly fail the PR, not the deploy.
-- **`check`** requires both code jobs, every shard and, when it applies,
-  `release-version`. Read a failure with `gh run view <id> --log-failed`.
-  Keep its name, which the ruleset requires.
+- **`check`** looks up each test job on this run and attempt through
+  GitHub's API (`workbench/scripts/jobs.mjs`). It passes only when the
+  code, production start, every shard and, when it applies, the
+  `release-version` step have passed. Read a failure with
+  `gh run view <id> --log-failed`. If the API was unavailable or a
+  shard needs a rerun, **rerun all jobs**. A partial rerun leaves some
+  results on the earlier attempt. Keep the name `check`, which the
+  ruleset requires.
 - **On a push to `main`**, `check` first looks for a passed PR
   (`workbench/scripts/reuse.mjs`). GitHub records the test merge's SHA
   on the run because the tests use a local reusable workflow. The PR
@@ -100,21 +107,27 @@ the ruleset: CI runs and Railway deploys the same without it.
   the workflow files), previous tip and head commit that GitHub tested.
   The verifier checks the run and each required job through GitHub's API.
   Each shard checks its number and total against the matrix, and the
-  verifier requires the full sequence of successful jobs. Keep job names
-  in sync with the verifier and its tests. No result comes from the PR's cache or
-  an artifact. This saves repeating a passing run, so a flaky test gets
-  one chance to fail. To force another full check, rerun the push.
+  verifier requires the full sequence of successful jobs. Keep job and
+  step names in sync with the verifier and its tests. No result comes
+  from the PR's cache or an artifact. This saves repeating a passing
+  run, so a flaky test gets one chance to fail. To force another full
+  check, rerun the push.
   A fork, an ambiguous, canceled, failed or rerun PR, a different base,
   a squash or rebase, an unavailable API or any other missing proof
   runs the whole gate again. The upgrade starts at the tip before the
   push, or the pushed commit on the first push to a new branch.
 - **`railway-apply`**, on a push, runs `railway config apply --yes` once
-  `check` passes. It's the only job with production's token, so only
-  merged code runs with it: a project token can do anything in its
-  environment, read production's secrets among it, and a job on a PR runs
-  the PR's own code. So a PR shows no preview of what it changes on
-  Railway: the human runs `railway config plan` in a checkout linked with
-  `railway link`, and an agent sees a change once it merges. Until the
+  `check` passes. To avoid loading the whole app, it caches the pinned
+  CLI and the locked Railway SDK on `main` before using the token.
+  It tests that the CLI starts and this checkout's configuration loads.
+  On a miss or a failed check it installs the full frozen dependencies
+  and the CLI. A failed copy or save can still use that install to apply.
+  A PR can't write a cache that `main` can restore. If an exact cache
+  hit keeps failing to load, bump the cache key in the workflow.
+  Only the apply step on main receives production's token. A project
+  token can read production's secrets and change anything in its
+  environment. The PR jobs run without it. To preview changes, run
+  `railway config plan` in a checkout linked with `railway link`. Until the
   repository has the `RAILWAY_TOKEN` secret ("Setting up Railway", below),
   it skips with a notice, so a new copy's pushes pass before it has a
   Railway project.
@@ -122,7 +135,7 @@ the ruleset: CI runs and Railway deploys the same without it.
   release (`README.md`, "Releases"): its version in
   `.superforge/superforge.json` is the one right after its base's, with
   its notes in `.superforge/releases/` and its line in `CHANGELOG.md`.
-  `check` waits for it. Of two PRs made side by side, the second to merge
+  It runs first in `check`. Of two PRs made side by side, the second to merge
   conflicts on the version once the first has, and after its rebase this
   checks it took the version after the first's. A copy skips it, and so
   do Dependabot's PRs.
@@ -140,6 +153,9 @@ the ruleset: CI runs and Railway deploys the same without it.
 
 **Workflow permissions** default to reading code. Only `check` also reads
 PRs and Actions runs. Only `release-tag` can push a tag.
+**Give write access only to people you trust with production.** A writer
+can edit a workflow on a branch to use a [repository secret](https://docs.github.com/en/actions/reference/security/secure-use)
+before merge. The read-only permissions limit `GITHUB_TOKEN` alone.
 Each job stops within 15 minutes. A new push to a PR's branch cancels
 the previous run. On `main`, checks can finish out of order.
 Applies queue up, one at a time. Each verifies the current tip of `main`
@@ -392,9 +408,10 @@ ruleset, from its file, and Dependabot's alerts and security fixes
    login emails**, and after, a login email links back only to a proven
    domain. Open the address: the home page loads, `/login` emails a code,
    and `get_project` shows the secret key used.
-7. **(The human)** A project token for the `production` environment (the
-   project's Settings → Tokens on Railway), set as the repository secret
-   that `railway-apply` uses:
+7. **(The human)** Check that every repository writer is trusted with
+   production ("Workflow permissions" above). Create a project token for
+   the `production` environment (the project's Settings → Tokens on
+   Railway) and set it as the repository secret that `railway-apply` uses.
 
    ```bash
    gh secret set RAILWAY_TOKEN
