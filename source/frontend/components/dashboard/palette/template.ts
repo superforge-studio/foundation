@@ -25,7 +25,8 @@ export type PaletteFrame = {
 
 /**
  * The sections as the palette lists them, each found by its name first,
- * then by its own `keywords`, then by its group's name, like "Customers".
+ * then by its phone tab's (`tab_name`), then by its own `keywords`, then by
+ * its group's name, like "Customers".
  */
 export function screensIn(
     navigation: Navigation,
@@ -36,6 +37,7 @@ export function screensIn(
             id: section.to,
             title: section.name,
             keywords: [
+                ...(section.tab_name === undefined ? [] : [section.tab_name]),
                 ...(section.keywords ?? []),
                 ...(group === undefined ? [] : [group])
             ],

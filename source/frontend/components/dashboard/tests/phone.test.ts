@@ -1,7 +1,18 @@
+import {
+    createMemoryHistory,
+    createRootRoute,
+    createRouter,
+    RouterProvider
+} from "@tanstack/react-router"
+import { FolderOpen, MessagesSquare } from "lucide-react"
+import { createElement } from "react"
+import { renderToString } from "react-dom/server"
 import { expect, test } from "vitest"
-import { isAt, phoneTabs } from "../phone"
+import { isAt, PhoneTabs, phoneTabs } from "../phone"
+import type { Section } from "../shell"
 
-// Which sections a phone's tabs hold, and which address is whose
+// Which sections a phone's tabs hold, what each is called there, and which
+// address is whose
 
 // A dashboard's sections by name, the ones marked for a phone among them
 function section(name: string, phone = false): { name: string; phone?: true } {
@@ -67,6 +78,36 @@ test("a dashboard with a single section has it alone, before More", () => {
     expect(names(phoneTabs([{ sections: [section("Overview")] }]))).toEqual([
         "Overview"
     ])
+})
+
+test("a tab shows its section's short name for a tab, and its own name without one", async () => {
+    const tabs: Section[] = [
+        {
+            to: "/admin",
+            name: "Conversations",
+            tab_name: "Chats",
+            icon: MessagesSquare
+        },
+        { to: "/admin/settings", name: "Files", icon: FolderOpen }
+    ]
+    const router = createRouter({
+        routeTree: createRootRoute({
+            component: () =>
+                createElement(PhoneTabs, {
+                    tabs,
+                    pathname: "/admin",
+                    sections: () => null,
+                    foot: () => null
+                })
+        }),
+        history: createMemoryHistory({ initialEntries: ["/"] })
+    })
+    await router.load()
+    const words = renderToString(createElement(RouterProvider, { router }))
+        .replaceAll(/<[^>]*>/g, " ")
+        .split(/\s+/)
+        .filter((word) => word !== "")
+    expect(words).toEqual(["Chats", "Files", "More"])
 })
 
 test("an address is a section's at it and under it, segment by segment", () => {

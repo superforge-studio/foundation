@@ -21,9 +21,10 @@ by a screen. A screen is what goes in its `<main>`.
 - **On a phone** (narrower than 768 pixels), no bar across the top, since
   every screen draws its own heading, and tabs along the bottom
   (`phone.tsx`): the sections marked `phone`, the first four in the
-  sidebar's order, each its icon over its name, then **More**, a sheet
-  with the business's mark, every section in its groups, and who's
-  logged in with the gear. More looks current when the address is none
+  sidebar's order, each its icon over its name, or the shorter one it
+  has for its tab (`tab_name`), then **More**, a sheet with the
+  business's mark, every section in its groups, and who's logged in with
+  the gear. More looks current when the address is none
   of the tabs'. **When no section someone sees is marked**, the tabs are
   the first three, so every dashboard has some on a phone (`phoneTabs`).
   The open Galaxy Fold, about 880 pixels wide, has the sidebar.
@@ -104,8 +105,13 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
 - **`phone: true`** marks the few sections the team opens on a phone,
   four at most: past four, a marked section is only under More. Mark
   what's used standing up, between jobs, and leave what's read at a desk
-  to More. Keep a tab's name short: on the narrowest phones, five tabs
-  leave each about 70 pixels, and a longer name is cut short.
+  to More. On the narrowest phones, 320 pixels wide, five tabs leave each
+  name 60 pixels, some nine letters, and a longer one is cut short: give
+  that section a `tab_name`.
+- **`tab_name`** is a shorter name only a section's tab on a phone shows,
+  like "Chats" for a section named Conversations. The sidebar, More and the
+  screen keep its `name`, and the palette finds it by either. A section
+  whose name fits needs none.
 - **A section's `area`** is the permission area its routes name
   (`utilities/permissions/`). `shownTo` leaves a section out of the
   sidebar for a role that can't read its area, and a group with none
@@ -128,8 +134,8 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 
 - **What it lists**, in this order: the app's own groups (`palette/app.ts`),
   then the template's **Go to**, the sections someone's role may read,
-  each found by its name, its `keywords` and its group's name, and
-  Settings, then **Results**, what the app's search finds, then what the
+  each found by its name, its `tab_name`, its `keywords` and its group's
+  name, and Settings, then **Results**, what the app's search finds, then what the
   app's own **searches** find on the server, then **You**, their account
   and Log out (`palette/template.ts`). A screen
   has no keys of its own: the palette is the one shortcut, and its name is
