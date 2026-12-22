@@ -1,6 +1,6 @@
 import { DrizzleQueryError } from "drizzle-orm/errors"
 import { describe, expect, test } from "vitest"
-import { explained } from "../errors"
+import { explained, maySendSecrets } from "../errors"
 import { logLine } from "../line"
 import { SECRET } from "../names"
 
@@ -124,7 +124,7 @@ describe("a failed query", () => {
             {
                 message: "it broke",
                 code: "23514",
-                detail: "Failing row contains (Is Friday open?, f)."
+                detail: "Key (body)=(Is Friday open?) is too short."
             }
         ),
         refused(
@@ -155,19 +155,52 @@ describe("a failed query", () => {
         }
     )
 
-    test("says none of the row Postgres quotes, when a column of it is a secret's", () => {
-        const error = refused(
-            'update "feeds" set "name" = $1 returning "id", "feed_token"',
-            ["Is Friday open?"],
-            {
-                message: "it broke",
-                code: "23514",
-                detail: "Failing row contains (Is Friday open?, plain-one)."
-            }
-        )
+    // A whole row has columns the statement never named, and one of them
+    // can be a secret's
+    test.each([
+        'update "feeds" set "name" = $1 returning "id", "feed_token"',
+        'update "feeds" set "name" = $1 where "id" = $2'
+    ])("says none of the whole row Postgres quotes: %s", (query) => {
+        const error = refused(query, ["Is Friday open?"], {
+            message: "it broke",
+            code: "23514",
+            detail: "Failing row contains (Is Friday open?, plain-one)."
+        })
         const said = logLine("error", ["A route threw", { error }])
         expect(said).toContain("Is Friday open?")
         expect(said).not.toContain("plain-one")
+    })
+
+    test("says a message it was saving without its links", () => {
+        const body = "Join at https://meet.example.com/abc-k3y, Ada"
+        const error = refused(
+            'insert into "texts" ("body", "sent", "buttons") values ($1, $2, $3)',
+            [
+                body,
+                { parts: [{ text: body }] },
+                '[{"url":"https:\\/\\/meet.example.com\\/abc-k3y"}]'
+            ],
+            {
+                message: `invalid input syntax for type json: "${body}"`,
+                code: "22P02",
+                detail: `Key (body)=(${body}) already exists.`
+            }
+        )
+        const wrapped = new Error("The run failed", { cause: error })
+        for (const text of [
+            logLine("error", ["A route threw", { error }]),
+            logLine("error", ["It failed", { error: wrapped }]),
+            logLine("warn", [`Error in step. Attempt 1 of 8. ${error.stack}`]),
+            logLine("warn", [
+                "It failed",
+                { why: JSON.stringify(error.message) }
+            ]),
+            explained(error).message,
+            explained(error).stack ?? ""
+        ]) {
+            expect(text).toContain("https://meet.example.com/[link]")
+            expect(text).not.toContain("k3y")
+        }
     })
 
     test("is explained on a trace, with Postgres's words first", () => {
@@ -175,5 +208,52 @@ describe("a failed query", () => {
         expect(name).toBe(taken.name)
         expect(message).toMatch(/^duplicate key value/)
         expect(message).toContain("ada@example.com")
+    })
+})
+
+// A statement as an error's message has it, on its own, and in JSON, once and
+// twice over
+function everyForm(statement: string) {
+    const said = `Failed query: ${statement}`
+    const inJson = JSON.stringify(said).slice(1, -1)
+    return [statement, said, inJson, JSON.stringify(inJson).slice(1, -1)]
+}
+
+describe("a statement", () => {
+    test.each([
+        // One that compares a secret in what it reads
+        'select "id", "feed_token" is not distinct from $1 from "feeds"',
+        'select "id", "feeds"."feed_token" is distinct from $1 as "changed" from "feeds"',
+        // Writes that don't name their columns
+        'insert into "feeds" values (default, $1) returning "id", "feed_token"',
+        'insert into "feeds" select "id", $1 from "users" returning "id", "feed_token"',
+        // Another query's values, in the columns the first one reads
+        'select "feed_token" from "feeds" intersect select $1::text',
+        'select "feed_token" from "feeds"\nunion all select $1',
+        'select "feed_token" from (values ($1)) as "given"',
+        'select "feed_token" from feeds_by($1)',
+        // Lines of its own
+        'select "id"\nfrom "feeds"\nwhere "feed_token" is not distinct from $1',
+        "select id\nfrom\nauth.sessions\nwhere id = $1",
+        "select id from feeds where\nfeed_token = $1"
+    ])("could be sent a secret: %s", (statement) => {
+        for (const form of everyForm(statement)) {
+            expect(maySendSecrets(form)).toBe(true)
+        }
+    })
+
+    test.each([
+        'select "id", "feeds"."feed_token" from "feeds" where "feeds"."name" = $1',
+        'select "id", "feed_token" as "kept" from "feeds" where "id" = $1 for update',
+        'select distinct "feed_token" from "feeds" where "name" = $1',
+        'select "id", "feed_token"\nfrom "feeds"\nwhere "name" = $1',
+        'insert into "feeds" ("name") values ($1) returning "id", "feed_token"',
+        'update "feeds" set "name" = $1 returning "id", "feed_token"',
+        'delete from "feeds" where "name" = $1 returning "feed_token"',
+        'insert into "texts" ("id", "body", "via_token", "has_password") values (default, $1, $2, default)'
+    ])("couldn't be sent one: %s", (statement) => {
+        for (const form of everyForm(statement)) {
+            expect(maySendSecrets(form)).toBe(false)
+        }
     })
 })

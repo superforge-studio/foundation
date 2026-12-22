@@ -1,3 +1,4 @@
+import { withoutLinks } from "./links.ts"
 import { isSecretName, SECRET } from "./names.ts"
 import { hasSixDigits, isAboutACode, withoutSixDigits } from "./numbers.ts"
 import { scrubText } from "./secrets.ts"
@@ -45,7 +46,7 @@ const STATEMENT_AT_MOST = 16 * 1024
 export function mayHoldSecrets(statement: string) {
     return (
         statement.length > STATEMENT_AT_MOST ||
-        (statement.match(/\w+/g) ?? []).some(
+        (onOneLine(statement).match(/\w+/g) ?? []).some(
             (word) =>
                 SECRET_SCHEMAS.has(word) ||
                 SECRET_COLUMNS.has(word) ||
@@ -63,27 +64,48 @@ export function mayHoldSecrets(statement: string) {
 export function maySendSecrets(statement: string) {
     return (
         statement.length > STATEMENT_AT_MOST ||
-        mayHoldSecrets(withoutReadColumns(statement))
+        mayHoldSecrets(withoutReadColumns(onOneLine(statement)))
     )
 }
 
-// The columns a query reads, up to its table's name, and a list of columns
-// to its end. Only their names, quoted or not, since an expression can be
-// sent a value
-const READ = /^(?:Failed query: )?select [\w"\\., ]+? from /
-const COLUMNS = /^[\w"\\., ]*$/
-const RETURNING = " returning "
+// A statement on one line, as it was before JSON escaped it, however many
+// times: `\n` before a word would be read as a part of it
+function onOneLine(statement: string) {
+    return statement
+        .replace(/\\{1,20}"/g, '"')
+        .replace(/(?:\\{1,20}[nrt]|\s){1,1000}/g, " ")
+}
 
-// A statement without the columns it only reads, a query's and what a write
-// answers with: a list with anything but names in it stays
+// A list of columns, by name alone, quoted or not, since anything else in
+// one, like `"key" is not distinct from $1`, can be sent a value
+const COLUMN = String.raw`[\w".]+(?: as [\w"]+)?`
+const COLUMNS = `${COLUMN}(?:, ${COLUMN})*`
+
+// What a query reads, up to its table, which a list of values or a
+// function's answer isn't, and what a write answers with
+const READ = new RegExp(
+    `^(?:Failed query: )?select (?:distinct )?${COLUMNS} from (?=[\\w".]+(?: |$))`
+)
+const ANSWERED = new RegExp(` returning ${COLUMNS} ?$`)
+
+// A write that names each column it's sent a value for
+const NAMES_COLUMNS =
+    /^(?:Failed query: )?(?:insert into [\w".]+ \(|update |delete from )/
+
+// What puts one query's rows with another's, whose values are then for the
+// columns the first one reads
+const JOINS_ROWS = /\b(?:union|intersect|except)\b/
+
+// A statement without the columns it only reads, wherever it's certain that
+// it does
 function withoutReadColumns(statement: string) {
-    const returning = statement.lastIndexOf(RETURNING)
-    const written =
-        returning !== -1 &&
-        COLUMNS.test(statement.slice(returning + RETURNING.length))
-            ? statement.slice(0, returning)
-            : statement
-    return written.replace(READ, "")
+    if (NAMES_COLUMNS.test(statement)) {
+        return statement.replace(ANSWERED, "")
+    } else {
+        return JOINS_ROWS.test(statement)
+            ? statement
+            : statement.replace(READ, "")
+    }
 }
 
 // A failed query in a text, as its message says it: the statement, then
@@ -92,11 +114,24 @@ const FAILED_QUERY = "Failed query: "
 const VALUES = /(?:\n|\\n)params: /g
 
 /**
- * `text` with its secrets replaced, a failed query's values among them:
- * from the first statement that may hold one, what's after `params:` goes
- * whole, since a value can hold a line of its own.
+ * `text` with its secrets replaced, a failed query's values among them, and
+ * each link in the values it keeps cut to its site (./links.ts), since a
+ * message being saved is one of them.
  */
 export function scrub(text: string) {
+    const kept = withoutSecrets(text)
+    const statement = kept.indexOf(FAILED_QUERY)
+    VALUES.lastIndex = statement
+    if (statement === -1 || VALUES.exec(kept) === null) {
+        return kept
+    }
+    const values = VALUES.lastIndex
+    return `${kept.slice(0, values)}${withoutLinks(kept.slice(values))}`
+}
+
+// From the first statement that may be sent a secret, what's after
+// `params:` goes whole, since a value can hold a line of its own
+function withoutSecrets(text: string) {
     let statement = text.indexOf(FAILED_QUERY)
     VALUES.lastIndex = statement
     while (statement !== -1) {
@@ -171,8 +206,10 @@ const POSTGRES_FIELDS = [
     "constraint"
 ]
 
-// The two of them that quote the row
+// The two of them that quote the row, and how one starts that quotes all of
+// it, with columns the statement never named, whichever they are
 const QUOTING_FIELDS = ["detail", "where"]
+const WHOLE_ROW = "Failing row contains"
 
 export function isPostgresError(error: Error) {
     return "severity" in error && "routine" in error && "code" in error
@@ -180,7 +217,7 @@ export function isPostgresError(error: Error) {
 
 /**
  * What Postgres said, field by field, without what it quotes of a row that
- * may hold a secret.
+ * may hold a secret, or a link's way in.
  */
 export function postgresFields(error: Error, hidden: boolean) {
     const said = new Map<string, unknown>(Object.entries(error))
@@ -193,9 +230,15 @@ export function postgresFields(error: Error, hidden: boolean) {
             (name) => said.get(name) !== undefined && said.get(name) !== null
         ).map((name) => [
             name,
-            secret && QUOTING_FIELDS.includes(name) ? SECRET : said.get(name)
+            QUOTING_FIELDS.includes(name)
+                ? quotedRow(String(said.get(name)), secret)
+                : said.get(name)
         ])
     )
+}
+
+function quotedRow(said: string, secret: boolean) {
+    return secret || said.startsWith(WHOLE_ROW) ? SECRET : withoutLinks(said)
 }
 
 /**
@@ -220,7 +263,7 @@ export function saidByPostgres(error: FailedQuery) {
             ? message
             : `${message.slice(0, quoted)}${SECRET}${after}`
     } else {
-        return messageOf(said)
+        return withoutLinks(messageOf(said))
     }
 }
 

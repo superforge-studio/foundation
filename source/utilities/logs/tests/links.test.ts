@@ -18,7 +18,12 @@ test.each([
         '{"uri":"https://api.twilio.com/2010-04-01/x.mp3","code":20404}',
         '{"uri":"https://api.twilio.com/[link]","code":20404}'
     ],
-    ["https://example.com?key=1", "https://example.com/[link]"]
+    ["https://example.com?key=1", "https://example.com/[link]"],
+    ["https://example.com/o'brien-k3y now", "https://example.com/[link] now"],
+    [
+        String.raw`{"url":"https:\/\/meet.example.com\/k3y","to":"Ada"}`,
+        String.raw`{"url":"https:\/\/meet.example.com/[link]","to":"Ada"}`
+    ]
 ])("cuts the links of %s", (text, without) => {
     expect(withoutLinks(text)).toBe(without)
 })
@@ -30,8 +35,10 @@ test("leaves what isn't a link", () => {
 })
 
 test("reads a long text of almost-links at once", () => {
-    const text = "a-".repeat(20_000) + "a.".repeat(20_000)
-    const started = performance.now()
-    withoutLinks(text)
-    expect(performance.now() - started).toBeLessThan(500)
+    for (const part of ["a-", "a.", "https:", "https://a", "\\", "a.com\\"]) {
+        const text = part.repeat(20_000)
+        const started = performance.now()
+        withoutLinks(text)
+        expect(performance.now() - started).toBeLessThan(500)
+    }
 })

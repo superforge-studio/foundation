@@ -71,7 +71,11 @@ describe("a text made to be slow takes no longer than any other", () => {
         "Failed query: ",
         "Failed query: \nparams: ",
         "Failed query: select a, ",
-        " returning a, "
+        " returning a, ",
+        "Failed query: insert into a (\\n\\nparams: ",
+        "Failed query: a\nparams: https://a.",
+        "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c-",
+        "AC0"
     ])("%j", (part) => {
         const text = many(part)
         expect(milliseconds(() => scrub(text))).toBeLessThan(1000)

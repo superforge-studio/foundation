@@ -1189,12 +1189,14 @@ statement names a table that keeps secrets, or writes or looks by a column
 that does. A column that says whether starts with `has_`, `is_` or `via_`,
 so `via_token` isn't taken for a token. It can't tell a secret with neither
 name nor shape: a link someone wrote in a message can let in whoever has
-it, so what sends one logs its words with `withoutLinks()`
-(`source/utilities/logs/links.ts`). **An app's own go in `source/utilities/logs/app.ts`**
-the day they're added: the parameter of a link that opens someone's own
-page, a column, the path of a private feed. A pattern there runs on what
-anyone sends, so nothing in it repeats without a bound: `\s{0,8}`, never
-`\s*`, inside a lookbehind or before something that may not come.
+it, so a failed query's values have each link cut to its site, and what
+sends a message logs its words with `withoutLinks()`
+(`source/utilities/logs/links.ts`), which does the same. **An app's own go
+in `source/utilities/logs/app.ts`** the day they're added: the parameter of
+a link that opens someone's own page, a column, the path of a private feed.
+A pattern there runs on what anyone sends, so nothing in it repeats without
+a bound: `\s{0,8}`, never `\s*`, inside a lookbehind or before something
+that may not come.
 
 **Log what failed, was refused, was tried again or was skipped, in full,
 and what worked in a line**, with IDs. Long values are cut, at 2,000

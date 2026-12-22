@@ -219,6 +219,9 @@ const SHAPES: readonly RegExp[] = [
     /(?<=^|[^\w-]|\\[nrtbf])eyJ[\w-]+\.[\w-]+\.[\w-]*/g,
     // A SHA-256, as a token's hash is kept
     /(?<=^|[^\w-]|\\[nrtbf])[0-9a-f]{64}(?![\w-])/gi,
+    // A Twilio account's ID, which makes a recording's address, open to
+    // whoever has it, out of the recording's own ID, which stays
+    /(?<![A-Za-z0-9])AC[0-9a-f]{32}(?![0-9a-f])/g,
     // Base64 with its padding, as long as a key's
     /(?<![\w+/])[\w+/]{40,}={1,2}(?![\w=])/g,
     ...APP_SECRET_SHAPES.map(
@@ -226,10 +229,10 @@ const SHAPES: readonly RegExp[] = [
     )
 ]
 
-// An ID that says which one something is, and opens nothing: the one the
-// database gives a record, on its own or after its kind, and the ones other
-// services give a text, a call or a recording (Twilio's), and an event
-// (Stripe's and Zernio's, and Standard Webhooks' for each delivery). A
+// An ID that says which one something is, and opens nothing by itself: the
+// one the database gives a record, on its own or after its kind, and the
+// ones other services give a text, a call or a recording (Twilio's), and an
+// event (Stripe's and Zernio's, and Standard Webhooks' for each delivery). A
 // workflow's run is named for one (backend/workflows/queue.ts). An ID that
 // does open something, like a booking's that cancels it, is never here
 const PLAIN_ID =
@@ -243,12 +246,30 @@ function withoutShapes(text: string) {
     return SHAPES.reduce(
         (kept, shape) => kept.replace(shape, SECRET),
         text
-    ).replace(RANDOM_RUN, (run) => {
-        // A record's ID, or a workflow's run's, which is named for one, is
-        // how it's followed from line to line
-        const besides = run.replaceAll(PLAIN_ID, "")
-        return besides.length >= 40 && looksRandom(besides) ? SECRET : run
-    })
+    ).replace(RANDOM_RUN, (run) => (holdsToken(run) ? SECRET : run))
+}
+
+// Whether a long run has a token in it, besides the IDs: a record's ID, or
+// a workflow's run's, which is named for one, is how it's followed from line
+// to line. A shorter one beside an ID counts too, but not the words or the
+// date a run is named with, which have a dash every few characters
+function holdsToken(run: string) {
+    const besides = run.split(PLAIN_ID)
+    const joined = besides.join("")
+    return (
+        (joined.length >= 40 && looksRandom(joined)) ||
+        besides.some(
+            (part) =>
+                part.length >= 20 &&
+                /\d/.test(part) &&
+                separatorsIn(part) <= part.length / 8 &&
+                looksRandom(part)
+        )
+    )
+}
+
+function separatorsIn(run: string) {
+    return run.replace(/[^_-]/g, "").length
 }
 
 // Whether a run of letters, digits, `-` and `_` looks drawn at random, as
@@ -256,14 +277,14 @@ function withoutShapes(text: string) {
 // small letters and digits with hardly a separator, or changes between
 // them nearly every other character
 function looksRandom(run: string) {
-    const separators = run.replace(/[^_-]/g, "").length
     const mixed = /[a-z]/.test(run) && /[A-Z]/.test(run) && /\d/.test(run)
     const changes = [...run].filter(
         (character, index) =>
             index > 0 && kindOf(character) !== kindOf(run[index - 1] ?? "")
     ).length
     return (
-        (mixed && separators <= run.length / 8) || changes >= run.length * 0.4
+        (mixed && separatorsIn(run) <= run.length / 8) ||
+        changes >= run.length * 0.4
     )
 }
 

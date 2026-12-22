@@ -11,6 +11,7 @@ import {
     scrubbedTo,
     stackOf
 } from "./errors.ts"
+import { withoutLinks } from "./links.ts"
 import {
     isSecretName,
     isSecretParameter,
@@ -312,7 +313,7 @@ function copiedError(error: Error, reading: Reading): unknown {
             query: error.query.slice(0, TEXT_AT_MOST),
             params: maySendSecrets(error.query)
                 ? SECRET
-                : copied(error.params, reading),
+                : withoutLinksIn(copied(error.params, reading)),
             stack: stackOf(error, work)
         }
     }
@@ -328,5 +329,24 @@ function copiedError(error: Error, reading: Reading): unknown {
         ...(error.cause === undefined
             ? {}
             : { cause: copied(error.cause, reading) })
+    }
+}
+
+// What a failed query was sent, once it's plain, with each link in it cut to
+// its site: a message being saved is one of its values
+function withoutLinksIn(value: unknown): unknown {
+    if (typeof value === "string") {
+        return withoutLinks(value)
+    } else if (Array.isArray(value)) {
+        return value.map(withoutLinksIn)
+    } else if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(
+            Object.entries(value).map(([name, held]) => [
+                withoutLinks(name),
+                withoutLinksIn(held)
+            ])
+        )
+    } else {
+        return value
     }
 }
