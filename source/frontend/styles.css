@@ -174,6 +174,52 @@
     select:not(:disabled) {
         cursor: pointer;
     }
+    select {
+        --select-space: --spacing(2.5);
+        padding-inline: var(--select-space);
+    }
+}
+
+/*
+ * Dropdowns: every `<select>` gets its arrow here, since a browser pins its
+ * own a few pixels from the right edge, whatever the padding. The arrow is
+ * as far from the right as the text is from the left, `--select-space`, an
+ * `Input`'s `px-2.5` unless a select sets its own
+ * (`[--select-space:--spacing(1.5)]`, or `0px`, with its unit), and long
+ * text ends in an ellipsis before it. Outside any layer, so a `px-`, `pl-`
+ * or `pr-` class does nothing on a select, and never puts its text under
+ * the arrow. It's still the browser's own select, so the keyboard and a
+ * phone's picker work as ever. The arrow is two strokes in the text's
+ * color, which an SVG here couldn't take. A list (`multiple`, `size`) has
+ * no arrow, and `appearance-none` says a select draws its own. High
+ * contrast and Chrome's autofill take background images away, so a select
+ * keeps the browser's arrow there.
+ */
+@media (forced-colors: none) {
+    select:not([multiple], [size], .appearance-none, :autofill) {
+        appearance: none;
+        padding-right: calc(var(--select-space) + --spacing(4));
+        padding-left: var(--select-space);
+        text-overflow: ellipsis;
+        background-image:
+            linear-gradient(
+                45deg,
+                transparent 36%,
+                currentColor 44% 56%,
+                transparent 64%
+            ),
+            linear-gradient(
+                -45deg,
+                transparent 36%,
+                currentColor 44% 56%,
+                transparent 64%
+            );
+        background-position:
+            right calc(var(--select-space) + --spacing(1.25)) center,
+            right var(--select-space) center;
+        background-size: --spacing(1.25) --spacing(1.25);
+        background-repeat: no-repeat;
+    }
 }
 
 /*
