@@ -127,10 +127,26 @@ runs at once, and running as root.
   folder's inode, so that folder's `postmaster.pid` has to name it, or,
   with the folder deleted, its header has to be Postgres's. The checkout's
   own is left for Postgres, which clears it as it recovers.
+- **`semaphores.ts`** clears the semaphores killed servers left on a Mac, at
+  the same moment (`clearSemaphores`). Each server holds 612, in 36 sets of
+  17. A set goes only when it's a Postgres's, by the mark Postgres leaves in
+  its last semaphore; when the server that made it was a checkout's
+  (`noted.ts`); and when that server is gone with everything it started,
+  which nothing being attached to its shared memory shows. Any other is
+  left. A set that's dead can't come back into use, since a server that
+  starts never takes on an old one, so it doesn't matter what starts
+  meanwhile. Its header says why each of these holds.
+- **`noted.ts`** is how it knows a server was a checkout's once its folder
+  is deleted. Each start notes its server's process and its data folder's
+  inode in `~/Library/Caches/superforge-postgres/`, a small file each that
+  every checkout and project with this setup shares, deleted once that
+  server has left nothing. One that isn't noted, like an earlier release's,
+  counts while its folder is still there to say so. Deleting the notes is
+  safe: what they'd have cleared is then left until the Mac restarts.
 
 It stops on `pnpm database:stop`, when the watch stops it, or when the
 computer restarts, and keeps its data each time. What drives it, the
-scripts in `package.json` and one command of its own:
+scripts in `package.json` and some commands of its own:
 
 | Script                                       | What it runs                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -142,6 +158,12 @@ scripts in `package.json` and one command of its own:
 | `pnpm database:reset`                        | `server.ts reset`: stops it, deletes its data, and migrates a new one on the same port     |
 | `pnpm database:stop`                         | `server.ts stop`                                                                           |
 | `node source/database/local/server.ts start` | Starts it and nothing else, and prints what went wrong when it can't                       |
+
+On a Mac, `node source/database/local/server.ts semaphores` lists every
+Postgres's semaphores, by the server that made them: the ones the next
+start would clear, and the ones it would leave, with why. It removes none.
+`semaphores clear <process number>...` clears the ones it lists as cleared
+for the servers named, and refuses the rest.
 
 `pnpm database:migrate` isn't one of them: it's production's, on
 `DATABASE_URL`. A reset leaves `.storage/` as it was.
