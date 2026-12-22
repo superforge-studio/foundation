@@ -11,8 +11,9 @@ import { type PageVisit, recordEvents, recordVisit } from "../record"
 import { BY_PEOPLE, byPeopleOrOpen } from "../robots"
 
 // Which visits are a robot's (robots.ts): under a second, with nothing a
-// person does, or on a screen only a robot has, kept like anyone's and left out of what reports count, in a
-// database of the test's own
+// person does, on a screen only a robot has, or of pages nobody ever saw,
+// kept like anyone's and left out of what reports count, in a database of
+// the test's own
 
 const CHROME =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -49,9 +50,10 @@ function testsNow() {
 function event(
     name: string,
     ago: number,
-    properties: PageEvent["properties"] = {}
+    properties: PageEvent["properties"] = {},
+    path = "/"
 ): PageEvent {
-    return { name, at: testsNow() - ago, path: "/", properties }
+    return { name, at: testsNow() - ago, path, properties }
 }
 
 // A batch of one visitor's, each visitor's own by `visitor`
@@ -368,6 +370,191 @@ test("a form and a page's batch at once don't wait for each other", async () => 
     expect(await robotOf(context, visitor)).toBe(false)
 })
 
+// Eight seconds on a page that was never on screen, scrolled and clicked
+// all the same
+function unseen(): PageEvent[] {
+    return [
+        event("view", 8 * SECOND, { screen: "1920x1080" }),
+        event("click", 5 * SECOND, { target: "a" }),
+        event("leave", 0, { visible_ms: 0, scroll: 100 })
+    ]
+}
+
+test("a visit whose pages were left without ever being on screen is a robot's, whatever it did", async () => {
+    const context = await setup()
+    const clicked = await visitOf(context, unseen())
+    const two_pages = await visitOf(context, [
+        event("view", 9 * SECOND),
+        event("leave", 5 * SECOND, { visible_ms: 0 }),
+        event("view", 5 * SECOND, {}, "/pricing"),
+        event("leave", 0, { visible_ms: 0 }, "/pricing")
+    ])
+    expect(await robotOf(context, clicked)).toBe(true)
+    expect(await robotOf(context, two_pages)).toBe(true)
+
+    // Closed hours after, which the server marks `late`
+    const closed_late = await visitOf(context, [
+        event("view", 3 * 60 * MINUTE),
+        event("click", 3 * 60 * MINUTE - 5 * SECOND)
+    ])
+    expect(await robotOf(context, closed_late)).toBe(false)
+    await recordVisit(
+        context,
+        batch(closed_late, [event("leave", 0, { visible_ms: 0 })])
+    )
+    expect(await robotOf(context, closed_late)).toBe(true)
+})
+
+test("a tab opened behind another counts once someone looks at it", async () => {
+    const context = await setup()
+    const looked_at = await visitOf(context, [
+        event("view", 10 * MINUTE),
+        event("leave", 0, { visible_ms: 4 * SECOND })
+    ])
+    expect(await robotOf(context, looked_at)).toBe(false)
+    // Left unseen, then come back to
+    const visitor = await visitOf(context, [
+        event("view", 10 * MINUTE),
+        event("leave", 5 * MINUTE, { visible_ms: 0 })
+    ])
+    expect(await robotOf(context, visitor)).toBe(true)
+    await recordVisit(
+        context,
+        batch(visitor, [event("leave", 0, { visible_ms: 4 * SECOND })])
+    )
+    expect(await robotOf(context, visitor)).toBe(false)
+})
+
+test("a tab closed unseen behind the one someone's on leaves their visit a person's", async () => {
+    const context = await setup()
+    const visitor = await visitOf(context, [
+        event("view", MINUTE),
+        event("view", 40 * SECOND, {}, "/pricing"),
+        event("leave", 30 * SECOND, { visible_ms: 0 }, "/pricing")
+    ])
+    expect(await robotOf(context, visitor)).toBe(false)
+    await recordVisit(
+        context,
+        batch(visitor, [event("leave", 0, { visible_ms: MINUTE })])
+    )
+    expect(await robotOf(context, visitor)).toBe(false)
+})
+
+test("the same page open twice, one closed unseen, leaves the visit a person's", async () => {
+    const context = await setup()
+    // One read and clicked on, the other opened behind it and closed. The
+    // one they read may never say it was left, or say so in a later visit
+    const visitor = await visitOf(context, [
+        event("view", 5 * MINUTE),
+        event("view", 4 * MINUTE),
+        event("leave", 3 * MINUTE, { visible_ms: 0 }),
+        event("click", 30 * SECOND)
+    ])
+    expect(await robotOf(context, visitor)).toBe(false)
+    // Closed unseen as well, so nobody saw either
+    await recordVisit(
+        context,
+        batch(visitor, [event("leave", 0, { visible_ms: 0 })])
+    )
+    expect(await robotOf(context, visitor)).toBe(true)
+})
+
+test("a page not left yet, viewed or only clicked on, may be one someone sees", async () => {
+    const context = await setup()
+    // Sent on to another page at once, in the same millisecond
+    const sent_on = await visitOf(context, [
+        event("view", 20 * SECOND),
+        event("leave", 20 * SECOND, { visible_ms: 0 }),
+        event("view", 20 * SECOND, {}, "/pricing"),
+        event("click", 5 * SECOND, {}, "/pricing")
+    ])
+    expect(await robotOf(context, sent_on)).toBe(false)
+    // A page viewed in the visit before and read since, clicked on in this
+    // one, with a tab opened behind it and closed unseen
+    const read_long = await visitOf(context, [
+        event("view", 50 * MINUTE, {}, "/guide"),
+        event("click", 10 * MINUTE, {}, "/guide"),
+        event("view", 9 * MINUTE),
+        event("leave", 8 * MINUTE, { visible_ms: 0 })
+    ])
+    const marks = await context.database
+        .select({ robot: analytics_visits.robot })
+        .from(analytics_visits)
+        .where(
+            sql`${analytics_visits.visitor_id} = ${read_long} and ${analytics_visits.clicks} = 1`
+        )
+    expect(marks).toEqual([{ robot: false }])
+})
+
+test("a leave that doesn't say how long its page was on screen says nothing", async () => {
+    const context = await setup()
+    const says: PageEvent["properties"][] = [
+        {},
+        { visible_ms: null },
+        { visible_ms: "0" },
+        { visible_ms: false },
+        // On screen while the computer's clock was set back
+        { visible_ms: -1500 }
+    ]
+    for (const properties of says) {
+        const visitor = await visitOf(context, [
+            event("view", 8 * SECOND),
+            event("leave", 0, properties)
+        ])
+        expect(
+            await robotOf(context, visitor),
+            JSON.stringify(properties)
+        ).toBe(false)
+    }
+    // Nor does another page's that says it wasn't
+    const one_of_two = await visitOf(context, [
+        event("view", 9 * SECOND),
+        event("leave", 5 * SECOND),
+        event("view", 5 * SECOND, {}, "/pricing"),
+        event("leave", 0, { visible_ms: 0 }, "/pricing")
+    ])
+    expect(await robotOf(context, one_of_two)).toBe(false)
+})
+
+test("a visit nobody saw is a person's with any sign of one, on it or later", async () => {
+    const context = await setup()
+    const [user] = await context.database
+        .insert(users)
+        .values({ slug: "ada", email: "ada@example.com" })
+        .returning({ id: users.id })
+    if (user === undefined) {
+        throw new Error("The user wasn't made")
+    }
+    const started_a_form = await visitOf(context, [
+        ...unseen(),
+        event("form-started", 1)
+    ])
+    const logged_in = await visitOf(context, unseen(), { user_id: user.id })
+    const teams = await visitOf(context, unseen(), { team_browser: true })
+    expect(await robotOf(context, started_a_form)).toBe(false)
+    expect(await robotOf(context, logged_in)).toBe(false)
+    expect(await robotOf(context, teams)).toBe(false)
+
+    // The server says something happened in its browser
+    const sent_a_form = await visitOf(context, unseen())
+    const other = await visitOf(context, unseen())
+    expect(await robotOf(context, sent_a_form)).toBe(true)
+    await recordEvents(context.database, [
+        { name: "form-submitted", visitor_id: sent_a_form }
+    ])
+    expect(await robotOf(context, sent_a_form)).toBe(false)
+    expect(await robotOf(context, other)).toBe(true)
+
+    // One of the team logs in on it
+    const logs_in = await visitOf(context, unseen())
+    expect(await robotOf(context, logs_in)).toBe(true)
+    await recordVisit(
+        context,
+        batch(logs_in, [event("view", 0)], { user_id: user.id })
+    )
+    expect(await robotOf(context, logs_in)).toBe(false)
+})
+
 test("the job leaves alone a visit with some of its events gone", async () => {
     const context = await setup()
     const visitor = await visitOf(context, [
@@ -428,6 +615,7 @@ test("the job marks and unmarks what the rule would, and its dry run counts only
         ...read("800x600"),
         event("form-started", 1)
     ])
+    const never_seen = await visitOf(context, unseen())
     const pruned = await visitOf(context, read("800x600"))
     // As kept before the rule was what it is, with one marked that isn't a
     // robot's, and one whose events are gone
@@ -446,14 +634,14 @@ test("the job marks and unmarks what the rule would, and its dry run counts only
     }
     expect(await prepared.data.plan(context.database)).toEqual({
         summary:
-            "Visits that would be newly marked a robot's, and left out of reports: 3. Visits marked now that would be unmarked, and counted again: 1. None would be deleted.",
-        changes: 4
+            "Visits that would be newly marked a robot's, and left out of reports: 4. Visits marked now that would be unmarked, and counted again: 1. None would be deleted.",
+        changes: 5
     })
     // Which changed nothing
     expect(await robotOf(context, small)).toBe(false)
 
     const first = await markRobotVisits(context.database, null)
-    expect(first).toMatchObject({ checked: 6, marked: 3, unmarked: 1 })
+    expect(first).toMatchObject({ checked: 7, marked: 4, unmarked: 1 })
     expect(await markRobotVisits(context.database, first.last_id)).toEqual({
         checked: 0,
         marked: 0,
@@ -463,6 +651,7 @@ test("the job marks and unmarks what the rule would, and its dry run counts only
     expect(await robotOf(context, robot)).toBe(true)
     expect(await robotOf(context, small)).toBe(true)
     expect(await robotOf(context, iphone)).toBe(true)
+    expect(await robotOf(context, never_seen)).toBe(true)
     expect(await robotOf(context, person)).toBe(false)
     expect(await robotOf(context, started_a_form)).toBe(false)
     expect(await robotOf(context, pruned)).toBe(false)

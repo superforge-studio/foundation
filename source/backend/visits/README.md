@@ -169,7 +169,7 @@ whatever order they arrived in:
 | `started_at`, `ended_at`                                              | Its first event and its last, late ones aside. How long it lasted is `ended_at - started_at`                       |
 | `views`, `clicks`                                                     | How many pages it viewed, and links and buttons it clicked                                                         |
 | `bounced`                                                             | One page viewed at most, and nothing clicked                                                                       |
-| `robot`                                                               | A robot's, by what it did or its screen, which every report leaves out ("Robots", below)                           |
+| `robot`                                                               | A robot's, by what it did, its screen or nobody seeing it, which every report leaves out ("Robots", below)         |
 | `landing_path`, `exit_path`                                           | The first page it viewed, and the last                                                                             |
 | `referrer`                                                            | The other site's hostname, as the landing said                                                                     |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` | The campaign in the landing's address                                                                              |
@@ -242,8 +242,11 @@ whatever the page sends as it loads, and is gone in a fraction of a
 second, never sending a `leave`. Counted, a few of those a day turn a
 small site's visits, bounces and time on the site into noise. Another
 stays for a few seconds and clicks something, on a screen no real visitor
-is expected to have. **A visit is a robot's when it was gone at once, or
-its screen is a robot's** (`robots.ts`), and never for where it came from.
+is expected to have. And an ad platform's reviewer opens an ad's page where
+nobody can see it, runs its script, may scroll and click, and leaves, which
+can be more of an ad's visits than its people's. **A visit is a robot's
+when it was gone at once, its screen is a robot's, or nobody ever saw it**
+(`robots.ts`), and never for where it came from.
 
 **Gone at once** is under a second, with nothing in it a person's:
 
@@ -271,7 +274,33 @@ page that was never seen, or never left, has none.
   may say its size in real pixels.
 
 A visit whose pages say different screens is a robot's only when every one
-is. And its screen never marks a visit with **any sign of a real person**:
+is.
+
+**Nobody ever saw it** when every page it viewed or clicked on was left, and
+every `leave` says a `visible_ms` of exactly 0, which a page says when it was
+never on screen, or for less than a millisecond
+(`frontend/visitors/README.md`). Whatever else
+happened on it, time passing, a scroll or a click, nobody was looking. It's
+only what the pages say outright:
+
+- **A page not left yet says nothing**, since someone may be looking at it:
+  the tab a person is reading, with another opened behind it and closed
+  unseen, or the page they were sent on to at once. So it takes a `leave`
+  for each `view`, the same page open in two tabs among them, and for each
+  page clicked on. One slips by: a tab left open from an earlier visit and
+  closed unseen, while the same page is being read, stands in for it until
+  the page being read is left.
+- **A tab opened behind another and looked at later is a person's**: its
+  `leave` has the time it was on screen. One closed without a look isn't
+  counted, whoever opened it: nobody saw the site.
+- **A `leave` that doesn't say says nothing**: one with no `visible_ms`, or
+  one that isn't a number. One below 0 was on screen, as the computer's
+  clock was set back.
+- **An app that opens pages inside itself and always calls them hidden**
+  would have its people marked, but for the signs below.
+
+A robot's screen, or nobody seeing it, never marks a visit with **any sign
+of a real person**:
 
 - someone logged in on it, or one of the team ever on its browser (`team`);
 - an event of the app's own a person does (`track()`), like
@@ -284,9 +313,11 @@ is. And its screen never marks a visit with **any sign of a real person**:
 
 A click alone is no such sign, since these robots click. Nor is an event
 of the app's own that only brings a visitor, listed in `app.ts`'s
-`APP_ARRIVAL_EVENTS`. A visit marked for its screen is unmarked as soon as
-a sign comes, whether in its page's next batch, from the server or by a
-login (`judgeVisitsAgain`, `summarize.ts`).
+`APP_ARRIVAL_EVENTS`. A visit marked for its screen, or as one nobody saw,
+is unmarked as a sign comes, whether in its page's next batch, from the
+server or by a login (`judgeVisitsAgain`, `summarize.ts`). One that comes
+in the very moment a visit is being marked can be missed, and the visitor's
+next batch, or `find-robot-visits`, puts it right.
 
 - **It's decided as a visit is counted, never as it's kept.** A robot's
   events are kept as anyone's, and its visit with them, marked `robot`,
@@ -297,7 +328,7 @@ login (`judgeVisitsAgain`, `summarize.ts`).
   bounces, time on the site and funnels alike, and for a report over the
   events of the visits. A report that shows how much the site is hit by
   robots counts `BY_ROBOTS` in the same window, beside the people.
-- **A visit still open reads as a robot's until its `leave` comes**, since
+- **A visit still open reads as gone at once until its `leave` comes**, since
   a person still on the first page has sent only its `view`. As the page
   is left, the `leave` arrives, the visit is worked out again and it
   counts. A report of a window that's over is right once its pages are
