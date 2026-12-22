@@ -38,20 +38,27 @@ const UNMARKED_TABS = 3
 /**
  * A phone's tabs, in the sidebar's order: the sections marked `phone`, the
  * first four of them, or, when none of those shown is marked, the first
- * three, so a dashboard that marks nothing still has some. Given the
+ * three, so a dashboard that marks nothing still has some. One marked
+ * `"if-room"`, as the Overview is, is a tab only while the others leave it
+ * a place, so it never takes one from a section the app chose. Given the
  * sections someone's role may read (`shownTo`), so a marked section they
  * can't see leaves its place to the next.
  */
-export function phoneTabs<Shown extends { phone?: true }>(
+export function phoneTabs<Shown extends { phone?: true | "if-room" }>(
     navigation: readonly { group?: string; sections: readonly Shown[] }[]
 ): readonly Shown[] {
     const sections = navigation.flatMap((group) => group.sections)
     const marked = sections.filter((section) => section.phone === true)
-    if (marked.length > 0) {
-        return marked.slice(0, MOST_TABS)
-    } else {
+    if (marked.length === 0) {
         return sections.slice(0, UNMARKED_TABS)
     }
+    const tabs = new Set(
+        [
+            ...marked,
+            ...sections.filter((section) => section.phone === "if-room")
+        ].slice(0, MOST_TABS)
+    )
+    return sections.filter((section) => tabs.has(section))
 }
 
 /**
