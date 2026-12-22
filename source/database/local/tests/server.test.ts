@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import {
     existsSync,
     mkdtempSync,
@@ -9,10 +9,13 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createInterface } from "node:readline"
+import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import pg from "pg"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { localDirectory } from "../index"
 
 // Starting, stopping and killing a real Postgres (server.ts): one of this
 // file's own, in a folder that stands in for a checkout, since every other
@@ -20,6 +23,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 const run = promisify(execFile)
 const SERVER = fileURLToPath(new URL("../server.ts", import.meta.url))
+const DEV_SERVER = fileURLToPath(
+    new URL("./support/dev-server.ts", import.meta.url)
+)
 
 let checkout = ""
 
@@ -29,6 +35,8 @@ beforeAll(() => {
 
 afterAll(async () => {
     await server("stop")
+    // Beside the checkout when this is root
+    rmSync(localDirectory(checkout), { recursive: true, force: true })
     rmSync(checkout, { recursive: true, force: true })
 }, 60_000)
 
@@ -41,7 +49,7 @@ async function server(...command: string[]) {
     return stdout.trim()
 }
 
-const kept = (name: string) => join(checkout, ".postgres", name)
+const kept = (name: string) => join(localDirectory(checkout), name)
 
 // The process its postmaster.pid names, or null when it isn't running
 function processId() {
@@ -82,11 +90,10 @@ describe("this checkout's Postgres", () => {
     it("starts once, however many start it at once", async () => {
         const urls = await Promise.all([1, 2, 3].map(() => server("url")))
         expect(new Set(urls).size).toBe(1)
-        expect(readdirSync(join(checkout, ".postgres")).sort()).toEqual([
-            "data",
-            "port",
-            "server.log"
-        ])
+        const left_behind = readdirSync(localDirectory(checkout)).filter(
+            (name) => name.startsWith("lock") || name.startsWith("initdb-")
+        )
+        expect(left_behind).toEqual([])
     }, 60_000)
 
     it("comes back on its port, with its data, once it's killed", async () => {
@@ -119,6 +126,44 @@ describe("this checkout's Postgres", () => {
         kill()
         await server("revive")
         expect(processId()).not.toBeNull()
+    }, 60_000)
+
+    it("comes back by itself under a dev server, unless it's stopped", async () => {
+        await server("start")
+        const dev_server = spawn(
+            process.execPath,
+            ["--disable-warning=ExperimentalWarning", DEV_SERVER],
+            { cwd: checkout, stdio: ["pipe", "pipe", "ignore"] }
+        )
+        const ended = new Promise<number | null>((resolve) => {
+            dev_server.once("exit", resolve)
+        })
+        const lines = createInterface({ input: dev_server.stdout })
+        const url = await new Promise<string>((resolve) => {
+            lines.once("line", resolve)
+        })
+        const held = async () => {
+            const holding = await query(
+                "select 1 from pg_stat_activity where application_name = 'app dev server'"
+            )
+            expect(holding.length).toBe(1)
+        }
+        await vi.waitFor(held, 10_000)
+
+        kill()
+        expect(await (await fetch(url)).text()).toBe("answered")
+        await vi.waitFor(() => expect(processId()).not.toBeNull(), 15_000)
+        await vi.waitFor(held, 10_000)
+
+        await server("stop")
+        await sleep(2000)
+        expect(processId()).toBeNull()
+        expect(await (await fetch(url)).text()).toBe("answered")
+
+        // It closes with nothing left to wait for
+        dev_server.stdin.end()
+        expect(await ended).toBe(0)
+        expect(processId()).toBeNull()
     }, 60_000)
 
     it("isn't made anew for a dev server, which would find no tables", async () => {

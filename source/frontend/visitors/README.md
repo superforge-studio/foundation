@@ -35,7 +35,11 @@ conversions. It does not prevent real submissions, messages or payments.
 
 **`exclude.ts` starts testing mode before anything of the page's runs**:
 `router.tsx` waits for it, so no loader, advertising script or recorder
-starts first, and the page can't be pressed meanwhile. It asks the server
+starts first. The page can't be pressed meanwhile, from before it's drawn:
+a line in every page's head (`CLOSE_UNTIL_MARKED`, `routes/__root.tsx`)
+closes one whose address has the parameter, so a link followed while the
+page's scripts still load, or if they never do, can't open a page that
+counts. It asks the server
 to mark the browser (`POST /api/visits/exclude`), and again to see that
 the browser kept the cookie, then takes the parameter out of the address.
 

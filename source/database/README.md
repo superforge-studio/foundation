@@ -99,6 +99,8 @@ runs at once, and running as root.
 - **`lock.ts`** has one process at a time start, stop or reset it: a file,
   `.postgres/lock`, that names who holds it, which the next one waits for,
   or takes over when that process is gone or five minutes have passed.
+  `.postgres/lock-clearing` is there for the moment that takes, so only
+  one of them does.
 - **`idle.ts`** is that watch: a process of its own, whose connection is
   `app idle watch` in `pg_stat_activity`. Each minute it counts the other
   connections, and once there have been none for half an hour

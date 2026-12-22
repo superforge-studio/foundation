@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import {
     existsSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     utimesSync,
@@ -59,6 +60,26 @@ describe("locked", () => {
         const { pid } = spawnSync(process.execPath, ["--version"])
         writeFileSync(lock, `${pid} its-own`)
         expect(await locked(directory, () => "ran")).toBe("ran")
+    })
+
+    it("leaves one another process is taking over, so only one of them does", async () => {
+        const { pid } = spawnSync(process.execPath, ["--version"])
+        writeFileSync(lock, `${pid} its-own`)
+        const clearing = `${lock}-clearing`
+        writeFileSync(clearing, "")
+        let ran = false
+        const waiting = locked(directory, () => {
+            ran = true
+        })
+        await sleep(250)
+        expect(ran).toBe(false)
+
+        // Unless that one was killed at it
+        const long_ago = new Date(Date.now() - 6000)
+        utimesSync(clearing, long_ago, long_ago)
+        await waiting
+        expect(ran).toBe(true)
+        expect(readdirSync(directory)).toEqual([])
     })
 
     it("takes over one older than any start takes, whoever has its ID now", async () => {

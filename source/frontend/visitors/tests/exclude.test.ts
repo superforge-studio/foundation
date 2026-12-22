@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { excludePreview, startTestingMode } from "../exclude"
+import {
+    asksForTesting,
+    CLOSE_UNTIL_MARKED,
+    excludePreview,
+    startTestingMode
+} from "../exclude"
 
 // Testing mode starting, or not (exclude.ts), with a stand-in for the page
 // and for the server.
@@ -56,6 +61,28 @@ describe("excludePreview", () => {
     })
 })
 
+describe("CLOSE_UNTIL_MARKED", () => {
+    it.each([
+        ["", false],
+        ["?a=1", false],
+        ["?tracking_exclude", false],
+        ["?tracking_exclude=0", false],
+        ["?tracking_exclude=1", true],
+        ["?a=1&tracking_exclude=1", true],
+        ["?tracking_exclude=0&tracking_exclude=1", true]
+    ])("closes a page at %s: %s, as asksForTesting says", (search, closed) => {
+        const document = { documentElement: {} }
+        new Function("location", "document", CLOSE_UNTIL_MARKED)(
+            { search },
+            document
+        )
+        expect(document.documentElement).toEqual(closed ? { inert: true } : {})
+        expect(asksForTesting(new URL(`https://example.com/${search}`))).toBe(
+            closed
+        )
+    })
+})
+
 describe("startTestingMode", () => {
     // A page at `href`, with whether it can be pressed and its address
     function page(href: string) {
@@ -102,15 +129,16 @@ describe("startTestingMode", () => {
 
     it("shows why it can't, and never lets the page start, nor throws", async () => {
         const { documentElement, history } = page(LINK)
-        const show = vi.fn(async () => {})
+        const show = vi.fn(async () => {
+            // The message lets go of it, once it's there (not-started.ts)
+            expect(documentElement.inert).toBe(true)
+        })
         const settled = vi.fn()
         startTestingMode(async () => false, show).then(settled, settled)
         await vi.waitFor(() => expect(show).toHaveBeenCalled())
         await new Promise((resolve) => setTimeout(resolve, 20))
         expect(show).toHaveBeenCalledExactlyOnceWith("cookies-blocked")
         expect(settled).not.toHaveBeenCalled()
-        // The message can be pressed, and a reload tries again
-        expect(documentElement.inert).toBe(false)
         expect(history.replaceState).not.toHaveBeenCalled()
     })
 })

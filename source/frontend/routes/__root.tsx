@@ -3,6 +3,7 @@ import {
     createRootRouteWithContext,
     HeadContent,
     Outlet,
+    ScriptOnce,
     Scripts,
     useRouter
 } from "@tanstack/react-router"
@@ -12,6 +13,7 @@ import { Toolbar } from "@/frontend/components/toolbar/toolbar"
 import { watchForNewVersion } from "@/frontend/new-version"
 import appCss from "@/frontend/styles.css?url"
 import { startVisitors } from "@/frontend/visitors"
+import { CLOSE_UNTIL_MARKED } from "@/frontend/visitors/exclude"
 import { APPLE_TOUCH_ICON, MANIFEST_PATH } from "@/utilities/manifest"
 import { SETTINGS } from "@/utilities/settings"
 import { GENERATOR } from "@/utilities/template"
@@ -88,6 +90,8 @@ function RootDocument({ children }: { children: ReactNode }) {
     return (
         <html lang="en">
             <head>
+                {/* Before any of the page is drawn */}
+                <ScriptOnce>{CLOSE_UNTIL_MARKED}</ScriptOnce>
                 <HeadContent />
             </head>
             <body className="min-h-screen antialiased">

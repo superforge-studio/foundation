@@ -133,9 +133,7 @@ export function keepUp({ connect, start, wasStopped, pause }: Parts) {
 
             if (connection !== null) {
                 if (left || starts > 0) {
-                    console.info(
-                        "This checkout's Postgres is back, and the dev server carries on"
-                    )
+                    console.info("This checkout's Postgres is back")
                 }
                 if (left) {
                     left = false

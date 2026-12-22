@@ -10,6 +10,15 @@ import { type NotStarted, showNotStarted } from "./not-started"
 const ANSWER_WITHIN = 20_000
 
 /**
+ * What every page runs first, in its head (routes/__root.tsx): nothing on a
+ * page that asks for testing mode can be pressed until the browser is
+ * marked, since a link followed before then would open a page that counts.
+ * It's in the page itself, so it holds while the page's scripts load, and
+ * if they never do. It has to ask what `asksForTesting` does.
+ */
+export const CLOSE_UNTIL_MARKED = `if (new URLSearchParams(location.search).getAll("tracking_exclude").includes("1")) document.documentElement.inert = true`
+
+/**
  * Marks this browser when the page's address asks for it, then takes the
  * parameter out of the address. When it can't, a message takes the page's
  * place and this never resolves, so the router that waits for it never
@@ -25,13 +34,12 @@ export async function startTestingMode(
     if (!asksForTesting(new URL(location.href))) {
         return
     }
-    // Nothing on the page can be pressed until the browser is marked: a
-    // link followed before then would open a page that counts
+    // As CLOSE_UNTIL_MARKED has done already, unless the page came another way
     documentElement.inert = true
     const started = await excludePreview(location.href, mark)
-    documentElement.inert = false
     if (started.ok) {
         history.replaceState(history.state, "", started.data)
+        documentElement.inert = false
     } else {
         await show(started.error)
         await new Promise<never>(() => {})

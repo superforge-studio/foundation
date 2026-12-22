@@ -135,6 +135,8 @@ export async function showNotStarted(because: NotStarted) {
     )
     document.body = body
     document.title = TITLE
+    // The page couldn't be pressed (exclude.ts), and the message can
+    document.documentElement.inert = false
     heading.focus()
 }
 

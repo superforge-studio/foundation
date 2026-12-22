@@ -30,6 +30,9 @@ export const LOCK = "lock"
 // a process whose ID another has taken since
 const LEFT_AFTER = 5 * 60 * 1000
 
+// Far longer than clearing one takes, so whoever was at it was killed too
+const CLEARING_FOR = 5000
+
 // How often a process that's waiting looks again, and how long it waits
 // before it says so
 const LOOK_EVERY = 100
@@ -55,11 +58,7 @@ export async function locked<Result>(
                 { process: held?.by.split(" ")[0] }
             )
         }
-        // Looked at again right before it goes, so a lock another process
-        // has just taken over isn't what's deleted
-        if (held !== null && isLeft(held) && read(file)?.by === held.by) {
-            rmSync(file, { force: true })
-        } else {
+        if (held === null || !isLeft(held) || !clear(file, held.by)) {
             await sleep(LOOK_EVERY)
         }
     }
@@ -69,6 +68,30 @@ export async function locked<Result>(
         if (read(file)?.by === mine) {
             rmSync(file, { force: true })
         }
+    }
+}
+
+// Deletes the lock a dead process, `by`, left, and answers whether it did.
+// One process at a time does, by a file of its own: two that met the same
+// lock would otherwise each delete one, the second the lock the first had
+// just taken.
+function clear(file: string, by: string) {
+    const clearing = `${file}-clearing`
+    const other = read(clearing)
+    if (other !== null && Date.now() - other.since > CLEARING_FOR) {
+        rmSync(clearing, { force: true })
+    }
+    if (!take(clearing, by)) {
+        return false
+    }
+    try {
+        const still_there = read(file)?.by === by
+        if (still_there) {
+            rmSync(file, { force: true })
+        }
+        return still_there
+    } finally {
+        rmSync(clearing, { force: true })
     }
 }
 
