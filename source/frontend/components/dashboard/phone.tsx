@@ -118,8 +118,9 @@ export function useHidePhoneTabs(hide: boolean) {
 
 /**
  * A phone's tabs along the bottom: each tab's icon over its name, then
- * More, which opens a sheet of `sections`, every one in its groups, with
- * `foot` under them, the account and the gear. Each is given `close`, for
+ * More, which opens a sheet of `sections`, every one in its groups, in
+ * the box they scroll in (`SectionsBox`), with `foot` under them, the
+ * account and the gear. Each is given `close`, for
  * its links to call as they're followed, the current page's too. More
  * looks current when the address is none of the tabs'.
  */
@@ -170,9 +171,7 @@ export function PhoneTabs({
                         <SheetTitle className="sr-only">More</SheetTitle>
                         <BusinessMark />
                     </SheetHeader>
-                    <div className="min-h-0 flex-1 overflow-y-auto p-2 pt-3">
-                        {sections(close)}
-                    </div>
+                    {sections(close)}
                     <div className="flex items-center gap-1 border-t p-2">
                         {foot(close)}
                     </div>
