@@ -193,6 +193,9 @@ try {
     // on request (source/utilities/template.ts)
     await expectCredit(base, "/")
     await expectCredit(base, "/admin")
+    // The line that closes a page to a test link, in both too
+    await expectClosable(base, "/")
+    await expectClosable(base, "/admin")
     // A page sent a POST, like a webhook given the site's address, is
     // refused, not drawn and answered 200 (source/server.ts)
     await expectPostRefused(base, "/")
@@ -489,6 +492,23 @@ async function expectCredit(base, path) {
         )
     } else {
         console.info(`  ✓ ${path} credits ${credit[1]}`)
+    }
+}
+
+// A page whose head can close it to a team's test link before its scripts
+// load, and does so before its body
+// (CLOSE_UNTIL_MARKED, source/frontend/visitors/exclude.ts)
+async function expectClosable(base, path) {
+    const html = await fetch(`${base}${path}`).then((response) =>
+        response.text()
+    )
+    const head = html.slice(0, html.indexOf("<body"))
+    if (/<script>[^<]*tracking_exclude[^<]*\.inert = true/.test(head)) {
+        console.info(`  ✓ ${path} can be closed to a test link`)
+    } else {
+        problems.push(
+            `${path} has no CLOSE_UNTIL_MARKED in its head, so a test link's page can be pressed before its browser is marked (source/frontend/routes/__root.tsx)`
+        )
     }
 }
 
