@@ -37,7 +37,10 @@ type ApiVariables = ApiEnvironment["Variables"]
  * is, or null for a browser: a link one of them makes is kept by its
  * token's hash until it's used (`login_links`), so the session it starts
  * is theirs too (`claimLink`), and ending them ends it
- * (`endWhatWasMadeThrough`).
+ * (`endWhatWasMadeThrough`). `through_connection` is whether it's a
+ * connection, whose token works for up to ten minutes after it's ended:
+ * Infra is asked whether it still stands, once its link is kept, and one
+ * that's ended gets no link (`stillConnected`).
  */
 export async function makeLoginLink(
     {
@@ -48,6 +51,7 @@ export async function makeLoginLink(
     {
         by,
         through,
+        through_connection,
         slug,
         to,
         origin,
@@ -55,6 +59,7 @@ export async function makeLoginLink(
     }: {
         by: Permissions
         through: MadeThrough | null
+        through_connection: boolean
         slug: string
         to: string | undefined
         origin: string
@@ -64,6 +69,7 @@ export async function makeLoginLink(
     { link: string; expires_at: Date; name: string },
     | { reason: "not-listed" }
     | { reason: "above-you"; name: string }
+    | { reason: "disconnected" }
     | { reason: "rate-limited"; retry_after: number; limit: string }
     | { reason: "unavailable"; message: string }
 > {
@@ -87,6 +93,12 @@ export async function makeLoginLink(
         if (through !== null) {
             await keepLink(database, link, expires_at, through)
         }
+        if (through !== null && through_connection) {
+            const connected = await stillConnected(infra, database, through)
+            if (!connected.ok) {
+                return connected
+            }
+        }
         return { ok: true, data: { link, expires_at, name } }
     } else if (made.error.reason === "rate-limited") {
         const { retry_after, limit } = made.error
@@ -100,6 +112,42 @@ export async function makeLoginLink(
             error: { reason: "unavailable", message: made.error.message }
         }
     }
+}
+
+// Whether the connection that just made a link still stands. Asked after
+// the link is kept, so a connection ended meanwhile is either seen here or
+// cancels the link itself, as ending it does. When it doesn't stand, or
+// Infra can't say, whatever it made is ended here
+async function stillConnected(
+    infra: ApiVariables["infra"],
+    database: Database,
+    { made_through, made_by }: MadeThrough
+): AsyncOperationResult<
+    null,
+    { reason: "disconnected" } | { reason: "unavailable"; message: string }
+> {
+    const listed = await infra.agentConnections(made_by)
+    if (!listed.ok) {
+        // Only the links: the connection may stand, and so may its sessions
+        await cancelLinks(database, eq(login_links.made_through, made_through))
+        return {
+            ok: false,
+            error: { reason: "unavailable", message: listed.error.message }
+        }
+    } else if (listed.data.some(({ id }) => id === made_through)) {
+        return { ok: true, data: null }
+    } else {
+        await endWhatWasMadeThrough(database, made_through)
+        return { ok: false, error: { reason: "disconnected" } }
+    }
+}
+
+// Cancels these links not used yet, which log no one in from then on
+async function cancelLinks(database: Pick<Database, "update">, which: SQL) {
+    await database
+        .update(login_links)
+        .set({ cancelled_at: now })
+        .where(and(which, isNull(login_links.cancelled_at)))
 }
 
 // Keeps a link Claude or an API token made, by its token's hash, until it's
@@ -191,10 +239,7 @@ async function endWhatWasMade(
     which: { links: SQL; sessions: SQL }
 ) {
     return await database.transaction(async (transaction) => {
-        await transaction
-            .update(login_links)
-            .set({ cancelled_at: now })
-            .where(and(which.links, isNull(login_links.cancelled_at)))
+        await cancelLinks(transaction, which.links)
         const ended = await transaction
             .delete(sessions)
             .where(which.sessions)

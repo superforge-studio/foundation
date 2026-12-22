@@ -186,6 +186,7 @@ token](#a-login-link-from-claude-or-a-token)).
 | ------ | -------------------- | ------------------------------------------------------------------------ | ------------------------- |
 | 400    | `invalid`            | `to` isn't a page of the app's own, or the slug isn't one                | `issues`                  |
 | 401    | `logged-out`         | No one's logged in                                                       |                           |
+| 401    | `disconnected`       | Asked by a connection that's been ended                                  |                           |
 | 403    | `not-permitted`      | Their role can't change the team                                         | `area`, `level`           |
 | 403    | `read-only`          | Asked with a token that may only read                                    |                           |
 | 403    | `email-login-needed` | Asked from a session a link Claude or a token made started               |                           |
@@ -227,6 +228,11 @@ leave the second. So a link one of them makes is tied to it:
   sessions end, in one transaction, and a link's row is claimed in its
   session's, so one used meanwhile is either refused or its session
   ended.
+- **A connection that's ended makes no more.** Its token works until it
+  runs out, up to ten minutes later, so `makeLoginLink` keeps the link and
+  then asks Infra whether the connection still stands (`stillConnected`).
+  One that's ended is refused, 401 `disconnected`, and when Infra can't
+  say, 503 `unavailable`, with the link cancelled either way.
 - **Nothing else ends it early**: not the token running out, and not its
   maker logging out. A session a browser started, from a link made there
   or someone's own login, is ended only by itself, its person, or their

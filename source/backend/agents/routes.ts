@@ -7,17 +7,19 @@ import type { ApiEnvironment } from "../context"
 import { failure, validated } from "../failures"
 import { requestOrigin } from "../infra"
 
-// Claude connecting to the app's MCP, as the team sees it: the Allow page,
-// which shows what Claude asked for and sends the browser back to Claude
-// once someone allows or declines it, and their Connected list on the
-// account page. Infra logs Claude in (through `@superforge/infra`, infra/); these tell it who
-// allowed what. Anyone on the team, logged in on a browser, may, for
+// Claude, or any other app, connecting to the app's MCP, as the team sees
+// it: the Allow page, which shows what it asked for and sends the browser
+// back to it once someone allows or declines it, and their Connected list
+// on the account page. Infra says which apps it has checked
+// (`client_checked`), by where their access goes, never by their name,
+// which an unchecked one makes up. Infra logs Claude in (through
+// `@superforge/infra`, infra/); these tell it who allowed what. Anyone on the team, logged in on a browser, may, for
 // themselves (`loggedIn`, `inBrowser`): a token can't allow another, or
 // see the connections. Nor can a browser whose session a login link Claude
 // or a token made started, until its person logs in with their email
 // (`loggedInThemselves`): Infra keeps the connections, so the app can't
-// end one along with what made that link. What Claude then may do is what both their role
-// and what they allowed let it (auth/logged-in.ts).
+// end one along with what made that link. What Claude then may do is what
+// both their role and what they allowed let it (auth/logged-in.ts).
 
 // Whether a request Claude made is for this app's own MCP, at its origin
 // and `MCP_PATH`, the only address a token the team allows opens
@@ -26,8 +28,8 @@ function forThisMcp(request_url: string, resource: string) {
 }
 
 // Whether where Infra sends the browser back is a web address, the only
-// kind the Allow page goes to: Infra allows only Claude's own callback and
-// a loopback one, and this keeps a `javascript:` address off the page
+// kind the Allow page goes to: Infra allows only https, or plain http on
+// this computer, and this keeps a `javascript:` address off the page
 // whatever Infra answers
 function goesBackOverHttp(redirect_to: string) {
     return ["https:", "http:"].includes(new URL(redirect_to).protocol)
@@ -42,6 +44,16 @@ function wrongRedirect(context: Context) {
         502,
         "bad-redirect",
         "The login sent back an address the page can't go to"
+    )
+}
+
+// `act` for an app Infra hasn't checked, without the choice of its own
+function actNotConfirmed(context: Context) {
+    return failure(
+        context,
+        400,
+        "act-not-confirmed",
+        "We haven't checked this app, so letting it change things is a choice of its own. Make it again below"
     )
 }
 
@@ -86,7 +98,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
         validated("json", agent_allow),
         async (context) => {
             const { request_id } = context.req.valid("param")
-            const { scopes } = context.req.valid("json")
+            const { scopes, act_confirmed } = context.req.valid("json")
             // Only a request for the team's MCP is the team's to allow: one
             // for any other address on the origin, like a customers' MCP a
             // copy adds, is answered not found here, and is for whoever
@@ -105,26 +117,47 @@ export const agentRoutes = new Hono<ApiEnvironment>()
                     "That request was allowed already, or has run out: go back to the app and connect again"
                 )
             }
+            // An app Infra hasn't checked may change things only by the
+            // person's second choice, whatever page sent this. Infra holds
+            // to it too, as it takes the request
+            const { client_name, client_checked, client_host } = asked.data
+            if (
+                !client_checked &&
+                scopes.includes("act") &&
+                act_confirmed !== true
+            ) {
+                return actNotConfirmed(context)
+            }
             const allowed = await context.var.infra.allowAgent(request_id, {
                 user_id: context.var.user.id,
-                scopes
+                scopes,
+                act_confirmed
             })
             if (allowed.ok && !goesBackOverHttp(allowed.data.redirect_to)) {
                 return wrongRedirect(context)
             } else if (allowed.ok) {
-                console.info("Claude allowed in", {
+                console.info("App allowed in", {
                     user_id: context.var.user.id,
-                    scopes
+                    // Infra gives no more than was asked for
+                    scopes: scopes.filter((scope) =>
+                        asked.data.scopes.includes(scope)
+                    ),
+                    client_checked,
+                    client_host
                 })
                 return context.json(allowed.data, 200)
             } else if (allowed.error.reason === "unavailable") {
                 return unavailable(context)
+            } else if (allowed.error.reason === "act-not-confirmed") {
+                return actNotConfirmed(context)
             } else if (allowed.error.reason === "not-asked") {
                 return failure(
                     context,
                     400,
                     "not-asked",
-                    `${asked.data.client_name} didn't ask for that`
+                    client_checked
+                        ? `${client_name} didn't ask for that`
+                        : "The app didn't ask for that"
                 )
             } else {
                 return failure(
@@ -137,7 +170,9 @@ export const agentRoutes = new Hono<ApiEnvironment>()
         }
     )
 
-    // They declined it: where their browser goes back to Claude, saying so
+    // They declined it: where their browser goes back to the app, saying
+    // so, or null for one Infra hasn't checked, whose site they're never
+    // sent to for having said no
     .post(
         "/connect/:request_id/deny",
         loggedIn,
@@ -145,11 +180,20 @@ export const agentRoutes = new Hono<ApiEnvironment>()
         validated("param", request_path),
         async (context) => {
             const { request_id } = context.req.valid("param")
-            const denied = await context.var.infra.denyAgent(request_id)
-            if (denied.ok && !goesBackOverHttp(denied.data.redirect_to)) {
+            const { infra } = context.var
+            // Asked first, since Infra forgets a request once it's declined
+            const asked = await infra.agentRequest(request_id)
+            const denied = asked.ok ? await infra.denyAgent(request_id) : asked
+            if (denied.ok && asked.ok && !asked.data.client_checked) {
+                return context.json({ redirect_to: null }, 200)
+            } else if (
+                denied.ok &&
+                !goesBackOverHttp(denied.data.redirect_to)
+            ) {
                 return wrongRedirect(context)
             } else if (denied.ok) {
-                return context.json(denied.data, 200)
+                const { redirect_to } = denied.data
+                return context.json({ redirect_to }, 200)
             } else if (denied.error.reason === "unavailable") {
                 return unavailable(context)
             } else {

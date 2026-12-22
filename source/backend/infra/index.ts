@@ -47,7 +47,11 @@ function serverChoice(): InfraChoice {
         shared = chooseInfra({
             development: import.meta.env.DEV,
             environment: process.env,
-            checkout: process.cwd()
+            checkout: process.cwd(),
+            // Any app may ask to connect, not only those Infra has checked:
+            // the Allow page warns of one it hasn't, and lets it change
+            // things only by a second step (components/site/connect/)
+            unchecked_clients: true
         })
     }
     return shared

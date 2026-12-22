@@ -1,10 +1,11 @@
 import { mutationOptions, queryOptions } from "@tanstack/react-query"
 import type { InferResponseType } from "hono/client"
 import { client } from "@/backend/client"
-import type { AgentScope } from "@/utilities/schemas/agents"
+import type { AgentAllowed } from "@/utilities/schemas/agents"
 import { FailedRequest, readFailure } from "./failures"
 
-// Claude connecting to the app's MCP (backend/agents/routes.ts): the Allow
+// Claude, or another app, connecting to the app's MCP
+// (backend/agents/routes.ts): the Allow
 // page's request, allowing or declining it, and someone's connections
 
 /** Someone's connection, as the account page lists it */
@@ -13,7 +14,13 @@ export type AgentConnection = InferResponseType<
     200
 >["connections"][number]
 
-/** What Claude asked for: GET /api/connect/:request_id */
+/** Which app is asking, and for what: GET /api/connect/:request_id */
+export type ConnectRequest = InferResponseType<
+    (typeof client.api.connect)[":request_id"]["$get"],
+    200
+>["request"]
+
+/** Asking for it */
 export function connectRequestQuery(request_id: string) {
     return queryOptions({
         queryKey: ["connect", request_id],
@@ -31,13 +38,19 @@ export function connectRequestQuery(request_id: string) {
     })
 }
 
-/** Allowing it: answers where the browser goes back to Claude */
+/** Allowing it: answers where the browser goes back to the app */
 export const allowAgent = mutationOptions({
     mutationKey: ["connect", "allow"],
-    mutationFn: async (input: { request_id: string; scopes: AgentScope[] }) => {
+    mutationFn: async ({
+        request_id,
+        allowed
+    }: {
+        request_id: string
+        allowed: AgentAllowed
+    }) => {
         const response = await client.api.connect[":request_id"].allow.$post({
-            param: { request_id: input.request_id },
-            json: { scopes: input.scopes }
+            param: { request_id },
+            json: allowed
         })
         if (response.status === 200) {
             return (await response.json()).redirect_to
@@ -47,7 +60,10 @@ export const allowAgent = mutationOptions({
     }
 })
 
-/** Declining it: answers where the browser goes back to Claude */
+/**
+ * Declining it: answers where the browser goes back to the app, or null for
+ * one Infra hasn't checked, which the browser never goes to
+ */
 export const denyAgent = mutationOptions({
     mutationKey: ["connect", "deny"],
     mutationFn: async (input: { request_id: string }) => {
@@ -62,7 +78,7 @@ export const denyAgent = mutationOptions({
     }
 })
 
-/** Where someone has let Claude in: GET /api/account/connections */
+/** The apps someone has let in: GET /api/account/connections */
 export const accountConnectionsQuery = queryOptions({
     queryKey: ["account", "connections"],
     queryFn: async () => {

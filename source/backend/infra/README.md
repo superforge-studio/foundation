@@ -173,6 +173,11 @@ checks the tokens it signs**: `@superforge/infra`'s README has the flow.
 - **`agentRequest`, `allowAgent` and `denyAgent`** are the Allow page's:
   what Claude asked for, and telling Infra who allowed or declined it, by
   their user's ID, which answers where the browser goes back to Claude.
+  Any app may ask, not only those Infra has checked (`unchecked_clients`
+  in `index.ts`, `client_checked` in what it answers), and one it hasn't
+  is allowed `act` only with `act_confirmed: true`, which the page sends
+  from a step of its own (`backend/mcp/README.md`, "Any other app, with a
+  warning").
 - **`agentConnections`, `endAgentConnection` and `endAgentConnections`**
   are someone's Connected list, by their user's ID, and ending one, or all
   of theirs.

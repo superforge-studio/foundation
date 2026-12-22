@@ -2,10 +2,12 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { Bot } from "lucide-react"
 import {
+    type AgentConnection,
     accountConnectionsQuery,
     endAgentConnection
 } from "@/frontend/queries/agents"
 import { failureOf } from "@/frontend/queries/failures"
+import { isOnThisComputer } from "@/utilities/schemas/agents"
 import { card, EmptyCard, Section, Skeleton } from "./layout"
 import { useNow } from "./marks"
 import { textButton } from "./shell"
@@ -47,12 +49,7 @@ export function Connections() {
                                 className="size-4 shrink-0 text-muted-foreground"
                             />
                             <div className="flex min-w-0 flex-1 flex-col">
-                                <span className="text-sm">
-                                    {connection.client_name}
-                                    {connection.scopes.includes("act")
-                                        ? ""
-                                        : ", reading only"}
-                                </span>
+                                <ConnectedApp connection={connection} />
                                 <span
                                     className="text-muted-foreground text-xs tabular-nums"
                                     title={`Connected ${moment(connection.created_at)}`}
@@ -87,4 +84,42 @@ export function Connections() {
             )}
         </Section>
     )
+}
+
+// Which app it is. One Infra hasn't checked gave its own name, so it's in
+// quotes, with where its access goes, whole, which is what says whose it is
+export function ConnectedApp({
+    connection
+}: {
+    connection: Pick<
+        AgentConnection,
+        "client_name" | "client_checked" | "client_host" | "scopes"
+    >
+}) {
+    const { client_name, client_checked, client_host, scopes } = connection
+    const reading = scopes.includes("act") ? "" : ", reading only"
+    if (client_checked) {
+        return (
+            <span className="text-sm">
+                {client_name}
+                {reading}
+            </span>
+        )
+    } else {
+        return (
+            <>
+                <span className="wrap-anywhere text-sm">
+                    “<bdi>{client_name}</bdi>”{reading}
+                </span>
+                <span className="wrap-anywhere text-destructive text-xs">
+                    Not checked by us.{" "}
+                    {client_host === null
+                        ? "We don't know where its access goes."
+                        : isOnThisComputer(client_host)
+                          ? `Its access goes to an app on your computer, ${client_host}.`
+                          : `Its access goes to ${client_host}.`}
+                </span>
+            </>
+        )
+    }
 }

@@ -46,7 +46,7 @@ export function LiveSettings() {
     return (
         <Section
             title="Live settings"
-            note="What the app reads while it runs. A change here takes effect at once, with no deploy, and Claude can make one too, as you. Each is listed in the app's code, with what it does and what it takes."
+            note="What the app reads while it runs. A change here takes effect at once, with no deploy, and an app you've connected, like Claude, can make one too, as you. Each is listed in the app's code, with what it does and what it takes."
         >
             {settings.isPending ? (
                 <Skeleton className="h-28" />
@@ -487,7 +487,7 @@ function byWhom(change: SettingChangeShown) {
             ? "by someone no longer here"
             : `by ${change.changed_by.name ?? change.changed_by.email}`
     if (change.through === "claude") {
-        return `${who}, through Claude`
+        return `${who}, through a connected app`
     } else if (change.through === "api-token") {
         return `${who}, with an API token`
     } else {
