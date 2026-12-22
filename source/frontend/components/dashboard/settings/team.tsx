@@ -125,8 +125,8 @@ export function Team() {
                         </h3>
                         <p className="max-w-prose text-pretty text-muted-foreground text-sm">
                             As the app's code gives it, in backend/auth/app.ts.
-                            The API checks it on every route, for Claude and API
-                            tokens too.
+                            The API checks it on every route, for connected apps
+                            and API tokens too.
                         </p>
                     </div>
                     <RoleLevels roles={roles} />

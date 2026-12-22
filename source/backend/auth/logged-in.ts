@@ -445,7 +445,7 @@ function readOnly(context: Context, asking: Asking) {
         "read-only",
         asking.by === "token"
             ? "This API token may read here, not change anything"
-            : "Claude was allowed to read here, not to change anything"
+            : "This connection was allowed to read here, not to change anything"
     )
 }
 

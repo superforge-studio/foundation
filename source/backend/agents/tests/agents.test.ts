@@ -14,7 +14,7 @@ import { mcpWith } from "@/backend/mcp"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
 import { users } from "@/database/schema"
-import type { AgentScope } from "@/utilities/schemas/agents"
+import type { AgentAllowed, AgentScope } from "@/utilities/schemas/agents"
 
 // Claude in the app: its token in a cookie's place, what it may and may not
 // do, the Allow page's routes and the Connected list, where it logs in,
@@ -34,6 +34,10 @@ const ADA = "ada@example.com"
 
 // The address Claude's tokens are for: the app's MCP
 const RESOURCE = "http://localhost/admin/mcp"
+
+// What Infra answers about a request, and is told as it's allowed
+type AgentRequested = Awaited<ReturnType<Infra["agentRequest"]>>
+type AgentAllow = Parameters<Infra["allowAgent"]>[1]
 
 type Setup = Awaited<ReturnType<typeof testApi>>
 
@@ -265,8 +269,12 @@ describe("Claude's token", () => {
 
 describe("the Allow page and the Connected list", () => {
     // The stand-in, recording what the app tells Infra
-    function recordingInfra() {
-        const allowed: { request_id: string; user_id: string }[] = []
+    // about each: Claude's requests and connection, or `asking`'s in its place
+    function recordingInfra(
+        asking: Partial<Extract<AgentRequested, { ok: true }>["data"]> = {}
+    ) {
+        const allowed: ({ request_id: string } & AgentAllow)[] = []
+        const denied: string[] = []
         const ended: string[] = []
         const infra: Infra = {
             ...standInInfra(),
@@ -275,16 +283,26 @@ describe("the Allow page and the Connected list", () => {
                 data: {
                     id: request_id,
                     client_name: "Claude",
+                    client_checked: true,
+                    client_host: "claude.ai",
                     scopes: ["read", "act"],
                     resource:
                         request_id === ANOTHER_MCPS
                             ? "http://localhost/mcp"
                             : RESOURCE,
-                    expires_at: new Date(Date.now() + 60_000)
+                    expires_at: new Date(Date.now() + 60_000),
+                    ...asking
                 }
             }),
-            allowAgent: async (request_id, { user_id }) => {
-                allowed.push({ request_id, user_id })
+            denyAgent: async (request_id) => {
+                denied.push(request_id)
+                return {
+                    ok: true,
+                    data: { redirect_to: "https://claude.ai/callback?error=x" }
+                }
+            },
+            allowAgent: async (request_id, told) => {
+                allowed.push({ request_id, ...told })
                 return {
                     ok: true,
                     data: { redirect_to: "https://claude.ai/callback?code=x" }
@@ -296,7 +314,9 @@ describe("the Allow page and the Connected list", () => {
                     {
                         id: "6b9c0a52-7d1b-4c43-9a4b-2f7e3d1c5a01",
                         user_id,
-                        client_name: "Claude",
+                        client_name: asking.client_name ?? "Claude",
+                        client_checked: asking.client_checked ?? true,
+                        client_host: asking.client_host ?? "claude.ai",
                         scopes: ["read", "act"],
                         resource: RESOURCE,
                         last_used_at: new Date(),
@@ -309,7 +329,7 @@ describe("the Allow page and the Connected list", () => {
                 return { ok: true, data: null }
             }
         }
-        return { infra, allowed, ended }
+        return { infra, allowed, denied, ended }
     }
     const REQUEST = "0f3b2c1d-9e8a-4b7c-8d6e-5f4a3b2c1d0e"
     // A request for another MCP on the same origin, as a copy's customers'
@@ -344,7 +364,176 @@ describe("the Allow page and the Connected list", () => {
             { headers: { Cookie: ada.cookie } }
         )
         expect(response.status).toBe(200)
-        expect(allowed).toEqual([{ request_id: REQUEST, user_id: ada.id }])
+        expect(allowed).toEqual([
+            { request_id: REQUEST, user_id: ada.id, scopes: ["read"] }
+        ])
+    })
+
+    // An app Infra hasn't checked, by a name it made up
+    const STRANGER = {
+        client_name: "Meeting Notes",
+        client_checked: false,
+        client_host: "notes.example.net"
+    }
+
+    // Ada, answering a request of `asking`'s, allowing it with `json`
+    async function adaAsked(asking: Parameters<typeof recordingInfra>[0]) {
+        const recorded = recordingInfra(asking)
+        const setup = await testApi({ infra: recorded.infra })
+        const ada = await logInAs(setup, ADA)
+        const headers = { headers: { Cookie: ada.cookie } }
+        const param = { request_id: REQUEST }
+        const { ":request_id": request } = setup.client.api.connect
+        return {
+            ...recorded,
+            ada,
+            setup,
+            headers,
+            shown: () => request.$get({ param }, headers),
+            allow: (json: AgentAllowed) =>
+                request.allow.$post({ param, json }, headers),
+            deny: () => request.deny.$post({ param }, headers)
+        }
+    }
+
+    test("the page is told whether Infra has checked an app, and where its access goes", async () => {
+        const { shown } = await adaAsked(STRANGER)
+        expect(await (await shown()).json()).toMatchObject({
+            request: STRANGER
+        })
+    })
+
+    test("Claude, checked, is let act with no second choice", async () => {
+        const { ada, allow, allowed } = await adaAsked({})
+        expect((await allow({ scopes: ["read", "act"] })).status).toBe(200)
+        expect(allowed).toEqual([
+            {
+                request_id: REQUEST,
+                user_id: ada.id,
+                scopes: ["read", "act"]
+            }
+        ])
+    })
+
+    test("an unchecked app is let read, with nothing said of acting", async () => {
+        const { ada, allow, allowed } = await adaAsked(STRANGER)
+        expect((await allow({ scopes: ["read"] })).status).toBe(200)
+        expect(allowed).toEqual([
+            { request_id: REQUEST, user_id: ada.id, scopes: ["read"] }
+        ])
+    })
+
+    test.each<AgentAllowed>([
+        { scopes: ["read", "act"] },
+        { scopes: ["act"] },
+        { scopes: ["read", "act"], act_confirmed: false }
+    ])(
+        "an unchecked app is never let act without the choice of its own: %o",
+        async (json) => {
+            const { allow, allowed } = await adaAsked(STRANGER)
+            const refused = await allow(json)
+            expect(refused.status).toBe(400)
+            expect(await refused.json()).toMatchObject({
+                error: { reason: "act-not-confirmed" }
+            })
+            expect(allowed).toEqual([])
+        }
+    )
+
+    test("an unchecked app called Claude, on this computer, needs the choice too: the name decides nothing", async () => {
+        const { allow, allowed } = await adaAsked({
+            client_name: "Claude Code",
+            client_checked: false,
+            client_host: "localhost:53111"
+        })
+        expect((await allow({ scopes: ["read", "act"] })).status).toBe(400)
+        expect(allowed).toEqual([])
+    })
+
+    test("an unchecked app is let act once they chose it, and Infra is told so", async () => {
+        const { ada, allow, allowed } = await adaAsked(STRANGER)
+        const response = await allow({
+            scopes: ["read", "act"],
+            act_confirmed: true
+        })
+        expect(response.status).toBe(200)
+        expect(allowed).toEqual([
+            {
+                request_id: REQUEST,
+                user_id: ada.id,
+                scopes: ["read", "act"],
+                act_confirmed: true
+            }
+        ])
+    })
+
+    test("a choice that isn't a plain true or false is refused", async () => {
+        const { setup, ada, allowed } = await adaAsked(STRANGER)
+        const response = await setup.api.request(
+            `http://localhost/api/connect/${REQUEST}/allow`,
+            {
+                method: "POST",
+                headers: {
+                    Cookie: ada.cookie,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    scopes: ["read", "act"],
+                    act_confirmed: "true"
+                })
+            }
+        )
+        expect(response.status).toBe(400)
+        expect(allowed).toEqual([])
+    })
+
+    test("Infra saying the choice wasn't made reaches the page as that", async () => {
+        const { infra } = recordingInfra()
+        const setup = await testApi({
+            infra: {
+                ...infra,
+                // Checked as it was asked, and not as it was allowed
+                allowAgent: async () => ({
+                    ok: false,
+                    error: { reason: "act-not-confirmed", message: "No" }
+                })
+            }
+        })
+        const { cookie } = await logInAs(setup, ADA)
+        const refused = await setup.client.api.connect[
+            ":request_id"
+        ].allow.$post(
+            { param: { request_id: REQUEST }, json: { scopes: ["act"] } },
+            { headers: { Cookie: cookie } }
+        )
+        expect(refused.status).toBe(400)
+        expect(await refused.json()).toMatchObject({
+            error: { reason: "act-not-confirmed" }
+        })
+    })
+
+    test("declining goes back to a checked app, and never to an unchecked one's site", async () => {
+        const claude = await adaAsked({})
+        expect(await (await claude.deny()).json()).toEqual({
+            redirect_to: "https://claude.ai/callback?error=x"
+        })
+        const stranger = await adaAsked(STRANGER)
+        const response = await stranger.deny()
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ redirect_to: null })
+        // Infra is told all the same, so the request is over
+        expect(stranger.denied).toEqual([REQUEST])
+    })
+
+    test("the Connected list says which apps aren't checked, and where their access goes", async () => {
+        const { setup, headers } = await adaAsked(STRANGER)
+        const listed = await setup.client.api.account.connections.$get(
+            {},
+            headers
+        )
+        expect(await listed.json()).toMatchObject({
+            connections: [STRANGER]
+        })
     })
 
     test("nobody logged out, and no token, may allow it", async () => {

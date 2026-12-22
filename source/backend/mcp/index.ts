@@ -87,7 +87,7 @@ export function mcpWith(api: Api) {
                         error: {
                             reason: "unavailable" as const,
                             message:
-                                "Claude's token can't be checked right now. Try again in a minute."
+                                "This token can't be checked right now. Try again in a minute."
                         }
                     },
                     503,

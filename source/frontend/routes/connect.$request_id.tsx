@@ -4,6 +4,10 @@ import { type ReactNode, useEffect } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import {
+    UncheckedDenied,
+    UncheckedRequest
+} from "@/frontend/components/site/connect/unchecked"
+import {
     EmailLoginNeeded,
     needsEmailLogin
 } from "@/frontend/components/site/email-login-needed"
@@ -15,7 +19,8 @@ import {
 } from "@/frontend/queries/agents"
 import { useSession } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
-import type { AgentScope } from "@/utilities/schemas/agents"
+import { allows, type Permissions } from "@/utilities/permissions"
+import type { AgentAllowed } from "@/utilities/schemas/agents"
 
 // The tab's title until the page knows which app is asking
 const TITLE = "Connect an app"
@@ -25,7 +30,10 @@ const TITLE = "Connect an app"
  * sends someone on the business's team to let it in (backend/agents/). It
  * shows what the app asked for, and sends the browser back to it once they
  * allow or decline it. It names the app once the API has said which it is,
- * and until then, as before they're logged in, says only "the app". Drawn
+ * and until then, as before they're logged in, says only "the app". An app
+ * Infra hasn't checked (`client_checked`, whatever it's called) gets the
+ * page that warns of it instead (components/site/connect/unchecked.tsx).
+ * Drawn
  * in the browser, never prerendered (vite.config.ts leaves /connect out),
  * since it's someone's own request. Logged out, it logs them in here, by
  * the code the email holds, so they never leave the window the app opened.
@@ -56,24 +64,41 @@ function Connect() {
     } else {
         return (
             <Frame>
-                <Request request_id={request_id} email={session.user.email} />
+                <Request
+                    request_id={request_id}
+                    email={session.user.email}
+                    permissions={session.permissions}
+                />
             </Frame>
         )
     }
 }
 
-function Request({ request_id, email }: { request_id: string; email: string }) {
+function Request({
+    request_id,
+    email,
+    permissions
+}: {
+    request_id: string
+    email: string
+    permissions: Permissions
+}) {
     const request = useQuery(connectRequestQuery(request_id))
     const allow = useMutation(allowAgent)
     const deny = useMutation(denyAgent)
     const back = (redirect_to: string) => window.location.assign(redirect_to)
     const pending = allow.isPending || deny.isPending || allow.isSuccess
     const failed = allow.error ?? deny.error
-    // Kept when the request runs out while the page is open
-    const name = request.data?.client_name
+    // Kept when the request runs out while the page is open. An app Infra
+    // hasn't checked made its name up, so the page never goes by it
+    const name = request.data?.client_checked
+        ? request.data.client_name
+        : undefined
     useTitle(name === undefined ? TITLE : `Connect ${name}`)
 
-    if (request.isPending) {
+    if (deny.isSuccess && deny.data === null) {
+        return <UncheckedDenied />
+    } else if (request.isPending) {
         return (
             <div
                 aria-hidden
@@ -105,9 +130,48 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
         )
     }
 
-    const { client_name, scopes } = request.data
-    const allowing = (allowed: AgentScope[]) =>
-        allow.mutate({ request_id, scopes: allowed }, { onSuccess: back })
+    const { client_name, client_checked, scopes } = request.data
+    const allowing = (allowed: AgentAllowed) =>
+        allow.mutate(
+            { request_id, allowed },
+            {
+                onSuccess: back,
+                // The app isn't one Infra has checked after all: what it
+                // says now draws the page that warns of it
+                onError: (error) => {
+                    if (failureOf(error).reason === "act-not-confirmed") {
+                        request.refetch()
+                    }
+                }
+            }
+        )
+    // Null for an app Infra hasn't checked, which they're never sent to
+    const declining = () =>
+        deny.mutate(
+            { request_id },
+            {
+                onSuccess: (redirect_to) => {
+                    if (redirect_to !== null) {
+                        back(redirect_to)
+                    }
+                }
+            }
+        )
+    if (!client_checked) {
+        return (
+            <>
+                <UncheckedRequest
+                    request={request.data}
+                    email={email}
+                    may_make_login_links={allows(permissions, "team", "write")}
+                    pending={pending}
+                    onAllow={allowing}
+                    onDeny={declining}
+                />
+                <Failed error={failed} />
+            </>
+        )
+    }
     return (
         <>
             <Heading
@@ -119,7 +183,7 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
                     <Button
                         className="h-11 px-5"
                         disabled={pending}
-                        onClick={() => allowing(["read", "act"])}
+                        onClick={() => allowing({ scopes: ["read", "act"] })}
                     >
                         Allow
                     </Button>
@@ -129,7 +193,7 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
                         variant={scopes.includes("act") ? "outline" : "default"}
                         className="h-11 px-5"
                         disabled={pending}
-                        onClick={() => allowing(["read"])}
+                        onClick={() => allowing({ scopes: ["read"] })}
                     >
                         {scopes.includes("act")
                             ? "Allow reading only"
@@ -140,20 +204,26 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
                     variant="ghost"
                     className="h-11 px-5"
                     disabled={pending}
-                    onClick={() =>
-                        deny.mutate({ request_id }, { onSuccess: back })
-                    }
+                    onClick={declining}
                 >
                     Don't allow
                 </Button>
             </div>
-            {failed !== null && (
-                <p role="alert" className="text-destructive text-sm">
-                    That didn't go through: {failureOf(failed).message}
-                </p>
-            )}
+            <Failed error={failed} />
         </>
     )
+}
+
+function Failed({ error }: { error: Error | null }) {
+    if (error === null) {
+        return null
+    } else {
+        return (
+            <p role="alert" className="text-destructive text-sm">
+                That didn't go through: {failureOf(error).message}
+            </p>
+        )
+    }
 }
 
 /**

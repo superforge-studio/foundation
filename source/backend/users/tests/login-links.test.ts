@@ -417,6 +417,8 @@ describe("made by Claude or an API token", () => {
                         id: connection,
                         user_id,
                         client_name: "Claude",
+                        client_checked: true,
+                        client_host: "claude.ai",
                         scopes: ["read", "act"],
                         resource: "http://localhost/admin/mcp",
                         last_used_at: new Date(),
