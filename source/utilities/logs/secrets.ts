@@ -3,6 +3,7 @@ import {
     isSecretBeside,
     isSecretName,
     isSecretParameter,
+    isSecretsName,
     SECRET
 } from "./names.ts"
 import {
@@ -113,7 +114,10 @@ function withoutSecretParameters(text: string) {
     return text.replace(
         PARAMETER,
         (whole, before: string, name: string, value: string) =>
-            isSecretParameter(name) || isLoginCode(name, value)
+            isSecretParameter(name) ||
+            // Several, but for a count of them
+            (isSecretsName(name) && !/^\d+$/.test(value)) ||
+            isLoginCode(name, value)
                 ? `${before}${name}=${SECRET}`
                 : whole
     )

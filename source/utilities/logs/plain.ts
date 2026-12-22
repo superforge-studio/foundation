@@ -16,7 +16,7 @@ import {
     isSecretsName,
     SECRET
 } from "./names.ts"
-import { isCard, isLoginCode, withoutSixDigits } from "./numbers.ts"
+import { isCard, withoutSixDigits } from "./numbers.ts"
 import { EACH, lineWork, spend, UNREAD, type Work } from "./work.ts"
 
 // What's logged beside a message, made plain JSON: an error with its cause,
@@ -104,22 +104,21 @@ function copiedNumber(value: number) {
 }
 
 // A text, or, for one that's JSON, what it says: a webhook's body can be
-// searched by its own fields then, and its secrets are found by name
+// searched by its own fields then, and its secrets are found by name. A
+// field can say what one long before it is, so JSON is read whole or, past
+// what there's the work for, not at all
 function copiedText(value: string, reading: Reading) {
-    const parsed =
-        /^\s{0,8}[[{]/.test(value) && reading.inside.length < DEPTH
-            ? parsedJson(value, reading.work)
-            : undefined
-    return parsed === undefined
-        ? cut(value, reading.work)
-        : copied(parsed, reading)
+    const { work, inside } = reading
+    if (!/^\s{0,1000}[[{]/.test(value) || inside.length >= DEPTH) {
+        return cut(value, work)
+    } else if (!spend(work, "skimmed", value.length)) {
+        return `… (${value.length} characters of JSON, not read)`
+    }
+    const parsed = parsedJson(value)
+    return parsed === undefined ? cut(value, work) : copied(parsed, reading)
 }
 
-function parsedJson(value: string, work: Work): unknown {
-    // JSON is only read whole, so one there isn't the work for is a text
-    if (!spend(work, "skimmed", value.length)) {
-        return undefined
-    }
+function parsedJson(value: string): unknown {
     try {
         return JSON.parse(value)
     } catch {
@@ -249,7 +248,7 @@ function copiedFields(
         const value = secret ? SECRET : copied(held, reading)
         values.set(
             name,
-            beside.about_a_code && typeof value === "string"
+            typeof value === "string" && beside.isAboutACode(name)
                 ? withoutSixDigits(value)
                 : value
         )
@@ -291,11 +290,7 @@ function holdsSecret(
     } else if (isSecretsName(name)) {
         return typeof held !== "number"
     } else {
-        return (
-            isSecret(name) ||
-            ((typeof held === "string" || typeof held === "number") &&
-                isLoginCode(name, held))
-        )
+        return isSecret(name)
     }
 }
 

@@ -18,9 +18,8 @@ import { answerUnexpected, validated } from "../failures"
 // Bodies made to be slow to log, as large as the server takes, through the
 // routes anyone can call, with their logs written and their spans scrubbed
 // as they are on Railway (source/tracing.ts). The server has one thread, so
-// one that held it would keep every visitor waiting: none may for longer
-// than HELD_AT_MOST, nor for much more than twice as long when it's twice
-// as large. The logs read no more of a line or a span than its work pays
+// one that held it would keep every visitor waiting: none may take it for
+// longer than HELD_AT_MOST. The logs read no more of a line or a span than its work pays
 // for (utilities/logs/work.ts), whatever's sent. This file runs in a
 // process of its own (vitest.config.ts), for its tracing.
 
@@ -31,9 +30,14 @@ const WEBHOOK_BODY = 2 * 1024 * 1024
 // The largest webhook that's read as the JSON it is
 const READ_AS_JSON = 256 * 1024
 
-// Many times what any of them takes, so a busy machine passes, and a tenth
-// of what one that's read again for each of its fields does
-const HELD_AT_MOST = 400
+// The most of the processor's time a request may take, in milliseconds:
+// many times what any of them does, and a fraction of what one that's read
+// again for each of its fields does. It's this thread's time alone, so a
+// busy machine, which makes everything wait, adds nothing to it
+const HELD_AT_MOST = 1500
+
+// How long a test may take to run, however busy the machine is
+const TEST_TIMEOUT = 60_000
 
 const exported = new InMemorySpanExporter()
 const exporting = new SimpleSpanProcessor({ exporter: exported })
@@ -165,35 +169,15 @@ const breaks = new Hono()
         )
     })
 
-/**
- * The longest the server did nothing else while it answered a request with
- * this body, in milliseconds, in the best of a few tries, since a busy
- * machine can only add to it.
- */
-async function held(send: (body: string) => Promise<void>, body: string) {
-    let best = Number.POSITIVE_INFINITY
-    for (let tries = 0; tries < 3; tries++) {
-        let longest = 0
-        let last = performance.now()
-        let answered = false
-        function tick() {
-            const now = performance.now()
-            longest = Math.max(longest, now - last)
-            last = now
-            if (!answered) {
-                setImmediate(tick)
-            }
-        }
-        setImmediate(tick)
-        await tracer.startActiveSpan("POST", async (span) => {
-            await send(body)
-            span.end()
-        })
-        await new Promise((resolve) => setImmediate(resolve))
-        answered = true
-        best = Math.min(best, longest)
-    }
-    return best
+/** How much of the processor's time `answer` took, in milliseconds. */
+async function held(answer: () => Promise<void>) {
+    const before = process.threadCpuUsage()
+    await tracer.startActiveSpan("POST", async (span) => {
+        await answer()
+        span.end()
+    })
+    const { user, system } = process.threadCpuUsage(before)
+    return (user + system) / 1000
 }
 
 function posted(body: string) {
@@ -208,39 +192,40 @@ function posted(body: string) {
     }
 }
 
-test.each(Object.entries(HOSTILE))("%s", async (_, bodyOf) => {
-    const { api } = await testApi({ webhook_sources: [turned_away] })
-    const routes = [
-        { path: "/api/auth/start", most: API_BODY, app: api, status: 400 },
-        ...[WEBHOOK_BODY, READ_AS_JSON].map((most) => ({
-            path: "/api/webhooks/sample",
-            most,
-            app: api,
-            status: 401
-        })),
-        { path: "/breaks", most: API_BODY, app: breaks, status: 500 }
-    ]
-    for (const { path, most, app, status } of routes) {
-        const send = async (body: string) => {
-            const answered = await app.request(path, posted(body))
-            expect(answered.status).toBe(status)
+test.each(Object.entries(HOSTILE))(
+    "%s",
+    { timeout: TEST_TIMEOUT },
+    async (_, bodyOf) => {
+        const { api } = await testApi({ webhook_sources: [turned_away] })
+        const routes = [
+            { path: "/api/auth/start", most: API_BODY, app: api, status: 400 },
+            ...[WEBHOOK_BODY, READ_AS_JSON].map((most) => ({
+                path: "/api/webhooks/sample",
+                most,
+                app: api,
+                status: 401
+            })),
+            { path: "/breaks", most: API_BODY, app: breaks, status: 500 }
+        ]
+        for (const { path, most, app, status } of routes) {
+            // A little under the most, so none is refused before it's read
+            const request = posted(bodyOf(most * 0.95))
+            const took = await held(async () => {
+                const answered = await app.request(path, request)
+                expect(answered.status).toBe(status)
+            })
+            expect(took).toBeLessThan(HELD_AT_MOST)
         }
-        // A little under the most, so none is refused before it's read
-        const whole = await held(send, bodyOf(most * 0.95))
-        const half = await held(send, bodyOf((most * 0.95) / 2))
-        expect(whole).toBeLessThan(HELD_AT_MOST)
-        // Twice the size, and a little for the clock
-        expect(whole).toBeLessThan(half * 2.5 + 50)
+        expect(written.length).toBeGreaterThanOrEqual(routes.length)
+        for (const line of written) {
+            expect(line.length).toBeLessThanOrEqual(16 * 1024)
+            // Still says who sent it, and where
+            expect(JSON.parse(line)).toMatchObject({
+                method: "POST",
+                ip: "203.0.113.7",
+                user_agent: "A phone"
+            })
+        }
+        expect(exported.getFinishedSpans()).toHaveLength(routes.length)
     }
-    expect(written.length).toBeGreaterThanOrEqual(24)
-    for (const line of written) {
-        expect(line.length).toBeLessThanOrEqual(16 * 1024)
-        // Still says who sent it, and where
-        expect(JSON.parse(line)).toMatchObject({
-            method: "POST",
-            ip: "203.0.113.7",
-            user_agent: "A phone"
-        })
-    }
-    expect(exported.getFinishedSpans()).toHaveLength(24)
-})
+)

@@ -24,7 +24,15 @@ export function normalized(name: string) {
         .replace(/[^a-z0-9]/g, "")
 }
 
+// A name as it was written, without the place in a list an item's has:
+// `tokens[]` and `api_keys[0]` are `tokens` and `api_keys`
 function decodedName(name: string) {
+    return asWritten(name).replace(LIST_ITEM, "")
+}
+
+const LIST_ITEM = /(?:\[\d{0,9}\])+$/
+
+function asWritten(name: string) {
     let said = name.slice(0, NAME_AT_MOST)
     for (
         let times = 0;
@@ -148,7 +156,7 @@ const LAST_WORD_CAPITALIZED = /[a-z0-9](?:Pass|Pwd|Pin|Jwt)$/
 const LAST_PART = /[[.]([^[\].]+)\]?$/
 
 /** Whether what `name` holds is a secret, wherever it's written. */
-export function isSecretName(name: string) {
+export function isSecretName(name: string): boolean {
     if (name.length > NAME_AT_MOST) {
         // Too long to be read, so what it holds isn't shown
         return true
@@ -158,7 +166,8 @@ export function isSecretName(name: string) {
         SECRET_NAMES.has(plain) ||
         SECRET_PARTS.some((part) => plain.includes(part)) ||
         SECRET_ENDINGS.some((ending) => plain.endsWith(ending)) ||
-        endsAsSecret(decodedName(name))
+        endsAsSecret(decodedName(name)) ||
+        (LIST_ITEM.test(asWritten(name)) && isSecretsName(plain))
     )
 }
 
@@ -226,6 +235,14 @@ const SECRET_PARAMETERS = new Set(
 /** Whether an address's parameter named `name` holds a secret. */
 export function isSecretParameter(name: string) {
     return SECRET_PARAMETERS.has(normalized(name)) || isSecretName(name)
+}
+
+// What an error, or anything else that's explained, has beside its `code`
+const EXPLAINING = new Set(["message", "detail", "title", "type"])
+
+/** Whether `name` is a field that says what the `code` beside it is. */
+export function isExplaining(name: string) {
+    return EXPLAINING.has(normalized(name))
 }
 
 // The fields only OAuth's own requests have beside `code` and `state`

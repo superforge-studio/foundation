@@ -15,10 +15,12 @@ function many(text: string) {
     return text.repeat(LENGTH / text.length)
 }
 
+// What it took of the processor, which nothing else running adds to
 function milliseconds(work: () => void) {
-    const started = performance.now()
+    const before = process.threadCpuUsage()
     work()
-    return performance.now() - started
+    const { user, system } = process.threadCpuUsage(before)
+    return (user + system) / 1000
 }
 
 describe("a text made to be slow takes no longer than any other", () => {

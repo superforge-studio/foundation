@@ -121,9 +121,10 @@ function isIban(plain: string) {
     return left === 1
 }
 
-// Words a login code comes with, in an email or a text
+// Words a login code comes with, in an email or a text: not an error's
+// code, nor the name of a field
 const ABOUT_A_CODE =
-    /(?<=^|[^a-z0-9]|\\[nrtbf])(?:codes?|passcode|otp|2fa|two[ -]factor|authenticat(?:e|ion)|log(?:ging)?[ -]?in|sign(?:ing)?[ -]?in|verify|verification|one[ -]time)(?![a-z0-9])/i
+    /(?<=^|[^a-z0-9]|\\[nrtbf])(?:(?<!(?:error|status)[ _-])codes?(?!\\{0,8}["']\s{0,8}:)|passcode|otp|2fa|two[ -]factor|authenticat(?:e|ion)|log(?:ging)?[ -]?in|sign(?:ing)?[ -]?in|verify|verification|one[ -]time)(?![a-z0-9])/i
 
 /** Whether `text` says something of a code, as a login's email does. */
 export function isAboutACode(text: string) {
@@ -131,10 +132,11 @@ export function isAboutACode(text: string) {
 }
 
 // Six digits on their own, together or in two threes, unless what's before
-// them says they're a phone number's, its country's code or a 0, or an
-// invoice's or an order's
+// them says they're a phone number's, its country's code or a 0, an
+// invoice's or an order's, or an error's code. One under a `code` in JSON is
+// told by what's beside it (./pairs.ts)
 const SIX_DIGITS =
-    /(?=\d{3})(?<=^|\W|\\[nrtbf])(?<!\d\.)(?<!(?:\+\d{1,3}(?:[ .-]\d{2,4})?|(?<!\d)0\d{2,4})[ .-])(?<!\b(?:invoice|order|receipt|quote|estimate)(?: (?:number|no\.?))?[ #]{1,2})(?:\d{6}|\d{3}[ .-]\d{3})(?!\w|[.-]\d)/gi
+    /(?=\d{3})(?<=^|\W|\\[nrtbf])(?<!\d\.)(?<!(?:\+\d{1,3}(?:[ .-]\d{2,4})?|(?<!\d)0\d{2,4})[ .-])(?<!\b(?:invoice|order|receipt|quote|estimate)(?: (?:number|no\.?))?[ #]{1,2})(?<!(?:error|status)[ _-]?code\W{1,3}|code\\{0,8}["']\s{0,8}:\s{0,8}\\{0,8}["']?)(?:\d{6}|\d{3}[ .-]\d{3})(?!\w|[.-]\d)/gi
 
 /** Whether `text` has six digits a login's code could be. */
 export function hasSixDigits(text: string) {
@@ -166,17 +168,31 @@ export function withoutSaidCodes(text: string) {
 }
 
 /**
- * Whether `value` is a login code under a name like `code`: six digits,
- * which are a place under one like `postal_code`, or a text of four under
- * `code` itself, which a number of four is an error's.
+ * Whether `name` is an error's code, or a status's, which is what someone
+ * finding out what went wrong looks for: it says so, or what's beside it
+ * explains it (`explained`, by `isExplaining`), as an error's message does.
  */
-export function isLoginCode(name: string, value: string | number) {
+export function isErrorsCode(name: string, explained: boolean) {
     const plain = normalized(name)
     return (
+        /(?:error|status)code$/.test(plain) ||
+        (explained && plain.endsWith("code"))
+    )
+}
+
+/**
+ * Whether `value` is a login code under a name like `code`: a text of six
+ * digits, which are a place under one like `postal_code`, or of four under
+ * `code` itself. A number is an error's, so a route that takes a login's
+ * code says its body holds a secret (backend/failures.ts, `holds_secret`).
+ */
+export function isLoginCode(name: string, value: unknown, explained = false) {
+    const plain = normalized(name)
+    return (
+        typeof value === "string" &&
+        !isErrorsCode(name, explained) &&
         /(?<!zip|postal|post)code$/.test(plain) &&
-        (/^\s?\d{3}[ .-]?\d{3}\s?$/.test(String(value)) ||
-            (plain === "code" &&
-                typeof value === "string" &&
-                /^\s?\d{4}\s?$/.test(value)))
+        (/^\s?\d{3}[ .-]?\d{3}\s?$/.test(value) ||
+            (plain === "code" && /^\s?\d{4}\s?$/.test(value)))
     )
 }

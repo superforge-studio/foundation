@@ -1,4 +1,6 @@
 import {
+    isEverydayName,
+    isExplaining,
     isNamed,
     isNaming,
     isOAuth,
@@ -29,30 +31,62 @@ const PAIR =
  */
 export function withoutSecretPairs(text: string) {
     const pairs = [...text.matchAll(PAIR)].map(pairFrom)
+    const objects = objectsOf(text, pairs)
     const oauth = isOAuth(pairs.map(({ name }) => name))
     let kept = ""
     let from = 0
     // What the last field said the one after it is
     let named = ""
-    for (const pair of pairs) {
+    for (const [place, pair] of pairs.entries()) {
         const { index, name, start } = pair
+        const { explained = false, names = "" } = objects[place] ?? {}
         if (index < from) {
             // Inside one that's gone already
         } else if (
             (isNamed(name) &&
-                isSecretBeside(named, startOfValue(text, pair))) ||
-            (oauth && isOAuthName(name)) ||
-            holdsSecret(text, pair)
+                [named, names].some((each) =>
+                    isSecretBeside(each, startOfValue(text, pair))
+                )) ||
+            (oauth && isOAuthName(name) && !isNumber(text, pair)) ||
+            holdsSecret(text, pair, explained)
         ) {
             const end = endOfValue(text, pair)
             kept += `${text.slice(from, start)}${end > start ? SECRET : ""}`
             from = end
             named = ""
         } else if (isNaming(name) && pair.quote !== undefined) {
-            named = text.slice(start, start + 80).split(pair.quote)[0] ?? ""
+            named = startOfValue(text, pair).slice(0, 80)
         }
     }
     return kept + text.slice(from)
+}
+
+// What an object's fields say of each other, whichever comes first, as
+// ./beside.ts has it of one that's read
+type Beside = {
+    /** Whether one of them explains the `code` beside it */
+    explained: boolean
+    /** The secret that one of them names, if one does */
+    names: string
+}
+
+// The object each pair is in, told by the braces between one and the next
+function objectsOf(text: string, pairs: readonly Pair[]) {
+    let object: Beside = { explained: false, names: "" }
+    let after = 0
+    return pairs.map((pair) => {
+        if (/[{}]/.test(text.slice(after, pair.index))) {
+            object = { explained: false, names: "" }
+        }
+        after = pair.start
+        object.explained ||= isExplaining(pair.name)
+        if (isNaming(pair.name) && pair.quote !== undefined) {
+            const named = startOfValue(text, pair).slice(0, 80)
+            const surer = object.names === "" || isEverydayName(object.names)
+            object.names = surer && isSecretName(named) ? named : object.names
+        }
+        return object
+    })
 }
 
 type Pair = {
@@ -81,9 +115,13 @@ function isList(text: string, { quote, start }: Pair) {
     return quote === undefined && /[[{]/.test(text[start] ?? "")
 }
 
-function holdsSecret(text: string, pair: Pair) {
-    const { name, quote, start } = pair
-    if (quote === undefined && !isList(text, pair)) {
+function isNumber(text: string, pair: Pair) {
+    return pair.quote === undefined && !isList(text, pair)
+}
+
+function holdsSecret(text: string, pair: Pair, explained: boolean) {
+    const { name, start } = pair
+    if (isNumber(text, pair)) {
         // A number, unless it's a count of them, or whether there's one
         return (
             isSecretName(name) &&
@@ -95,7 +133,7 @@ function holdsSecret(text: string, pair: Pair) {
         return (
             isSecretName(name) ||
             isSecretsName(name) ||
-            isLoginCode(name, startOfValue(text, pair))
+            isLoginCode(name, startOfValue(text, pair), explained)
         )
     }
 }

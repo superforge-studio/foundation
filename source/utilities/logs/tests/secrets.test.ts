@@ -110,10 +110,24 @@ describe("what lets someone in", () => {
                 hides(`https://a.example/cb?a=1&${written}=314z`, "314z")
             }
         }
+        // And a list of them, whichever way a form writes one
+        for (const written of [
+            "tokens%5B%5D",
+            "api_keys%5B0%5D",
+            "user%255Btokens%255D%255B12%255D",
+            "card[cvc][0]",
+            "pins[]",
+            "tokens"
+        ]) {
+            hides(`${written}=314z&email=a%40b.co`, "314z")
+            hides(`https://a.example/cb?a=1&${written}=314z`, "314z")
+            hides(`{"${written}":"314z"} sent`, "314z")
+        }
         hides('Sent {"user[token]":"314z"}', "314z")
         hides('Sent {"card%5Bcvc%5D":"314"}', "314")
         hides("user%5Btoken%5D: 314z", "314z")
-        const kept = "contact%5Bemail%5D=ada%40example.com&billing[state]=IL"
+        const kept =
+            "contact%5Bemail%5D=ada%40example.com&billing[state]=IL&tokens=512&tags%5B%5D=new"
         expect(scrubText(kept)).toBe(kept)
     })
 
@@ -172,6 +186,10 @@ describe("what lets someone in", () => {
         hides('Bad: {"password":"true-hunter2"}', "hunter2")
         hides('Bad: {"token": tabc123}', "abc123")
         hides('Bad: {"name":"password","value":"hunter2"}', "hunter2")
+        hides('Bad: {"value":"hunter2","name":"password"}', "hunter2")
+        const answers =
+            'Bad: [{"value":"Ada","name":"first"},{"value":"[secret]","name":"password"}]'
+        expect(scrubText(answers.replace(SECRET, "hunter2"))).toBe(answers)
         // OAuth's own, which are an error's code and a state anywhere else
         hides('Sent {"grant_type":"x","code":"9f8e7d"}', "9f8e7d")
         hides('Got {"code":"9f8e7d","state":"s3cr3t"}', "s3cr3t")
@@ -287,6 +305,7 @@ describe("what stays, being only about a person", () => {
         "Twilio said 21610: the number has unsubscribed",
         "Log in to pay invoice 300417, or invoice #300417 or order no. 300418",
         "Your discount code is 2024. Error code: 5002. Postal code 2000",
+        "Error code 131047: Re-engagement message. status_code=250003",
         "Your code expired in 2026",
         "bypass: maybe, compass=north",
         "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",

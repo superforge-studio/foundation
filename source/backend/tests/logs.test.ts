@@ -196,7 +196,7 @@ test("no login's code, link, session or token is ever handed to the logs", async
         secrets.push(code, token)
         return { code, token }
     }
-    const verify = async (json: Record<string, string>) => {
+    const verify = async (json: Record<string, unknown>) => {
         const verified = await api.api.request("/api/auth/verify", sent(json))
         if (verified.status === 200) {
             secrets.push(sessionCookie(verified).replace("session=", ""))
@@ -209,6 +209,8 @@ test("no login's code, link, session or token is ever handed to the logs", async
     const wrong = first.code === "123987" ? "123988" : "123987"
     secrets.push(wrong, "12398x")
     expect(await verify({ email: ADA, code: wrong })).toBe(400)
+    // Sent as a number, which the logs show anywhere else, as an error's
+    expect(await verify({ email: ADA, code: Number(wrong) })).toBe(400)
     expect(await verify({ email: ADA, code: "12398x" })).toBe(400)
     const verifying = vi
         .spyOn(infra, "verifyLogin")
@@ -274,6 +276,7 @@ test("no login's code, link, session or token is ever handed to the logs", async
     ])
     expect(logs.lines("A request was refused")).toMatchObject([
         { reason: "wrong-code", email: ADA, with: "code" },
+        { reason: "invalid" },
         { reason: "invalid" },
         { reason: "no-link", with: "link" }
     ])

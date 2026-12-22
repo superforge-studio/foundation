@@ -1175,7 +1175,10 @@ and tokens, OAuth's `code` and `state`, login links and codes, signed
 links' signatures, webhook secrets, authorization headers, and card and
 bank numbers. **Don't hand one to `console` or a span.** Leave the field
 out, or, for a route whose body has one, say so:
-`validated("json", schema, { holds_secret: true })`.
+`validated("json", schema, { holds_secret: true })`. A route that takes a
+login's code has to: a `code` that's a number, or that has a `message`, a
+`detail`, a `title` or a `type` beside it, is logged as the error's it
+almost always is.
 
 Under that is a net, `source/utilities/logs/`, for what slips through, like
 an address with a key in it inside another package's error, or a card
@@ -1196,7 +1199,7 @@ where from stay whole. And anyone can send a body made to be slow to read,
 on the server's one thread, so no more than 32 KB of a line is read for its
 secrets, nor 64 KB of a span, whatever was sent
 (`source/utilities/logs/work.ts`): what's past that is left out, and says
-`not read`. `backend/tests/hostile-bodies.test.ts` holds the server to it.
+`not read`, as is JSON of over 256 KB, whole. `backend/tests/hostile-bodies.test.ts` holds the server to it.
 A lot is logged already:
 
 - **Every request that's refused** (`A request was refused`) or whose route

@@ -290,16 +290,45 @@ describe("a line", () => {
         })
     })
 
-    test("keeps the start of a payload too long to read as JSON", () => {
+    test("leaves out a payload too long to read as JSON, and says its size", () => {
+        // What the value is comes after it, which only the whole says
         const payload = JSON.stringify({
-            email: "ada@example.com",
-            password: ["hunter2"],
+            value: "blue door",
+            name: "password",
             note: "x".repeat(300_000)
         })
-        const kept = lineFor("A webhook was turned away", { payload }).payload
-        expect(kept).toContain("ada@example.com")
-        expect(kept).not.toContain("hunter2")
-        expect(kept).toMatch(/characters\)$/)
+        expect(lineFor("Turned away", { payload }).payload).toBe(
+            `… (${payload.length} characters of JSON, not read)`
+        )
+    })
+
+    test("keeps an error's code, however it's sent, and hides a login's", () => {
+        const errors = {
+            whatsapp: { code: 131047, title: "Re-engagement message" },
+            ups: { code: "250003", message: "Invalid Access License number" },
+            ups_login: { code: "250002", title: "Authentication failed" },
+            quickbooks: { Message: "Duplicate", code: "6240", Detail: "x" },
+            problem: { type: "about:blank", code: "482913" },
+            app: { error_code: "131047", status_code: "250003", code: 482913 },
+            answers: [{ name: "error_code", value: "131047" }]
+        }
+        expect(lineFor("It failed", errors)).toMatchObject(errors)
+        // And inside a text, where the object isn't read as one
+        for (const error of Object.values(errors)) {
+            const text = `It said ${JSON.stringify(error)}`
+            expect(lineFor("It failed", { text }).text).toBe(text)
+        }
+        expect(
+            lineFor("Sent", {
+                login: { email: "ada@example.com", code: "482913" },
+                again: { code: "4829" },
+                text: 'It said {"error":{"message":"No"},"login":{"code":"482913"}}'
+            })
+        ).toMatchObject({
+            login: { email: "ada@example.com", code: SECRET },
+            again: { code: SECRET },
+            text: `It said {"error":{"message":"No"},"login":{"code":"${SECRET}"}}`
+        })
     })
 })
 

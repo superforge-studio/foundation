@@ -1,5 +1,6 @@
 import {
     isEverydayName,
+    isExplaining,
     isNamed,
     isNaming,
     isOAuth,
@@ -8,7 +9,7 @@ import {
     normalized,
     readsAsWords
 } from "./names.ts"
-import { isAboutACode, isLoginCode } from "./numbers.ts"
+import { isAboutACode, isErrorsCode, isLoginCode } from "./numbers.ts"
 
 // The secrets an object's fields tell of each other, where a field's own
 // name doesn't (./plain.ts). Node runs this file from source, for
@@ -18,14 +19,15 @@ import { isAboutACode, isLoginCode } from "./numbers.ts"
 export type Beside = {
     /** Whether they say the field `name`, which holds `held`, is a secret */
     isSecret(name: string, held: unknown): boolean
-    /** Whether they say a text beside them has a login's code in it */
-    about_a_code: boolean
+    /** Whether they say a text in the field `name` has a login's code in it */
+    isAboutACode(name: string): boolean
 }
 
 /**
  * What `fields` say of each other: OAuth's own beside its `code`, a field
- * that names a password beside its `value`, and a subject about a login's
- * code beside the email's text. With more fields than these (`more`), one
+ * that names a password beside its `value`, a subject about a login's code
+ * beside the email's text, and a `code` with nothing beside it to say it's
+ * an error's. With more fields than these (`more`), one
  * that isn't here could say any of it, so all it would hide is hidden.
  */
 export function besideOf(
@@ -33,6 +35,15 @@ export function besideOf(
     more: boolean
 ): Beside {
     const oauth = more || isOAuth(fields.map(([name]) => name))
+    const explained = fields.some(([name]) => isExplaining(name))
+    const about_a_code =
+        more ||
+        fields.some(
+            ([name, held]) =>
+                /^(?:subject|title)$/i.test(name) &&
+                typeof held === "string" &&
+                isAboutACode(held.slice(0, 300))
+        )
     const names = fields.flatMap(([name, held]) =>
         isNaming(name) && typeof held === "string" ? [held.slice(0, 80)] : []
     )
@@ -55,16 +66,10 @@ export function besideOf(
 
     return {
         isSecret: (name, held) =>
-            (oauth && isOAuthName(name)) ||
+            (oauth && isOAuthName(name) && typeof held !== "number") ||
+            isLoginCode(name, held, explained) ||
             (isNamed(name) && (more || isNamedSecret(startOf(held)))),
-        about_a_code:
-            more ||
-            fields.some(
-                ([name, held]) =>
-                    /^(?:subject|title)$/i.test(name) &&
-                    typeof held === "string" &&
-                    isAboutACode(held.slice(0, 300))
-            )
+        isAboutACode: (name) => about_a_code && !isErrorsCode(name, explained)
     }
 }
 
@@ -78,6 +83,6 @@ function startOf(held: unknown): string {
             .map((item) => (typeof item === "string" ? item.slice(0, 40) : ""))
             .join()
     } else {
-        return typeof held === "number" ? String(held) : ""
+        return ""
     }
 }
