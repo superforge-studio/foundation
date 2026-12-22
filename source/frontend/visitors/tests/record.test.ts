@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { MINUTE, SECOND } from "@/utilities/primitives/durations"
+import { uuid } from "@/utilities/primitives/uuid"
 import type { PageBatch, VisitorConsent } from "@/utilities/schemas/visits"
 import {
     ACTIVE_FOR,
@@ -45,6 +46,9 @@ const ERROR = {
     line: null,
     column: null
 }
+
+const UUID =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 // What the server answers when a test doesn't say: taken, and no asking
 const TAKEN: Sent = { status: 200, ask: false }
@@ -132,12 +136,14 @@ test("every event goes, with only what happened: who the visitor is, the server 
     for (const event of sent()) {
         expect(Object.keys(event).sort()).toEqual([
             "at",
+            "id",
             "name",
             "path",
             "properties"
         ])
     }
     expect(sent()[0]).toEqual({
+        id: expect.stringMatching(UUID),
         name: "view",
         at: START,
         path: "/pricing",
@@ -151,6 +157,7 @@ test("every event goes, with only what happened: who the visitor is, the server 
         }
     })
     expect(sent()[5]).toEqual({
+        id: expect.stringMatching(UUID),
         name: "view",
         at: START,
         path: "/about",
@@ -416,6 +423,85 @@ test("a batch the server refuses is dropped, and one it couldn't take is tried a
     ).toEqual([[START], [START], [START]])
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     expect(down.calls).toHaveLength(3)
+})
+
+test("an event keeps its ID each time it's sent, and no two share one", async () => {
+    const { visitors, calls } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    visitors.clicked(BUTTON, LANDING.url)
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    // The answer never came, as when the visitor moves to another page
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(0)
+    const [first, again] = calls.map((call) =>
+        call.batch.events.map((event) => event.id)
+    )
+    expect(first).toHaveLength(2)
+    expect(again?.slice(0, 2)).toEqual(first)
+    expect(again).toHaveLength(3)
+    expect(new Set(again).size).toBe(3)
+})
+
+test("a batch sent as the page hides goes once, though the page is then left before its answer", async () => {
+    // Chrome fails the request it delivers all the same just before it says
+    // the page is going, or just after, and then says it hid again
+    for (const fails of ["before", "after"]) {
+        const { visitors, calls } = setup({ answers: [null] })
+        visitors.begin(LANDING)
+        visitors.hidden()
+        if (fails === "before") {
+            await vi.advanceTimersByTimeAsync(0)
+        }
+        visitors.hidden()
+        await vi.advanceTimersByTimeAsync(0)
+        visitors.hidden()
+        expect(calls).toHaveLength(1)
+        expect(calls[0]?.keepalive).toBe(true)
+
+        // Still there after all, as from the browser's cache: it may never
+        // have arrived, so it goes again, with the IDs it had
+        visitors.shown()
+        await vi.advanceTimersByTimeAsync(2 * SEND_EVERY)
+        expect(calls).toHaveLength(2)
+        expect(calls[1]?.batch.events).toEqual(calls[0]?.batch.events)
+    }
+})
+
+test("a batch that failed as the page hid goes with the next, though they come back only for a moment", async () => {
+    const { visitors, calls, tick } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(0)
+    visitors.shown()
+    tick(SECOND)
+    visitors.hidden()
+    expect(
+        calls.map((call) => call.batch.events.map((event) => event.name))
+    ).toEqual([
+        ["view", "leave"],
+        ["view", "leave", "leave"]
+    ])
+})
+
+test("a batch that leaving the page canceled goes again as it's left", async () => {
+    const { visitors, calls } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    // The page's ordinary send, on its way as the page is left
+    vi.advanceTimersByTime(SEND_EVERY)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(0)
+    visitors.hidden()
+    expect(calls.map((call) => call.keepalive)).toEqual([false, true, true])
+    expect(calls[2]?.batch.events).toEqual(calls[0]?.batch.events)
+})
+
+test("an event has an ID on a page without HTTPS too, where the browser makes none itself", () => {
+    vi.stubGlobal("crypto", {
+        getRandomValues: crypto.getRandomValues.bind(crypto)
+    })
+    const ids = Array.from({ length: 50 }, uuid)
+    expect(ids.every((id) => UUID.test(id))).toBe(true)
+    expect(new Set(ids).size).toBe(50)
 })
 
 test("while the server is down, a hiding page tries once more, and what didn't go waits in memory for the page's return", async () => {

@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.33.1](.superforge/releases/1.33.1.md) (2026-12-21): a page's event sent twice is kept once, by an ID its page gives it, so moving to another page mid-send no longer counts views, clicks and reading time twice, or makes one new visitor two; a short visit no longer sends its last batch twice in Chrome; and a used login link takes someone already logged in where it goes. A patch.
 - [1.33.0](.superforge/releases/1.33.0.md) (2026-12-21): the workflows' runs are listed by status and a page at a time (`GET /api/workflows/runs?status=failed`, with `limit`, `before` and `next_before`), so an old failure is found however many runs came since; and `@superforge/infra` 1.4.1, with the team's sync logging only why Infra refused, keeps login links out of the logs. A minor.
 - [1.32.0](.superforge/releases/1.32.0.md) (2026-12-21): fewer CI jobs keep every test, hosted runners use memory for temporary Postgres files and the Railway job caches its tools separately. A minor.
 - [1.31.1](.superforge/releases/1.31.1.md) (2026-12-21): starting a checkout's Postgres on a Mac first clears the shared memory slots that killed Postgres servers left, so they no longer fill the Mac's 32 (`database/local/leftovers.ts`), and a start that fails because every slot is in use says so. A patch.

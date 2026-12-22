@@ -58,6 +58,11 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    spends nothing. Infra answers whose address it was. That press is the
    only one: the page then lands on the admin, or the page a login link
    says (`?to=`, [A login link for someone](#a-login-link-for-someone)).
+   Someone logged in on this browser already who opens a link that was used
+   or has run out lands there too, as who they are, since that's all they
+   wanted of it (`landingAfterFailedLink`, `utilities/schemas/auth.ts`).
+   Logged out, they're told, and the code they ask for next lands on the
+   page the link named.
 5. **The row and the session**, in one transaction (`logIn`, `login.ts`):
    the person's row is made to follow the list (`keepListed`, below),
    `logged_in_at` is set, and `startSession` ends the session this browser

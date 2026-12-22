@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { covers, every } from "@/utilities/permissions"
-import { ownPath } from "@/utilities/schemas/auth"
+import { landingAfterFailedLink, ownPath } from "@/utilities/schemas/auth"
 
 // Where a login link may land (`ownPath`), which the route that makes one
 // and the login page both read, and whom someone may make one for
@@ -18,6 +18,8 @@ test("anything a browser would take off the site isn't the app's own", () => {
         "//elsewhere.com",
         "//elsewhere.com/admin",
         "/\\elsewhere.com",
+        "/.//elsewhere.com",
+        "/admin/..//elsewhere.com",
         "/\t/elsewhere.com",
         "https://elsewhere.com/admin",
         "javascript:alert(1)",
@@ -28,6 +30,23 @@ test("anything a browser would take off the site isn't the app's own", () => {
         `/${"a".repeat(1000)}`
     ]) {
         expect(ownPath(elsewhere), String(elsewhere)).toBeNull()
+    }
+})
+
+test("a used link takes someone logged in here already where it goes, and tells anyone else what went wrong", () => {
+    const used = { reason: "no-link", logged_in: true, home: "/admin" }
+    expect(landingAfterFailedLink({ ...used, to: "/admin/needs" })).toBe(
+        "/admin/needs"
+    )
+    expect(landingAfterFailedLink({ ...used, to: null })).toBe("/admin")
+    expect(
+        landingAfterFailedLink({ ...used, logged_in: false, to: "/admin" })
+    ).toBeNull()
+    for (const reason of ["unavailable", "link-cancelled", "too-many"]) {
+        expect(
+            landingAfterFailedLink({ ...used, reason, to: "/admin" }),
+            reason
+        ).toBeNull()
     }
 })
 

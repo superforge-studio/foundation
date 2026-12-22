@@ -103,21 +103,25 @@ export const visitRoutes = new Hono<ApiEnvironment>()
             // once the site remembers them; none at all in `never`
             const id =
                 mode === "never" ? null : (kept_id ?? crypto.randomUUID())
-            const { remembered, ask, team } = await recordVisit(context.var, {
-                mode,
-                visitor: {
-                    id,
-                    consent: keptConsent(context),
-                    user_id: context.var.user?.id ?? null,
-                    team_browser: keptTeam(context),
-                    ip,
-                    user_agent
-                },
-                sent_at,
-                events
-            })
+            const { remembered, visitor_id, ask, team } = await recordVisit(
+                context.var,
+                {
+                    mode,
+                    visitor: {
+                        id,
+                        id_is_new: typeof kept_id !== "string",
+                        consent: keptConsent(context),
+                        user_id: context.var.user?.id ?? null,
+                        team_browser: keptTeam(context),
+                        ip,
+                        user_agent
+                    },
+                    sent_at,
+                    events
+                }
+            )
 
-            followAnswer(context, { id, kept_id, remembered })
+            followAnswer(context, { id: visitor_id, kept_id, remembered })
             // One of the team's browsers stays theirs, though they log out
             if (team) {
                 markTeam(context)

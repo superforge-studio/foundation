@@ -46,6 +46,28 @@ export type LoginProof = z.infer<typeof login_verify>
 export const LOGIN_LANDING = "/admin"
 
 /**
+ * Where a login link that failed takes someone this browser is logged in as
+ * already: the page the link names (`to`, read with `ownPath`), or `home`,
+ * when all that's wrong is that it was used, or ran out (`no-link`), which
+ * someone who opens their email's link again meets. Null shows what went
+ * wrong instead: to anyone logged out, and for any other failure. They stay
+ * who they are, whoever the link was for.
+ */
+export function landingAfterFailedLink<Home extends string | null>({
+    reason,
+    logged_in,
+    to,
+    home
+}: {
+    reason: string
+    logged_in: boolean
+    to: string | null
+    home: Home
+}): string | Home | null {
+    return reason === "no-link" && logged_in ? (to ?? home) : null
+}
+
+/**
  * `value` as a page of this app's own, like `/admin/needs?view=week`: a
  * path on this origin, with its query and without its fragment, or null
  * for anything else, like `//elsewhere.com`, `/\elsewhere.com` or
@@ -67,6 +89,11 @@ export function ownPath(value: string | null | undefined): string | null {
     // slash, a backslash or a tab between them, is someone else's
     const url = parsed(value)
     if (url === null || url.origin !== NOWHERE) {
+        return null
+    }
+    // `/.//elsewhere.com` is a path here, but its dots gone, it reads as
+    // another site's address
+    if (url.pathname.startsWith("//")) {
         return null
     }
     return `${url.pathname}${url.search}`

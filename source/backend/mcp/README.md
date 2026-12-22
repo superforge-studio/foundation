@@ -61,8 +61,11 @@ checked makes up for itself:
 - **The account page's Connected apps** marks an unchecked one, with where
   its access goes.
 
-A program on someone's own computer that says it's Claude Code counts as
-checked, since Infra can't tell apps there apart.
+An app on someone's own computer, whose access goes to `localhost`,
+`127.0.0.1` or `[::1]`, is never a checked one, whatever it calls itself,
+Claude Code included, since Infra can't tell apps there apart: it gets the
+warning, reads only unless they choose more, and changes things only by the
+second step.
 
 `unchecked_clients: true` (`backend/infra/index.ts`) is what lets them
 ask. An app that wants only the checked ones takes it out, and Infra

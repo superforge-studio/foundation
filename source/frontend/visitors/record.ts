@@ -1,4 +1,5 @@
 import { MINUTE, SECOND } from "@/utilities/primitives/durations"
+import { uuid } from "@/utilities/primitives/uuid"
 import {
     type EventProperties,
     event_name,
@@ -178,6 +179,8 @@ export function recorder({
     let burst_timer: ReturnType<typeof setTimeout> | null = null
     let measures: Measures = { shifts: false }
     let visible = true
+    // What the page sent as it hid, to outlive it, and heard no answer to
+    let outliving: PageEvent[] = []
     let failures = 0
     let sending = false
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -192,10 +195,17 @@ export function recorder({
     let answers_on_the_way = 0
     const listeners = new Set<() => void>()
 
-    // An event about the page now
+    // An event about the page now, with the ID it keeps however often it's
+    // sent, so the server keeps it once
     function add(name: string, properties: EventProperties) {
         queue = queued(queue, [
-            { name, at: now(), path: page?.path ?? "/", properties }
+            {
+                id: uuid(),
+                name,
+                at: now(),
+                path: page?.path ?? "/",
+                properties
+            }
         ])
         schedule(SEND_EVERY)
     }
@@ -370,9 +380,11 @@ export function recorder({
     }
 
     function schedule(wait: number) {
-        if (timer === null && queue.length > 0) {
+        if (timer === null && queue.length + outliving.length > 0) {
             timer = setTimeout(() => {
                 timer = null
+                queue = queued(outliving, queue)
+                outliving = []
                 void sendNext()
             }, wait)
         }
@@ -396,8 +408,22 @@ export function recorder({
     // What a batch's answer means for it: sent, with whether to ask the
     // visitor unless they've answered since it went; refused and dropped
     // (a 4xx, which sending again won't change); or kept for another try
-    // (no answer, or a 5xx, while the app's server is down or deploying)
-    function settle(batch: PageEvent[], sent: Sent, answers_then: number) {
+    // (no answer, or a 5xx, while the app's server is down or deploying).
+    // The server may have kept a batch whose answer never came, like one
+    // sent as the visitor moved to another page: it knows each event by its
+    // ID. One sent as the page hid waits on its own (`outliving`): when a
+    // hidden page is then left, Chrome fails the request but delivers it all
+    // the same, and says the page hid once more, which would send it twice.
+    // It goes again only if the page is still there after the wait, or comes
+    // back.
+    function settle(
+        batch: PageEvent[],
+        sent: Sent,
+        {
+            answers_then,
+            keepalive
+        }: { answers_then: number; keepalive: boolean }
+    ) {
         if (sent !== null && sent.status >= 200 && sent.status < 300) {
             failures = 0
             if (answers_then === answer_changes && answers_on_the_way === 0) {
@@ -412,6 +438,9 @@ export function recorder({
                 }
             )
             failures = 0
+        } else if (sent === null && keepalive && !visible) {
+            failures += 1
+            outliving = queued(outliving, batch)
         } else {
             failures += 1
             queue = queued(batch, queue)
@@ -437,7 +466,7 @@ export function recorder({
             console.debug("Visitors: sending threw", { error })
             return null
         })
-        settle(batch, sent, answers_then)
+        settle(batch, sent, { answers_then, keepalive })
     }
 
     // Sends the first batch waiting, one call at a time
@@ -478,6 +507,9 @@ export function recorder({
                 queue = rest
                 void sendBatch(batch, true)
             }
+        }
+        if (outliving.length > 0) {
+            schedule(waitAfterFailures())
         }
     }
 
@@ -665,6 +697,10 @@ export function recorder({
                 return
             }
             visible = true
+            // What it heard no answer to goes with whatever's sent next,
+            // though they leave again before the wait is over
+            queue = queued(outliving, queue)
+            outliving = []
             if (page !== null) {
                 reopen(page, now())
             }
