@@ -354,9 +354,9 @@ can show.
 the other way it fails. The copy gets no variable, so nothing it loads can
 use a key. Most likely a file reads a variable as it loads and throws
 without it, like `const client = new Client(process.env.CLIENT_KEY)`: read
-it where it's used instead. The error under it says which file. A part of
-the server that only it needs, loaded later, is named in the log as not
-checked, and doesn't fail anything.
+it where it's used instead. The error under it says which file. A part the
+server only loads later fails nothing this way: the log says it wasn't
+checked.
 
 ## Setting up Railway
 
