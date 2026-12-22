@@ -32,6 +32,8 @@ export const APP_ARRIVAL_EVENTS: string[] = []
 // What else this app knows that makes a visit a real person's, as SQL over
 // `analytics_visits`, like one of a customer's: a visit any of these holds
 // for is never marked a robot's for its screen (robots.ts). Whatever makes
-// one true later calls `judgeVisitsAgain` (summarize.ts). None, as the
-// template ships.
+// one true later calls `judgeVisitsAgain` (summarize.ts). Ask only what's
+// set as a visit starts, like its `visitor_id`, or a table of the app's own:
+// what's worked out from its events, like `utm_source`, still has its last
+// value as the visit is judged. None, as the template ships.
 export const APP_KNOWN_VISITS: SQL[] = []

@@ -154,11 +154,13 @@ export async function wrongMarks(database: Database, visit_ids: string[]) {
  * changed with what it is now. Called in a transaction.
  */
 export async function markRobots(database: Database, visit_ids: string[]) {
-    if (visit_ids.length === 0) {
+    // Only those that look wrong are held, and judged again once they are
+    const ids = (await wrongMarks(database, visit_ids)).map(({ id }) => id)
+    if (ids.length === 0) {
         return []
     }
-    await lockVisits(database, visit_ids)
-    const summed = summedOf(database, visit_ids)
+    await lockVisits(database, ids)
+    const summed = summedOf(database, ids)
     return await database
         .with(summed)
         .update(analytics_visits)

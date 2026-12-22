@@ -78,7 +78,7 @@ test("an event that only brings a visitor is no sign of a person, a page's or th
 
 test("a visit the app knows is a real person's isn't a robot's, once it does", async () => {
     const known = await visited(["click"], { utm_source: "customer" })
-    // The app's column is read as the visit has it, once it's worked out
+    // `utm_source` is worked out with the mark, so it's read the time after
     await judgeVisitsAgain(known.database, VISITOR)
     expect(await known.robot()).toEqual([false])
     const unknown = await visited(["click"])
