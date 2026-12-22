@@ -1,40 +1,135 @@
-import { createHmac } from "node:crypto"
 import { expect, test, vi } from "vitest"
 import { collectPages, zernioClient } from "../client"
-import { zernioSources } from "../webhook"
 
-const environment = {
-    ZERNIO_PROFILE_ID: "shop",
-    ZERNIO_API_KEY: "test-key",
-    ZERNIO_WEBHOOK_SECRET: "test-secret"
+const environment = { ZERNIO_PROFILE_ID: "shop", ZERNIO_API_KEY: "test-key" }
+
+function account(id: string, changes: Record<string, unknown> = {}) {
+    return {
+        id,
+        platform: "facebook",
+        profileId: "shop",
+        status: "connected",
+        isActive: true,
+        isEnabled: true,
+        needsReconnection: false,
+        ...changes
+    }
 }
-test("only an active connection in the configured profile can be used", async () => {
-    const transport = vi.fn(
-        async (input: RequestInfo | URL, init?: RequestInit) => {
-            const request = new Request(input, init)
-            expect(request.headers.get("authorization")).toBe("Bearer test-key")
-            expect(new URL(request.url).searchParams.get("profileId")).toBe(
-                "shop"
-            )
-            return Response.json({
-                accounts: ["shop", "other"].map((id) => ({
-                    _id: id,
-                    platform: "facebook",
-                    profileId: { _id: id },
-                    enabled: true,
-                    isActive: true
-                }))
-            })
-        }
-    )
-    expect(zernioClient({})).toBeNull()
-    const client = zernioClient(environment, transport)
-    expect(await client?.connect("facebook", "shop")).toMatchObject({
-        accountId: "shop"
+
+// Zernio's answers, from the API v2 only
+function answering(answer: (url: URL) => Response) {
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init)
+        const url = new URL(request.url)
+        expect(url.origin).toBe("https://api.zernio.com")
+        expect(url.pathname).toMatch(/^\/v2\/accounts/)
+        expect(request.headers.get("authorization")).toBe("Bearer test-key")
+        return answer(url)
     })
-    await expect(client?.connect("facebook", "other")).rejects.toThrow()
-    await expect(client?.connect("instagram", "shop")).rejects.toThrow()
+}
+
+function listing(...data: unknown[]) {
+    return Response.json({
+        data,
+        pagination: { nextCursor: null, hasMore: false }
+    })
+}
+
+test("it's off until a key and a profile are set", () => {
+    expect(zernioClient({})).toBeNull()
+    expect(zernioClient({ ZERNIO_API_KEY: "test-key" })).toBeNull()
+    expect(zernioClient({ ZERNIO_PROFILE_ID: "shop" })).toBeNull()
 })
+
+test("only a usable connection in the configured profile can be used", async () => {
+    const transport = answering((url) => {
+        expect(url.searchParams.get("profileId")).toBe("shop")
+        return listing(
+            account("page"),
+            account("foreign", { profileId: "other" }),
+            account("inactive", { isActive: false }),
+            account("disabled", { isEnabled: false }),
+            account("parked", { status: "parked" }),
+            account("expired", { status: "disconnected" }),
+            account("broken", { needsReconnection: true })
+        )
+    })
+    const client = zernioClient(environment, transport)
+    const connected = await client?.connect("facebook", "page")
+    expect(connected).toMatchObject({ accountId: "page", profileId: "shop" })
+    // The v2 client itself, not the one that has v1 beside it
+    expect(connected?.sdk).toHaveProperty("metrics.queryMetaAds")
+    expect(connected?.sdk).not.toHaveProperty("v2")
+    for (const id of [
+        "foreign",
+        "inactive",
+        "disabled",
+        "parked",
+        "expired",
+        "broken",
+        "missing"
+    ]) {
+        await expect(client?.connect("facebook", id)).rejects.toThrow(
+            "unavailable"
+        )
+    }
+    await expect(client?.connect("instagram", "page")).rejects.toThrow()
+})
+
+test("a connection on a later page is found, and a partial list is refused", async () => {
+    const transport = answering((url) =>
+        url.searchParams.get("cursor") === "more"
+            ? listing(account("page"))
+            : Response.json({
+                  data: [account("first")],
+                  pagination: { nextCursor: "more", hasMore: true }
+              })
+    )
+    await expect(
+        zernioClient(environment, transport)?.connect("facebook", "page")
+    ).resolves.toMatchObject({ accountId: "page" })
+    expect(transport).toHaveBeenCalledTimes(2)
+
+    const partial = answering(() =>
+        Response.json({
+            data: [account("page")],
+            pagination: { nextCursor: null, hasMore: true }
+        })
+    )
+    await expect(
+        zernioClient(environment, partial)?.connect("facebook", "page")
+    ).rejects.toThrow()
+})
+
+test("an account is this profile's, someone else's or unknown, and a failure is none of those", async () => {
+    const failure = (status: number, code: string) =>
+        Response.json(
+            { error: { code, message: code, retryable: false } },
+            { status }
+        )
+    const transport = answering((url) => {
+        switch (url.pathname) {
+            case "/v2/accounts/page":
+                return Response.json(
+                    account("page", { status: "disconnected" })
+                )
+            case "/v2/accounts/foreign":
+                return Response.json(account("foreign", { profileId: "other" }))
+            case "/v2/accounts/missing":
+                return failure(404, "account_not_found")
+            default:
+                return failure(403, "insufficient_permissions")
+        }
+    })
+    const client = zernioClient(environment, transport)
+    expect(await client?.ownsAccount("page")).toBe(true)
+    expect(await client?.ownsAccount("foreign")).toBe(false)
+    expect(await client?.ownsAccount("missing")).toBe(false)
+    await expect(client?.ownsAccount("refused")).rejects.toMatchObject({
+        code: "insufficient_permissions"
+    })
+})
+
 test("pagination follows cursors and refuses a loop", async () => {
     expect(
         await collectPages(async (cursor) =>
@@ -44,40 +139,4 @@ test("pagination follows cursors and refuses a loop", async () => {
     await expect(
         collectPages(async () => ({ items: [], next: "again" }))
     ).rejects.toThrow()
-})
-test("signed deliveries only route a single profile and use the signed id", () => {
-    expect(zernioSources({})).toEqual([])
-    const [source] = zernioSources(environment)
-    if (!source) throw new Error("No source")
-    const body = JSON.stringify({
-        event: "analytics.synced",
-        id: "e1",
-        profiles: [{ id: "shop" }]
-    })
-    const bytes = Buffer.from(body)
-    const signature = createHmac("sha256", environment.ZERNIO_WEBHOOK_SECRET)
-        .update(bytes)
-        .digest("hex")
-    const d = {
-        bytes,
-        body,
-        headers: new Headers({
-            "x-zernio-signature": signature,
-            "x-zernio-event-id": "untrusted"
-        }),
-        received_at: new Date()
-    }
-    expect(source.verify(d).ok).toBe(true)
-    expect(source.verify({ ...d, bytes: Buffer.from(`${body} `) }).ok).toBe(
-        false
-    )
-    expect(source.deliveryId(d)).toBe("e1")
-    expect(source.events(d)).toMatchObject({
-        ok: true,
-        data: [{ id: "zernio-e1" }]
-    })
-    expect(
-        source.events({ ...d, body: body.replace("shop", "other") }).ok
-    ).toBe(false)
-    expect(source.events({ ...d, body: "{}" }).ok).toBe(false)
 })

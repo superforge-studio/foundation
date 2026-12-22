@@ -17,10 +17,13 @@ export const EVENTS = {
     // login, made their user, as auth/app.ts lists them
     // (backend/users/sync.ts). With their address, for the run's title.
     "user-added": z.object({ user_id: z.uuid(), email: z.string() }),
+    // A Zernio webhook (backend/zernio/webhook.ts). A null `profile_id`
+    // means the event didn't say whose it is: check its account first.
     "zernio-received": z.object({
         event_id: z.string(),
         kind: z.string(),
-        profile_id: z.string()
+        profile_id: z.string().nullable(),
+        account_id: z.string().nullable()
     }),
     ...APP_EVENTS
 } satisfies Record<string, z.ZodType>
