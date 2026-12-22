@@ -9,9 +9,19 @@ Pass the environment to `zernioClient`, then call `connect(platform,
 accountId)` using a configured Zernio connection ID. It checks that the
 connection belongs to the profile and is connected, enabled and not waiting
 for a reconnection, then answers `sdk`, the SDK's v2 client (`zernio.v2` in
-Zernio's docs, so `sdk.metrics.queryMetaAds(…)`). Its methods answer the
-response body itself and throw `ZernioV2Error`. Handle those at the provider
-boundary without exposing raw responses.
+Zernio's docs, so `sdk.metrics.queryMetaAds(…)`), and `account`, whose the
+connection is on the platform: its `username`, `displayName` and
+`profileUrl`, any of which can be null. A profile can hold more than one
+business's accounts, so a report checks these against its own configuration
+before it shows anything. `account.requestedScopeAreas` is the permission
+areas asked for as it was connected, null for all of them.
+
+`connect` throws `ConnectionUnavailable` when nothing this profile can use
+has the ID, which reconnecting in Zernio or the right ID fixes. The SDK's
+methods answer the response body itself and throw `ZernioV2Error`, with
+`status`, `code` and `retryable`. `client.ts` exports both, so a report can
+say which it was without a word of Zernio's own answer. Handle them at the
+provider boundary without exposing raw responses.
 
 A login can reach multiple assets, and nothing here picks one by default:
 keep downstream asset IDs in server configuration too, send them on each

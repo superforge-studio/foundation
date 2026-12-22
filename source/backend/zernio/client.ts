@@ -1,15 +1,26 @@
 import Zernio, { ZernioV2Error } from "@zernio/node"
 import { z } from "zod"
 
+export { ZernioV2Error }
+
 type Environment = Record<string, string | undefined>
 
 // Zernio's API v2 (README.md). The SDK carries v1 beside it, so only its
 // `v2` client leaves this file.
 
+/** Nothing this profile can use has the ID it was asked for: gone, off, or another profile's. */
+export class ConnectionUnavailable extends Error {}
+
 const connection = z.object({
     id: z.string().min(1),
     platform: z.string(),
     profileId: z.string(),
+    // Whose it is on the platform, which whoever asks can check is theirs
+    username: z.string().nullish(),
+    displayName: z.string().nullish(),
+    profileUrl: z.string().nullish(),
+    // The permission areas asked for as it was connected, null for them all
+    requestedScopeAreas: z.array(z.string()).nullish(),
     // `parked` and `disconnected` accounts refuse calls that need the platform
     status: z.string(),
     isActive: z.boolean(),
@@ -91,10 +102,10 @@ export function zernioClient(
                     !account.needsReconnection
             )
             if (!selected)
-                throw new Error(
+                throw new ConnectionUnavailable(
                     "Zernio connection unavailable for this profile"
                 )
-            return { sdk, accountId, profileId }
+            return { sdk, accountId, profileId, account: selected }
         },
         /**
          * Whether an account is this profile's, connected or not, for a

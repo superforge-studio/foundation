@@ -1,5 +1,10 @@
 import { expect, test, vi } from "vitest"
-import { collectPages, zernioClient } from "../client"
+import {
+    ConnectionUnavailable,
+    collectPages,
+    ZernioV2Error,
+    zernioClient
+} from "../client"
 
 const environment = { ZERNIO_PROFILE_ID: "shop", ZERNIO_API_KEY: "test-key" }
 
@@ -70,10 +75,69 @@ test("only a usable connection in the configured profile can be used", async () 
         "missing"
     ]) {
         await expect(client?.connect("facebook", id)).rejects.toThrow(
-            "unavailable"
+            ConnectionUnavailable
         )
     }
-    await expect(client?.connect("instagram", "page")).rejects.toThrow()
+    await expect(client?.connect("instagram", "page")).rejects.toThrow(
+        ConnectionUnavailable
+    )
+})
+
+test("a connection says whose it is, and what it may not say is missing", async () => {
+    const transport = answering(() =>
+        listing(
+            account("page", {
+                username: "exampleshop",
+                displayName: "Example Shop",
+                profileUrl: "https://www.facebook.com/exampleshop",
+                requestedScopeAreas: ["analytics"],
+                platformUserId: "123"
+            }),
+            account("unnamed", {
+                username: null,
+                displayName: null,
+                profileUrl: null,
+                requestedScopeAreas: null
+            }),
+            account("bare")
+        )
+    )
+    const client = zernioClient(environment, transport)
+    const connected = await client?.connect("facebook", "page")
+    expect(connected?.account).toMatchObject({
+        username: "exampleshop",
+        displayName: "Example Shop",
+        profileUrl: "https://www.facebook.com/exampleshop",
+        requestedScopeAreas: ["analytics"]
+    })
+    const unnamed = await client?.connect("facebook", "unnamed")
+    expect(unnamed?.account).toMatchObject({
+        username: null,
+        requestedScopeAreas: null
+    })
+    const bare = await client?.connect("facebook", "bare")
+    expect(bare?.account.profileUrl).toBeUndefined()
+})
+
+test("Zernio refusing the list isn't an unavailable connection", async () => {
+    const transport = answering(() =>
+        Response.json(
+            {
+                error: {
+                    code: "insufficient_permissions",
+                    message: "No",
+                    retryable: false
+                }
+            },
+            { status: 403 }
+        )
+    )
+    const refused = zernioClient(environment, transport)?.connect(
+        "facebook",
+        "page"
+    )
+    await expect(refused).rejects.toThrow(ZernioV2Error)
+    await expect(refused).rejects.toMatchObject({ status: 403 })
 })
 
 test("a connection on a later page is found, and a partial list is refused", async () => {
