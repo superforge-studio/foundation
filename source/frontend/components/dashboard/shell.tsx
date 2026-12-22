@@ -68,6 +68,10 @@ export type Navigation = readonly {
 export type Section = {
     to: NonNullable<LinkProps["to"]>
     name: string
+    // A shorter name for its tab on a phone, where its own doesn't fit, like
+    // "Chats" for Conversations. Only the tab shows it, and the palette finds
+    // the section by it too: the sidebar, More and the screen keep `name`
+    tab_name?: string
     // Other words the palette finds it by, which aren't shown (./palette/):
     // what it was called before, or what's on it that its name doesn't say
     keywords?: readonly string[]
