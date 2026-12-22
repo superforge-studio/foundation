@@ -173,7 +173,7 @@ function sample(table: string, column: Column, variant: number) {
     if (own !== undefined) {
         return own(variant)
     }
-    const listed = column.listed ?? enumValues(table, column.name)
+    const listed = column.listed ?? enum_values.get(`${table}.${column.name}`)
     if (listed !== undefined && column.type === "_text") {
         // A list column whose check names what it may hold, like a token's
         // scopes: one of them
@@ -221,21 +221,23 @@ export function tableName(table: PgTable) {
     return in_schema === "public" ? name : `${in_schema}.${name}`
 }
 
-// The values schema.ts lists for a text column, if it lists any
-function enumValues(table: string, column: string) {
-    for (const value of Object.values(schema)) {
-        if (is(value, PgTable) && tableName(value) === table) {
-            const found = Object.values(getTableColumns(value)).find(
-                (each) => each.name === column
-            )
-            if (found !== undefined && found.enumValues !== undefined) {
-                return found.enumValues.length > 0
-                    ? found.enumValues
-                    : undefined
+// The values schema.ts lists for each text column that lists any, by
+// `table.column`, the table as `tableName()` names it. Made once, as this
+// file loads: `getTableConfig()` works a table's whole config out again on
+// each call, too slow to do for every value written.
+const enum_values = new Map<string, string[]>()
+for (const table of Object.values(schema)) {
+    if (is(table, PgTable)) {
+        const name = tableName(table)
+        for (const column of Object.values(getTableColumns(table))) {
+            if (
+                column.enumValues !== undefined &&
+                column.enumValues.length > 0
+            ) {
+                enum_values.set(`${name}.${column.name}`, column.enumValues)
             }
         }
     }
-    return undefined
 }
 
 // A table's name as `tableName()` gives it, in the catalog's SQL: from the
