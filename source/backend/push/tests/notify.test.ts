@@ -176,6 +176,7 @@ test("never throws: a push service that throws is one that failed", async () => 
     })
     expect(error).toHaveBeenCalledWith("A notification wasn't sent", {
         push_service: "fcm.googleapis.com",
+        ...MESSAGE,
         error: expect.any(Error)
     })
     // It never logs where the browser takes pushes, which is its secret
@@ -201,8 +202,8 @@ test("never throws: a database it can't reach sends nothing, and says so", async
     })
     expect(pushes.sent).toEqual([])
     expect(error).toHaveBeenCalledWith("Notifications weren't sent", {
-        people: 1,
-        tag: "order-1",
+        user_ids: [expect.any(String)],
+        ...MESSAGE,
         error: expect.any(Error)
     })
 })

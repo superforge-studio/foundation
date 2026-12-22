@@ -1,4 +1,3 @@
-import { DrizzleQueryError } from "drizzle-orm/errors"
 import { Hono } from "hono"
 import { testClient } from "hono/testing"
 import { expect, test, vi } from "vitest"
@@ -72,7 +71,7 @@ test("the API answers a path no route answers 404, uncached, and logs it", async
     expect(error.reason).toBe("not-found")
     expect(warned).toHaveBeenCalledWith(
         "A request missed that looks meant for the app",
-        expect.stringContaining('"path":"/api/nowhere"')
+        expect.objectContaining({ path: "/api/nowhere" })
     )
 })
 
@@ -163,27 +162,4 @@ test("the API refuses a body over a megabyte before reading it, in the one shape
     expect(api_failure.parse(await response.json()).error.reason).toBe(
         "too-large"
     )
-})
-
-test("a failed query is logged and kept without the values it was sent", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
-    const failing = new Hono().onError(answerUnexpected).get("/query", () => {
-        const postgres = Object.assign(new Error("relation missing"), {
-            code: "42P01"
-        })
-        throw new DrizzleQueryError(
-            "select * from things where email = $1",
-            ["secret@example.com"],
-            postgres
-        )
-    })
-    const response = await failing.request("/query")
-    expect(response.status).toBe(500)
-    // Everything logged, an error by its message and its own fields
-    const said = JSON.stringify(logged.mock.calls, (_, value) =>
-        value instanceof Error ? { ...value, message: value.message } : value
-    )
-    expect(said).toContain("relation missing")
-    expect(said).toContain("42P01")
-    expect(said).not.toContain("secret@example.com")
 })

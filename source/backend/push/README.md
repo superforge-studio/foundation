@@ -114,7 +114,7 @@ Both in the `internal` schema (`database/schema/foundation.ts`):
 
 The endpoint is the browser's secret, since anyone holding it and its keys
 can send to it, so it's never logged: a failure logs its push service's
-host.
+host, what the service answered, and what the notification said.
 
 ## Files
 

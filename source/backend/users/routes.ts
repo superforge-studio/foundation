@@ -71,6 +71,7 @@ export const userRoutes = new Hono<ApiEnvironment>()
                 // Through what, a browser, Claude or an API token, and which
                 console.info("Login link made", {
                     user_id: user.id,
+                    user_email: user.email,
                     for: slug,
                     with: context.var.logged_in_with,
                     ...(credential_id === null

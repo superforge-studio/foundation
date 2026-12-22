@@ -7,11 +7,10 @@ import { signatureHeaders, sortMiss } from "./sort"
 // source/server.ts logs what every handler answers, and the API says itself
 // when no route answers a path (backend/failures.ts).
 //
-// Each is one line, its facts as JSON beside a static message, since
-// Railway keeps each line of a log as an entry of its own: a search for the
-// message finds the whole of each. Its query string never is, nor any
-// header's value but the few that say who sent it and what, since either
-// can carry a secret.
+// Each says who sent it and what, its address with its query among it, less
+// the secrets one can carry (utilities/logs/). Of the headers, only the few
+// that say who sent it are, and a signature's name rather than its value: a
+// header can hold a secret under any name.
 
 /**
  * A request nothing answers, logged unless it's a scanner's probe
@@ -25,19 +24,13 @@ export function logMiss(request: Request, status: 404 | 405) {
     if (sorted.kind === "probe") {
         return
     } else if (sorted.kind === "meant-for-app") {
-        console.warn(
-            "A request missed that looks meant for the app",
-            JSON.stringify({
-                ...facts(request),
-                status,
-                because: sorted.because
-            })
-        )
+        console.warn("A request missed that looks meant for the app", {
+            ...facts(request),
+            status,
+            because: sorted.because
+        })
     } else {
-        console.info(
-            "A request missed",
-            JSON.stringify({ ...facts(request), status })
-        )
+        console.info("A request missed", { ...facts(request), status })
     }
 }
 
@@ -47,10 +40,7 @@ export function logMiss(request: Request, status: 404 | 405) {
  * (backend/failures.ts): this says which request it was.
  */
 export function logFailure(request: Request, status: number) {
-    console.error(
-        "A request failed",
-        JSON.stringify({ ...facts(request), status })
-    )
+    console.error("A request failed", { ...facts(request), status })
 }
 
 /** What the request says of itself that tells who sent it, and what */
@@ -61,11 +51,13 @@ function facts(request: Request) {
         method: request.method,
         host: url.host,
         path: url.pathname,
+        query: url.search === "" ? undefined : url.search,
+        ip: request.headers.get("X-Real-IP") ?? undefined,
         user_agent: request.headers.get("User-Agent") ?? undefined,
-        referrer: withoutQuery(request.headers.get("Referer")),
+        referrer: request.headers.get("Referer") ?? undefined,
         content_type: request.headers.get("Content-Type") ?? undefined,
         size: bodySize(request),
-        signatures: signatures.length > 0 ? signatures : undefined
+        signed_with: signatures.length > 0 ? signatures : undefined
     }
 }
 
@@ -73,14 +65,4 @@ function facts(request: Request) {
 function bodySize(request: Request) {
     const length = Number(request.headers.get("Content-Length") ?? Number.NaN)
     return Number.isInteger(length) ? length : undefined
-}
-
-/** A referring address without its query string, which can carry a token */
-function withoutQuery(address: string | null) {
-    if (address === null || !URL.canParse(address)) {
-        return undefined
-    } else {
-        const url = new URL(address)
-        return `${url.origin}${url.pathname}`
-    }
 }

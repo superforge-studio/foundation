@@ -138,6 +138,8 @@ export const agentRoutes = new Hono<ApiEnvironment>()
             } else if (allowed.ok) {
                 console.info("App allowed in", {
                     user_id: context.var.user.id,
+                    user_email: context.var.user.email,
+                    client_name,
                     // Infra gives no more than was asked for
                     scopes: scopes.filter((scope) =>
                         asked.data.scopes.includes(scope)
@@ -250,6 +252,7 @@ export const agentRoutes = new Hono<ApiEnvironment>()
                 )
                 console.info("Claude's connection ended", {
                     user_id: user.id,
+                    user_email: user.email,
                     connection_id,
                     sessions_ended
                 })

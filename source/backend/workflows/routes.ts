@@ -153,8 +153,9 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
             const retried = await context.var.workflows.retry(id)
             if (retried.ok) {
                 console.info("A run was retried", {
-                    id,
-                    by: context.var.user.id
+                    run_id: id,
+                    user_id: context.var.user.id,
+                    user_email: context.var.user.email
                 })
                 return context.json({ retried: true as const }, 200)
             } else if (retried.error === "not-stopped") {

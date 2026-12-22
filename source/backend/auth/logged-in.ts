@@ -11,6 +11,7 @@ import {
     type Permissions
 } from "@/utilities/permissions"
 import { AGENT_SCOPES, type AgentScope } from "@/utilities/schemas/agents"
+import { describeSpan } from "@/utilities/tracing"
 import type { ApiEnvironment } from "../context"
 import { failure } from "../failures"
 import { type Access, listedAs, listing, permissionsOf } from "./access"
@@ -184,6 +185,8 @@ export function permitted(area: Area, level?: Exclude<Level, "none">) {
                     needed
                 )
             ) {
+                // So the refusal is logged with whose it was
+                context.set("user", asking.user)
                 return failure(
                     context,
                     403,
@@ -439,6 +442,8 @@ function uncheckable(context: Context) {
 }
 
 function readOnly(context: Context, asking: Asking) {
+    // So the refusal is logged with whose token it was
+    context.set("user", asking.user)
     return failure(
         context,
         403,
@@ -457,6 +462,7 @@ async function letThrough(
     next: () => Promise<void>
 ) {
     context.set("user", asking.user)
+    describeSpan({ user_id: asking.user.id, user_email: asking.user.email })
     context.set("permissions", permissionsFor(context, asking))
     if (asking.by === "agent") {
         context.set("session", AGENT_SESSION)

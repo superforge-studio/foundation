@@ -87,6 +87,7 @@ export const accountRoutes = new Hono<ApiEnvironment>()
             )
             console.info("Logged out everywhere else", {
                 user_id: context.var.user.id,
+                user_email: context.var.user.email,
                 ended
             })
             return context.json({ ended }, 200)
@@ -119,6 +120,7 @@ export const accountRoutes = new Hono<ApiEnvironment>()
             )
             console.info("API token made", {
                 user_id: context.var.user.id,
+                user_email: context.var.user.email,
                 api_token_id: made.api_token.id,
                 scopes: made.api_token.scopes
             })
@@ -143,6 +145,7 @@ export const accountRoutes = new Hono<ApiEnvironment>()
             if (revoked.ok) {
                 console.info("API token revoked", {
                     user_id: context.var.user.id,
+                    user_email: context.var.user.email,
                     api_token_id: id,
                     sessions_ended: revoked.data.sessions_ended
                 })

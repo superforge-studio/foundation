@@ -80,7 +80,7 @@ export const pushRoutes = new Hono<ApiEnvironment>()
         "/push/subscription",
         loggedIn,
         inBrowser,
-        validated("json", subscription),
+        validated("json", subscription, { holds_secret: true }),
         async (context) => {
             const { endpoint, keys } = context.req.valid("json")
             // The session `loggedIn` just took, by its cookie, which
@@ -105,7 +105,7 @@ export const pushRoutes = new Hono<ApiEnvironment>()
         "/push/subscription",
         loggedIn,
         inBrowser,
-        validated("json", this_browser),
+        validated("json", this_browser, { holds_secret: true }),
         async (context) => {
             await forgetSubscription(
                 context.var.database,
@@ -121,7 +121,7 @@ export const pushRoutes = new Hono<ApiEnvironment>()
         "/push/test",
         loggedIn,
         inBrowser,
-        validated("json", this_browser),
+        validated("json", this_browser, { holds_secret: true }),
         async (context) => {
             const { database, user, push } = context.var
             const found = await findSubscription(

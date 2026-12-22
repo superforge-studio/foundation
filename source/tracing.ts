@@ -1,5 +1,4 @@
 import { register } from "node:module"
-import { inspect } from "node:util"
 import {
     context,
     DiagConsoleLogger,
@@ -32,6 +31,7 @@ import {
 } from "@opentelemetry/semantic-conventions"
 import { createAddHookMessageChannel } from "import-in-the-middle"
 import { z } from "zod"
+import { scrubSpan, writeLogsAsJson } from "./utilities/logs/console.ts"
 
 /**
  * The server's traces, for Railway's Traces page: OpenTelemetry, set up
@@ -46,7 +46,7 @@ import { z } from "zod"
  * deploy sets the `OTEL_EXPORTER_OTLP_*` variables that say where its
  * collector is; or with `OTEL_TRACES_EXPORTER=console`, which prints each
  * span, for trying it out on `pnpm preview`. Anywhere else, a dev server,
- * the tests and the smoke test without a collector among them, this does
+ * the tests and the smoke test without a collector among them, this traces
  * nothing at all.
  *
  * What it traces on its own: every request the server answers (Node's
@@ -54,42 +54,22 @@ import { z } from "zod"
  * (`fetch`, and `http` and `https`), each inside whatever span is running.
  * The app names what those can't know, each request's route and each
  * workflow's run and steps (utilities/tracing.ts), and anything it logs
- * while a span runs is kept on that span too (below). Like node.ts, Node
- * runs this from source, so it imports only packages.
+ * while a span runs is kept on that span too. A span keeps the customer
+ * details that help find what went wrong, and loses its secrets as it ends
+ * (`scrubSpan`, utilities/logs/).
+ *
+ * The server's logs start here too, tracing or not, since this is what
+ * runs first: each a line of JSON, with its secrets taken out
+ * (`writeLogsAsJson`, utilities/logs/). Like node.ts, Node runs this from
+ * source, so it imports only packages and utilities/logs/, which does the
+ * same.
  */
 
-// The query parameters whose values never reach a span, on the requests
-// the server answers: the instrumentation's own list, of signed URLs'
-// signatures, and the app's, OAuth's `code` and `state`, which Claude's
-// login passes through (backend/agents/oauth.ts), and any `token` or
-// `email`. Only `HttpInstrumentation` takes it, which traces what the
-// server answers: every call the server makes is `fetch`, which undici's
-// instrumentation traces with a fixed list of its own, signatures only, so
-// an outgoing address keeps any other parameter. No call the template
-// makes carries a credential in its query. A copy whose links carry one,
-// or a person's details, adds its parameter here, and one that calls out
-// with one gives `UndiciInstrumentation` a `requestHook` that redacts it.
-const REDACTED_QUERY = [
-    "sig",
-    "Signature",
-    "AWSAccessKeyId",
-    "X-Goog-Signature",
-    "X-Amz-Signature",
-    "X-Amz-Credential",
-    "X-Amz-Security-Token",
-    "code",
-    "state",
-    "token",
-    "email"
-]
+writeLogsAsJson()
 
 // The scope of the span DBOS starts and ends as it launches, to check that
 // spans nest (its `isTraceContextWorking`), which belongs to nothing
 const DBOS_PROBE = "otel-bootstrap-check"
-
-// How much of what's logged beside a message a span keeps: Railway cuts an
-// attribute at 16 KiB
-const LOGGED_DETAILS = 8 * 1024
 
 // A variable that's set but empty, which OpenTelemetry counts as unset
 function unsetWhenEmpty<Schema extends z.ZodType>(schema: Schema) {
@@ -135,8 +115,8 @@ function exporterFor(environment: TracingEnvironment) {
 }
 
 // What exports each span as it ends: to the collector in batches, every
-// few seconds, or printed one by one. A span DBOS's launch ends to check
-// that spans nest never goes.
+// few seconds, or printed one by one, its secrets taken out first. A span
+// DBOS's launch ends to check that spans nest never goes.
 function spanProcessor(exporter: "otlp" | "console"): SpanProcessor {
     const processor =
         exporter === "otlp"
@@ -145,45 +125,15 @@ function spanProcessor(exporter: "otlp" | "console"): SpanProcessor {
     return {
         onStart: (span, parent) => processor.onStart(span, parent),
         onEnd: (span) => {
-            if (span.instrumentationScope.name !== DBOS_PROBE) {
+            if (
+                span.instrumentationScope.name !== DBOS_PROBE &&
+                scrubSpan(span)
+            ) {
                 processor.onEnd(span)
             }
         },
         forceFlush: () => processor.forceFlush(),
         shutdown: () => processor.shutdown()
-    }
-}
-
-/**
- * What's logged while a span runs is kept on it too, as an event named
- * for its message (always a static string, workbench/writing-code.md,
- * "Logging and tracing"), with the rest beside it, so a trace has its own
- * logs. The line itself ends with the trace's ID, to go from Railway's
- * logs to the trace. An error logged marks its span `app.error_logged`,
- * which Railway's Traces page searches by.
- */
-function keepLogsOnSpans() {
-    for (const level of ["debug", "info", "log", "warn", "error"] as const) {
-        const log = console[level].bind(console)
-        console[level] = (...logged: unknown[]) => {
-            const span = trace.getActiveSpan()
-            if (span === undefined || !span.isRecording()) {
-                log(...logged)
-                return
-            }
-            const [message, ...details] = logged
-            span.addEvent(typeof message === "string" ? message : "log", {
-                "log.severity": level,
-                "log.details": inspect(
-                    typeof message === "string" ? details : logged,
-                    { depth: 6, breakLength: Number.POSITIVE_INFINITY }
-                ).slice(0, LOGGED_DETAILS)
-            })
-            if (level === "error") {
-                span.setAttribute("app.error_logged", true)
-            }
-            log(...logged, { trace_id: span.spanContext().traceId })
-        }
     }
 }
 
@@ -232,11 +182,7 @@ async function startTracing(
         instrumentations: [
             // A call out only inside a request, a run or a traced runner's
             // turn: one on its own isn't anything's
-            new HttpInstrumentation({
-                redactedQueryParams: REDACTED_QUERY,
-                redactedQueryParamsServer: REDACTED_QUERY,
-                requireParentforOutgoingSpans: true
-            }),
+            new HttpInstrumentation({ requireParentforOutgoingSpans: true }),
             new UndiciInstrumentation({ requireParentforSpans: true }),
             // Likewise a query, so DBOS's polling of its queues, every
             // second, isn't a trace of its own each time
@@ -245,7 +191,6 @@ async function startTracing(
     })
     await waitForAllMessagesAcknowledged()
 
-    keepLogsOnSpans()
     console.info("Tracing", {
         exporter,
         service: environment.OTEL_SERVICE_NAME

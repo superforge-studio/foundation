@@ -243,6 +243,7 @@ export async function clearConnections(
             cleared.add(id)
         } else {
             console.warn("Claude's connections weren't ended", {
+                user_id: id,
                 left: ids.length - index,
                 // Never Infra's own message, which could hold a login link
                 reason: ended.error.reason
@@ -315,16 +316,18 @@ export async function syncAppTeam() {
  */
 export async function endConnectionsOfGone(database: Database, infra: Infra) {
     const gone = await database
-        .select({ id: users.id })
+        .select({ id: users.id, email: users.email })
         .from(users)
         .where(isNotNull(users.deactivated_at))
     let ended = 0
-    for (const [index, { id }] of gone.entries()) {
+    for (const [index, { id, email }] of gone.entries()) {
         const result = await infra.endAgentConnections(id)
         if (result.ok) {
             ended += result.data
         } else {
             console.warn("Claude's connections weren't ended", {
+                user_id: id,
+                user_email: email,
                 left: gone.length - index,
                 reason: result.error.reason
             })

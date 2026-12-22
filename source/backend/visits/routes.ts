@@ -6,7 +6,7 @@ import { maybeLoggedIn } from "../auth/logged-in"
 import { visitorIp, visitorUserAgent } from "../auth/visitor"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
-import { failure, validated } from "../failures"
+import { answerFailure, failure, validated } from "../failures"
 import { isBot } from "./browsers"
 import {
     followAnswer,
@@ -87,7 +87,8 @@ export const visitRoutes = new Hono<ApiEnvironment>()
                 if (!counted.ok) {
                     const { retry_after } = counted.error
                     context.header("Retry-After", String(retry_after))
-                    return failure(
+                    // Logged once for the network's day (limit.ts)
+                    return answerFailure(
                         context,
                         429,
                         "too-many",

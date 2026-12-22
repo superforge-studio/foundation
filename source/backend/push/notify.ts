@@ -82,8 +82,8 @@ export async function notify(
         })
     } catch (error) {
         console.error("Notifications weren't sent", {
-            people: user_ids.length,
-            tag: message.tag,
+            user_ids,
+            ...message,
             error
         })
     }
@@ -115,6 +115,7 @@ export async function sendOne(
     } catch (error) {
         console.error("A notification wasn't sent", {
             push_service: pushService(target.endpoint),
+            ...message,
             error
         })
         return "failed"

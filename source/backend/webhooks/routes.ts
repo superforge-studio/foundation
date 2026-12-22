@@ -2,8 +2,9 @@ import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { z } from "zod"
 import type { ApiEnvironment } from "../context"
-import { failure, validated } from "../failures"
+import { answerFailure, failure, validated } from "../failures"
 import { logMiss } from "../misses/log"
+import { about, requestFacts } from "../request-facts"
 import { takeDelivery } from "./deliveries"
 
 // The largest webhook kept: HighLevel's run to about a megabyte, and most
@@ -31,7 +32,8 @@ const source_path = z.object({
  * 503 `unconfigured` when the source's secret isn't set, which a sender
  * retries, and 400 `unreadable` for a body that isn't what the source
  * sends. A source that isn't listed is 404 `not-found`, logged as a miss,
- * and keeps nothing.
+ * and keeps nothing. One turned away is logged with what it said, never
+ * with its headers, which can hold its signature or a secret.
  */
 export const webhookRoutes = new Hono<ApiEnvironment>().post(
     "/webhooks/:source",
@@ -51,7 +53,7 @@ export const webhookRoutes = new Hono<ApiEnvironment>().post(
             // the API's own are (misses/log.ts), since a webhook's
             // signature header marks it meant for the app
             logMiss(context.req.raw, 404)
-            return failure(
+            return answerFailure(
                 context,
                 404,
                 "not-found",
@@ -72,32 +74,40 @@ export const webhookRoutes = new Hono<ApiEnvironment>().post(
                 "The body has a NUL character, which can't be kept"
             )
         }
-        const taken = await takeDelivery(context.var.database, source, {
+        const delivery = {
             headers: context.req.raw.headers,
             bytes,
             body,
             received_at: new Date()
+        }
+        // In the log if it's turned away, or its events can't be queued
+        about(context, {
+            source: name,
+            delivery_id: source.deliveryId(delivery),
+            payload: body
         })
+        const taken = await takeDelivery(context.var.database, source, delivery)
         if (taken.ok) {
             console.info("A webhook was taken", {
                 source: name,
-                outcome: taken.data.outcome
+                delivery_id: source.deliveryId(delivery),
+                ...taken.data
             })
             return context.json({ received: true as const }, 200)
         }
 
         const { reason, problem } = taken.error
         console.warn("A webhook was turned away", {
-            source: name,
+            ...requestFacts(context),
             reason,
             problem
         })
         if (reason === "bad-signature") {
-            return failure(context, 401, reason, problem)
+            return answerFailure(context, 401, reason, problem)
         } else if (reason === "unconfigured") {
-            return failure(context, 503, reason, problem)
+            return answerFailure(context, 503, reason, problem)
         } else {
-            return failure(context, 400, reason, problem)
+            return answerFailure(context, 400, reason, problem)
         }
     }
 )

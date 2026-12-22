@@ -13,7 +13,12 @@ import { ACCESS } from "./auth/app"
 import { authRoutes } from "./auth/routes"
 import { commentRoutes } from "./comments/routes"
 import type { ApiEnvironment } from "./context"
-import { answerNotFound, answerUnexpected, failure, tooLarge } from "./failures"
+import {
+    answerFailure,
+    answerNotFound,
+    answerUnexpected,
+    tooLarge
+} from "./failures"
 import { fileRoutes } from "./files/routes"
 import { healthRoutes } from "./health/routes"
 import { appInfra, appInfraUsing } from "./infra"
@@ -22,6 +27,7 @@ import { appLive } from "./live/listener"
 import { liveRoutes } from "./live/routes"
 import { pushRoutes } from "./push/routes"
 import { sendWebPush } from "./push/send"
+import { requestFacts } from "./request-facts"
 import { searchRoutes } from "./search/routes"
 import { settingRoutes } from "./settings/routes"
 import { appLiveValues } from "./settings/values"
@@ -226,10 +232,13 @@ async function refuseOtherSites(context: Context, next: () => Promise<void>) {
         fetched_from === "same-site"
     ) {
         console.warn("A request from another site was refused", {
-            method: context.req.method,
-            path: context.req.path
+            ...requestFacts(context),
+            origin,
+            fetched_from,
+            status: 403,
+            reason: "forbidden"
         })
-        return failure(
+        return answerFailure(
             context,
             403,
             "forbidden",

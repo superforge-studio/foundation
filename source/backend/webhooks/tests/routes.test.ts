@@ -210,7 +210,7 @@ test("a sender's form isn't refused as another site's, and a source no one liste
     expect(unknown.status).toBe(404)
     expect(warned).toHaveBeenCalledWith(
         "A request missed that looks meant for the app",
-        expect.stringContaining("/api/webhooks/nobody")
+        expect.objectContaining({ path: "/api/webhooks/nobody" })
     )
     expect(
         (await api.database.select().from(webhook_deliveries)).map(

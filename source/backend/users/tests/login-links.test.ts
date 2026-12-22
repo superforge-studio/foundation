@@ -57,6 +57,7 @@ test("an owner's link logs someone in once, on the page it says, and only who ma
     expect(lasts).toBeLessThanOrEqual(DAY)
     expect(logged).toHaveBeenCalledWith("Login link made", {
         user_id: ada.id,
+        user_email: ADA,
         for: "grace",
         with: "session"
     })
@@ -77,6 +78,9 @@ test("an owner's link logs someone in once, on the page it says, and only who ma
     expect("user" in session && session.user?.email).toBe("grace@example.com")
     expect(logged).toHaveBeenCalledWith("Logged in", {
         user_id: "user" in answer ? answer.user.id : null,
+        user_email: GRACE.email,
+        name: expect.any(String),
+        ip: "127.0.0.1",
         with: "link"
     })
 
@@ -268,6 +272,7 @@ describe("made by Claude or an API token", () => {
         const { link } = await linkFrom(made)
         expect(logged).toHaveBeenCalledWith("Login link made", {
             user_id: ada.id,
+            user_email: ADA,
             for: "grace",
             with: "token",
             made_through: api_token.id
@@ -275,6 +280,9 @@ describe("made by Claude or an API token", () => {
         const grace = await opened(api, link)
         expect(logged).toHaveBeenCalledWith("Logged in", {
             user_id: expect.any(String),
+            user_email: GRACE.email,
+            name: expect.any(String),
+            ip: "127.0.0.1",
             with: "link",
             made_through: api_token.id
         })

@@ -2,8 +2,9 @@ import { type Context, Hono } from "hono"
 import { login_start, login_verify } from "@/utilities/schemas/auth"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
-import { failure, validated } from "../failures"
+import { answerFailure, failure, validated } from "../failures"
 import { countAttempt, networkKey } from "../rate-limits/count"
+import { about } from "../request-facts"
 import { keptVisitorId, markTeam } from "../visits/cookies"
 import { markTeamVisits } from "../visits/team"
 import { listedByEmail, permissionsOf } from "./access"
@@ -65,19 +66,25 @@ export const authRoutes = new Hono<ApiEnvironment>()
     // who's on the team (429 `too-many`).
     .post("/auth/start", validated("json", login_start), async (context) => {
         const { email } = context.req.valid("json")
+        about(context, { email })
         const counted = await countAttempt(context.var.database, {
             bucket: "login-start",
             key: networkKey(visitorIp(context)),
             most: LOGIN_STARTS_AN_HOUR
         })
         if (!counted.ok) {
-            context.header("Retry-After", String(counted.error.retry_after))
-            return failure(
+            const { count, retry_after } = counted.error
+            context.header("Retry-After", String(retry_after))
+            // The first past it is logged, and the rest of its hour's
+            // aren't, so a script can't fill the logs with them
+            const answer =
+                count === LOGIN_STARTS_AN_HOUR + 1 ? failure : answerFailure
+            return answer(
                 context,
                 429,
                 "too-many",
                 "Too many logins from here for now",
-                { retry_after: counted.error.retry_after }
+                { retry_after }
             )
         }
         if (
@@ -139,115 +146,138 @@ export const authRoutes = new Hono<ApiEnvironment>()
     // Logs in with the code the visitor typed, or the link's token, which
     // the login page posts from the link's fragment (`/login#<token>`)
     // once the visitor presses to finish, so it stays out of addresses and
-    // logs, and a mail scanner that opens the link spends nothing
-    .post("/auth/verify", validated("json", login_verify), async (context) => {
-        const proof = context.req.valid("json")
-        const verified = await context.var.infra.verifyLogin(
-            "token" in proof
-                ? proof
-                : { channel: "email", address: proof.email, code: proof.code }
-        )
-        if (verified.ok) {
-            const logged_in = await logIn(context.var.database, {
-                email: verified.data.address,
-                link: "token" in proof ? proof.token : null,
-                replacing: sessionToken(context),
-                user_agent: visitorBrowser(context),
-                access: context.var.access,
-                infra: context.var.infra
-            })
-            if (!logged_in.ok && logged_in.error === "not-listed") {
-                // Not one of the team: whoever else logs in, if anyone
-                // does, or refused (./others.ts)
-                return await OTHERS.logIn(
-                    context,
-                    verified.data.address,
-                    "token" in proof ? "link" : "code"
+    // logs, and a mail scanner that opens the link spends nothing. What's
+    // logged of a login that fails is whose it was, never the code or the
+    // token (`holds_secret`)
+    .post(
+        "/auth/verify",
+        validated("json", login_verify, { holds_secret: true }),
+        async (context) => {
+            const proof = context.req.valid("json")
+            about(
+                context,
+                "token" in proof
+                    ? { with: "link" }
+                    : { with: "code", email: proof.email }
+            )
+            const verified = await context.var.infra.verifyLogin(
+                "token" in proof
+                    ? proof
+                    : {
+                          channel: "email",
+                          address: proof.email,
+                          code: proof.code
+                      }
+            )
+            if (verified.ok) {
+                about(context, { email: verified.data.address })
+                const logged_in = await logIn(context.var.database, {
+                    email: verified.data.address,
+                    link: "token" in proof ? proof.token : null,
+                    replacing: sessionToken(context),
+                    user_agent: visitorBrowser(context),
+                    access: context.var.access,
+                    infra: context.var.infra
+                })
+                if (!logged_in.ok && logged_in.error === "not-listed") {
+                    // Not one of the team: whoever else logs in, if anyone
+                    // does, or refused (./others.ts)
+                    return await OTHERS.logIn(
+                        context,
+                        verified.data.address,
+                        "token" in proof ? "link" : "code"
+                    )
+                } else if (!logged_in.ok && logged_in.error === "cancelled") {
+                    // Claude or an API token made it, and was ended before it
+                    // was used (./login-links.ts)
+                    return failure(
+                        context,
+                        400,
+                        "link-cancelled",
+                        "This link was cancelled: ask for a new one"
+                    )
+                } else if (!logged_in.ok) {
+                    // Their row comes back only once Infra has ended Claude's
+                    // connections as it, and Infra didn't
+                    return failure(
+                        context,
+                        503,
+                        "unavailable",
+                        UNAVAILABLE,
+                        forTheTeam(
+                            context,
+                            verified.data.address,
+                            "Infra didn't end Claude's connections as this person's row, which it does before the row takes a new address or comes back to the team"
+                        )
+                    )
+                }
+                // The session this browser had, if it was someone else's
+                const replaced = sessionToken(context)
+                if (replaced !== undefined) {
+                    await OTHERS.logOut(context, replaced)
+                }
+                const { user, token, made_through } = logged_in.data
+                setSessionCookie(context, token)
+                await markTeamBrowser(context)
+                // How, so a login from a link someone made for them
+                // (../users/routes.ts) can be told from one they started, and
+                // one Claude or an API token made, by which
+                console.info("Logged in", {
+                    user_id: user.id,
+                    user_email: user.email,
+                    name: user.name,
+                    ip: visitorIp(context),
+                    with: "token" in proof ? "link" : "code",
+                    ...(made_through === null ? {} : { made_through })
+                })
+                return context.json(
+                    {
+                        user,
+                        permissions: permissionsOf(
+                            context.var.access,
+                            user.role
+                        )
+                    },
+                    200
                 )
-            } else if (!logged_in.ok && logged_in.error === "cancelled") {
-                // Claude or an API token made it, and was ended before it
-                // was used (./login-links.ts)
+            }
+
+            const refused = verified.error
+            if (refused.reason === "wrong-code") {
                 return failure(
                     context,
                     400,
-                    "link-cancelled",
-                    "This link was cancelled: ask for a new one"
+                    refused.reason,
+                    "That isn't the code",
+                    { attempts_left: refused.attempts_left }
                 )
-            } else if (!logged_in.ok) {
-                // Their row comes back only once Infra has ended Claude's
-                // connections as it, and Infra didn't
+            } else if (refused.reason === "no-code") {
+                return failure(
+                    context,
+                    400,
+                    refused.reason,
+                    "There's no code to try: send a new one"
+                )
+            } else if (refused.reason === "no-link") {
+                return failure(
+                    context,
+                    400,
+                    refused.reason,
+                    "The link has expired or was used: send a new one"
+                )
+            } else {
+                // A link's token names no one until Infra says whose it is
+                const email = "email" in proof ? proof.email : null
                 return failure(
                     context,
                     503,
-                    "unavailable",
+                    refused.reason,
                     UNAVAILABLE,
-                    forTheTeam(
-                        context,
-                        verified.data.address,
-                        "Infra didn't end Claude's connections as this person's row, which it does before the row takes a new address or comes back to the team"
-                    )
+                    forTheTeam(context, email, refused.message)
                 )
             }
-            // The session this browser had, if it was someone else's
-            const replaced = sessionToken(context)
-            if (replaced !== undefined) {
-                await OTHERS.logOut(context, replaced)
-            }
-            const { user, token, made_through } = logged_in.data
-            setSessionCookie(context, token)
-            await markTeamBrowser(context)
-            // How, so a login from a link someone made for them
-            // (../users/routes.ts) can be told from one they started, and
-            // one Claude or an API token made, by which
-            console.info("Logged in", {
-                user_id: user.id,
-                with: "token" in proof ? "link" : "code",
-                ...(made_through === null ? {} : { made_through })
-            })
-            return context.json(
-                {
-                    user,
-                    permissions: permissionsOf(context.var.access, user.role)
-                },
-                200
-            )
         }
-
-        const refused = verified.error
-        if (refused.reason === "wrong-code") {
-            return failure(
-                context,
-                400,
-                refused.reason,
-                "That isn't the code",
-                { attempts_left: refused.attempts_left }
-            )
-        } else if (refused.reason === "no-code") {
-            return failure(
-                context,
-                400,
-                refused.reason,
-                "There's no code to try: send a new one"
-            )
-        } else if (refused.reason === "no-link") {
-            return failure(
-                context,
-                400,
-                refused.reason,
-                "The link has expired or was used: send a new one"
-            )
-        } else {
-            // A link's token names no one until Infra says whose it is
-            const email = "email" in proof ? proof.email : null
-            return failure(
-                context,
-                503,
-                refused.reason,
-                UNAVAILABLE,
-                forTheTeam(context, email, refused.message)
-            )
-        }
-    })
+    )
 
     // Ends this browser's session, whoever's it is
     .post("/auth/logout", async (context) => {
@@ -277,7 +307,7 @@ async function markTeamBrowser(context: Context<ApiEnvironment>) {
             (error: unknown) => {
                 console.error(
                     "A browser's earlier visits couldn't be marked the team's as they logged in",
-                    { error }
+                    { visitor_id, error }
                 )
             }
         )

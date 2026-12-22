@@ -317,7 +317,8 @@ export const dbosWorkflows: Workflows = {
               )
         console.info("A workflow was put on its queue", {
             workflow: workflow.name,
-            id: handle.workflowID
+            run_id: handle.workflowID,
+            input
         })
         return handle.workflowID
     },
@@ -382,7 +383,7 @@ export const dbosWorkflows: Workflows = {
                 await (await dbosClient()).rewindWorkflow(id, options)
             }
             console.info("A stopped run was started again", {
-                id,
+                run_id: id,
                 workflow: run.workflow,
                 from_step: options.startStep
             })

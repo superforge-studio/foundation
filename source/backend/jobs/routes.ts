@@ -4,6 +4,7 @@ import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
 import { failure, validated } from "../failures"
+import { requestFacts } from "../request-facts"
 import { JOBS } from "./index"
 
 // The jobs, under /api/jobs, for whoever's role may (`permitted("jobs")`):
@@ -67,6 +68,11 @@ export const jobRoutes = new Hono<ApiEnvironment>()
             }
             const prepared = job.prepare(input ?? {})
             if (!prepared.ok) {
+                console.info("A job's input doesn't fit it", {
+                    ...requestFacts(context),
+                    job: name,
+                    issues: prepared.error
+                })
                 return context.json(
                     {
                         error: {
@@ -90,7 +96,9 @@ export const jobRoutes = new Hono<ApiEnvironment>()
                 console.info("Job started", {
                     job: name,
                     run_id,
+                    input,
                     user_id: user.id,
+                    user_email: user.email,
                     by: logged_in_with
                 })
                 return context.json({ dry_run: false as const, run_id }, 202)

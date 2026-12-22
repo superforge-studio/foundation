@@ -63,7 +63,8 @@ export async function sendFile(
         return context.body(null, 416, { "Accept-Ranges": "bytes" })
     } else if (!opened.ok) {
         console.error("A file's row is here but its bytes aren't", {
-            name: file.name
+            name: file.name,
+            content_type: file.content_type
         })
         return failure(
             context,

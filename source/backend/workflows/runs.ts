@@ -305,16 +305,20 @@ function asJson(value: unknown) {
     }
 }
 
-// What an error says, however DBOS kept it: an Error, or what one was
-// serialized to
-function describeError(error: unknown): string {
+/**
+ * What an error says, however DBOS kept it: an Error, or what one was
+ * serialized to.
+ */
+export function describeError(error: unknown): string {
     return withoutParams(said(error))
 }
 
 // A failed query's message without the values it was sent, which Drizzle
-// puts after `params:` (utilities/tracing.ts, `withoutValues`)
+// puts after `params:`, wherever in a message it is, as in DBOS's of a step
+// that ran out of tries. This is answered to people, whoever may read the
+// runs: the values are in the server's logs, with the run's ID
 function withoutParams(message: string) {
-    return message.startsWith("Failed query:")
+    return message.includes("Failed query:")
         ? message.replace(/\nparams: [\s\S]*$/, "")
         : message
 }
