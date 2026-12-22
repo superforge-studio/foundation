@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.40.0](.superforge/releases/1.40.0.md) (2026-12-22): on a phone, a list's title is the size of every other screen's and Search stays beside it; and the design guide says what `primary` means in the admin, the one chosen of a few or the main thing to do, which Add someone, its roles and an API token's choices now follow. A minor; look at the copy's own screens that draw `Panes`, and its own switches and add buttons.
 - [1.39.0](.superforge/releases/1.39.0.md) (2026-12-22): the palette finds a section of the admin by other words too, like what it was called before (`keywords`, on a section). A minor.
 - [1.38.0](.superforge/releases/1.38.0.md) (2026-12-22): a visit nobody ever saw, every page of it left without having been on screen, like an ad platform's reviewer's, is marked a robot's too, however long it stayed and whatever it clicked, unless a login, a form or anything else says a person was there (`backend/visits/robots.ts`). A minor; **Owner**: look at the `find-robot-visits` job's dry run, then run it.
 - [1.37.0](.superforge/releases/1.37.0.md) (2026-12-22): a group in the admin's sidebar can be closed until it's opened, for the pages people rarely need (`collapsed: true`), and the sidebar keeps the open page's section in view and fades at the bottom while there's more below, on a phone's More too. A minor.

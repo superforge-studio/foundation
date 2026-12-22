@@ -359,10 +359,10 @@ writes its own.
   part, like a form's on its card, is an `h3`, with `sectionHeading` or
   `font-medium text-sm`.
 - **`primary` means chosen, and a `primary` button adds**
-  (`workbench/designing.md`, "Start from the business"): the one chosen of
-  a few is filled or underlined in `primary`, and what adds something is
-  the filled `Button`, `size="sm"` in a `ListHeader` or a `Section`, never
-  an outline or a link.
+  (`workbench/designing.md`, "Start from the business", which has the few
+  that are quieter): the one chosen of a few is filled or underlined in
+  `primary`, and what adds something is the filled `Button`, `size="sm"`
+  in a `ListHeader` or a `Section`.
 
 **`tests/layout.test.ts` holds every screen to this.** Every `.tsx` file
 under this folder or `routes/admin/` but `layout.tsx` itself, the

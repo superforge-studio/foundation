@@ -356,7 +356,7 @@ function AddSomeone({
                                     onChange={() => setRole(value)}
                                     className="peer sr-only"
                                 />
-                                <span className="flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border bg-transparent px-3 text-muted-foreground text-sm transition-colors hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:font-medium peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                                <span className="flex h-10 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border bg-transparent px-3 text-muted-foreground text-sm transition-colors hover:text-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:font-medium peer-checked:text-primary-foreground peer-checked:hover:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
                                     {ROLE_NAMES[value]}
                                 </span>
                             </label>
