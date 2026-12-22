@@ -41,19 +41,24 @@ afterAll(async () => {
 }, 60_000)
 
 async function server(...command: string[]) {
+    return await serverOf(checkout, ...command)
+}
+
+async function serverOf(folder: string, ...command: string[]) {
     const { stdout } = await run(
         process.execPath,
         ["--disable-warning=ExperimentalWarning", SERVER, ...command],
-        { cwd: checkout }
+        { cwd: folder }
     )
     return stdout.trim()
 }
 
-const kept = (name: string) => join(localDirectory(checkout), name)
+const kept = (name: string, folder = checkout) =>
+    join(localDirectory(folder), name)
 
 // The process its postmaster.pid names, or null when it isn't running
-function processId() {
-    const file = kept("data/postmaster.pid")
+function processId(folder = checkout) {
+    const file = kept("data/postmaster.pid", folder)
     if (!existsSync(file)) {
         return null
     }
@@ -68,12 +73,13 @@ function processId() {
 }
 
 // Killed outright, as when an agent's session ends
-function kill() {
-    const id = processId()
+function kill(folder = checkout) {
+    const id = processId(folder)
     if (id === null) {
         throw new Error("It isn't running")
     }
     process.kill(id, "SIGKILL")
+    return id
 }
 
 async function query(sql: string) {
@@ -186,4 +192,42 @@ describe("this checkout's Postgres", () => {
         await expect(server("revive")).rejects.toThrow("run `pnpm dev` again")
         expect(existsSync(kept("data"))).toBe(false)
     }, 60_000)
+
+    // Only macOS leaves them behind for good (semaphores.ts)
+    it.runIf(process.platform === "darwin")(
+        "clears the semaphores of one that was killed and deleted, and no other's",
+        async () => {
+            const make = () =>
+                realpathSync(mkdtempSync(join(tmpdir(), "app-checkout-")))
+            const [deleted, running] = [make(), make()]
+            const held = async (id: number) =>
+                (await serverOf(running, "semaphores"))
+                    .split("\n")
+                    .filter((line) => line.includes(` process ${id}:`))
+            try {
+                await serverOf(running, "start")
+                await serverOf(deleted, "start")
+                await server("stop")
+                const id = kill(deleted)
+                rmSync(deleted, { recursive: true })
+                // Unless another checkout's start has cleared them already
+                await vi.waitFor(async () => {
+                    for (const line of await held(id)) {
+                        expect(line).toContain("its server was killed")
+                    }
+                }, 10_000)
+
+                await server("start")
+                expect(await held(id)).toEqual([])
+                expect(await held(processId(running) ?? 0)).toEqual([
+                    expect.stringContaining("its server is running")
+                ])
+            } finally {
+                await serverOf(running, "stop")
+                rmSync(running, { recursive: true })
+                rmSync(deleted, { recursive: true, force: true })
+            }
+        },
+        60_000
+    )
 })
