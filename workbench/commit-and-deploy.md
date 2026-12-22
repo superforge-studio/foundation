@@ -77,7 +77,9 @@ the ruleset: CI runs and Railway deploys the same without it.
   patches gets a new install. GitHub keeps caches written by a PR under
   its merge ref. A push seeds the cache on `main`, which PRs can read.
 - **The smoke test** (`workbench/scripts/smoke-test.mjs`, the end of
-  `production`) does with the build what a deploy does, on a new database of its
+  `production`) first checks that the build reads no value before it's set
+  (`check-load-order.mjs`; "When the build reads a value too early", below).
+  Then it does with the build what a deploy does, on a new database of its
   own: `pnpm database:migrate` from empty, the server started as
   `.railway/railway.ts` starts it, then
   `/api/health`, every prerendered page (including a check for a failed
@@ -88,7 +90,8 @@ the ruleset: CI runs and Railway deploys the same without it.
   server launched its workflows, that login answers 503 with no secret
   key rather than showing a code, and last, that it stops as Railway stops
   it, SIGTERM to that one process, sending its traces to a collector and
-  exiting 0. So a start that crashes, a migration that won't apply from
+  exiting 0. So a value that's missing in the build alone, a start that
+  crashes, a migration that won't apply from
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
   can't stop cleanly fail the PR, not the deploy.
@@ -291,6 +294,54 @@ a checkout, and Deploy Latest Commit, above, deploys only what a merge put
 on `main`, once its run has passed. The one other way a version goes out
 is a variable changing in Railway, which redeploys the running code with
 it.
+
+### When the build reads a value too early
+
+The smoke test can fail with a line like this one, in the failing job's
+log:
+
+```
+✗ source/backend/orders/workflows.ts reads ACCESS as the server loads,
+  before source/backend/auth/app.ts sets it (output/server/…js:1234)
+```
+
+**It's a real fault, though every test passes and `pnpm dev` works.** The
+two files import each other in a circle, often through several between
+them, and the first copies the second's value as it loads. Which of them
+loads first depends on every import in the app, so a new one in a file that
+has nothing to do with either can set it off. In the source that would
+throw. In the build it doesn't: Vite writes a file's constants as `var`, so
+the copy is `undefined` until the next deploy, and what uses it fails
+later, perhaps without a word. So never merge past it.
+
+**Fix the file that reads it**, not the import that set it off, since the
+next one would again:
+
+- **Read it as it's used**, in a function, or a getter for a value kept in
+  an object:
+
+  ```typescript
+  // Copied as the file loads: `undefined` in some orders
+  const LIVE = { access: ACCESS }
+
+  // Read as it's used: right in every order
+  const LIVE = {
+      get access() {
+          return ACCESS
+      }
+  }
+  ```
+
+- **Hand it on without a copy**, when a file only names another's value:
+  `export { CUSTOMER_LOGINS as OTHERS } from "@/backend/customers/login"`,
+  never `export const OTHERS = CUSTOMER_LOGINS`.
+- **Or break the circle**: what both files need goes in a file of its own
+  that imports neither.
+
+When the line says the reader is `called by` another file, that file calls
+its function as it loads: make the call where its answer is used. The check
+is `workbench/scripts/check-load-order.mjs`, and the top of that file has
+what it follows and what it can't see.
 
 ## Setting up Railway
 

@@ -4,7 +4,8 @@
 # branch that passes here passes there.
 #
 #   static     biome, read-only (formatting, lint and imports), tests of
-#              CI's result verifier, migration order, squawk and typecheck
+#              CI's result verifier and of the load order check, migration
+#              order, squawk and typecheck
 #   production the build with its prerender, then the smoke test, migrated,
 #              started and probed the way Railway runs it (smoke-test.mjs)
 #   code       static and production together
@@ -79,6 +80,9 @@ static_checks() {
 
     step "CI result verification"
     node --test workbench/scripts/reuse.test.mjs
+
+    step "The load order check's own tests"
+    node --test workbench/scripts/check-load-order.test.mjs
 
     step "Migrations"
     workbench/scripts/check-migrations.sh
