@@ -1,6 +1,7 @@
 import { eq, inArray, type SQL, sql } from "drizzle-orm"
 import type { Database } from "@/database"
 import { analytics_events, analytics_visits } from "@/database/schema"
+import { LAST_EVENT_AT } from "./late"
 import { robotOfEvents } from "./robots"
 
 const events = analytics_events
@@ -48,7 +49,7 @@ const ad_network = sql`case ${sql.join(
 
 /**
  * Works each of `visit_ids` out again from the events it has: when it
- * started and ended, how many pages it viewed and links and buttons it
+ * started and ended (a tab closed late left out, late.ts), how many pages it viewed and links and buttons it
  * clicked, whether it bounced (one page viewed at most, and nothing
  * clicked), whether it's a robot's (robots.ts), where it landed and left, and where it came from, as its
  * landing said (the referrer, the campaign and the click ID). Called in the
@@ -65,7 +66,7 @@ export async function summarizeVisits(database: Database, visit_ids: string[]) {
             .select({
                 visit_id: events.visit_id,
                 started_at: sql`min(${events.occurred_at})`.as("started_at"),
-                ended_at: sql`max(${events.occurred_at})`.as("ended_at"),
+                ended_at: sql`${LAST_EVENT_AT}`.as("ended_at"),
                 views: countOf("view").as("views"),
                 clicks: countOf("click").as("clicks"),
                 robot: sql`${robotOfEvents}`.as("robot"),

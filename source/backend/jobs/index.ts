@@ -1,5 +1,9 @@
 import { pruneSessions } from "@/backend/auth/jobs"
-import { findRobotVisits, findTeamVisits } from "@/backend/visits/jobs"
+import {
+    findRobotVisits,
+    findTeamVisits,
+    repairLateVisits
+} from "@/backend/visits/jobs"
 import { APP_JOBS } from "./app"
 import type { Job } from "./define"
 
@@ -14,5 +18,6 @@ export const JOBS: Job[] = [
     pruneSessions,
     findRobotVisits,
     findTeamVisits,
+    repairLateVisits,
     ...APP_JOBS
 ]

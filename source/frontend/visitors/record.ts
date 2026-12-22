@@ -18,6 +18,7 @@ import {
     landingProperties,
     type PageError,
     pagePath,
+    returnProperties,
     type Size,
     sectionName,
     sectionsProperty,
@@ -46,6 +47,13 @@ export const ERRORS_A_PAGE = 10
  * pointer a visible page counts as being read: its `active_ms`.
  */
 export const ACTIVE_FOR = 15 * SECOND
+
+/**
+ * How long with nothing from the visitor until what they do next is a
+ * return, a visit of its own with a view of its own: as long as the server
+ * waits before it starts one (`VISIT_GAP`, backend/visits/record.ts).
+ */
+export const RETURN_AFTER = 30 * MINUTE
 
 /**
  * Clicks in one place, each within this long of the last, are a burst:
@@ -91,6 +99,11 @@ export type SendConsent = (consent: VisitorConsent) => Promise<boolean>
 // sends each stretch once.
 type Page = {
     path: string
+    // What its view says again if they come back to it
+    again: EventProperties
+    // When the visitor was last known to be here: its view, what they did,
+    // and the page hiding, each within RETURN_AFTER of the last
+    here_at: number
     // Whether its view has a leave still to come
     open: boolean
     // Since when it's been visible, or null while it's hidden
@@ -191,6 +204,8 @@ export function recorder({
         const at = now()
         page = {
             path: pagePath(path),
+            again: returnProperties(properties),
+            here_at: at,
             open: true,
             visible_since: visible ? at : null,
             deepest: 0,
@@ -230,6 +245,43 @@ export function recorder({
             current.active_since = at
             current.active_until = at + ACTIVE_FOR
         }
+    }
+
+    // The page showing again from `at`: open, and read from now
+    function reopen(current: Page, at: number) {
+        current.open = true
+        current.visible_since = at
+        activeAt(current, at)
+        for (const name of current.in_view.keys()) {
+            current.in_view.set(name, at)
+            current.seen.set(name, current.seen.get(name) ?? 0)
+        }
+    }
+
+    // The visitor is here still, unless they've been gone so long that only
+    // doing something says they're back
+    function stillHere(current: Page, at: number) {
+        if (at - current.here_at <= RETURN_AFTER) {
+            current.here_at = at
+        }
+    }
+
+    // The visitor did something themselves. After RETURN_AFTER with nothing
+    // from them it's a return to a page left open, which is viewed again: a
+    // page left showing all along is left first, so what was read of it
+    // before stays with the visit that read it.
+    function here(current: Page, at: number) {
+        if (at - current.here_at > RETURN_AFTER) {
+            if (
+                current.visible_since !== null &&
+                current.visible_since <= current.here_at
+            ) {
+                leave()
+                reopen(current, at)
+            }
+            add("view", current.again)
+        }
+        current.here_at = at
     }
 
     // The time each part in the window was seen until `at`, counted, and
@@ -480,12 +532,28 @@ export function recorder({
         navigated,
 
         /**
-         * The visitor typed, scrolled, pressed or moved the pointer: the
-         * page is being read for ACTIVE_FOR from now, while it's showing.
+         * The visitor typed, pressed, touched or turned the wheel: the page
+         * is being read for ACTIVE_FOR from now, while it's showing, and
+         * viewed again if they'd been gone (RETURN_AFTER).
          */
         active() {
             if (page !== null && visible && page.open) {
-                activeAt(page, now())
+                const at = now()
+                here(page, at)
+                activeAt(page, at)
+            }
+        },
+
+        /**
+         * The pointer moved or the page scrolled, which happens as a tab is
+         * only passed through, or by itself: the page is being read, as
+         * `active` has it, but nobody is back by it.
+         */
+        moved() {
+            if (page !== null && visible && page.open) {
+                const at = now()
+                stillHere(page, at)
+                activeAt(page, at)
             }
         },
 
@@ -585,6 +653,9 @@ export function recorder({
             visible = false
             endBurst()
             leave()
+            if (page !== null) {
+                stillHere(page, now())
+            }
             sendAsPageHides()
         },
 
@@ -595,14 +666,7 @@ export function recorder({
             }
             visible = true
             if (page !== null) {
-                const at = now()
-                page.open = true
-                page.visible_since = at
-                activeAt(page, at)
-                for (const name of page.in_view.keys()) {
-                    page.in_view.set(name, at)
-                    page.seen.set(name, page.seen.get(name) ?? 0)
-                }
+                reopen(page, now())
             }
             schedule(SEND_EVERY)
         },
@@ -612,6 +676,9 @@ export function recorder({
          * checkbox or anything named with `data-track`.
          */
         clicked(element: ClickedElement, page_url: string) {
+            if (page !== null) {
+                here(page, now())
+            }
             add("click", clickProperties(element, page_url))
         },
 

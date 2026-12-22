@@ -65,6 +65,17 @@ robot's, kept and left out of every report (`backend/visits/README.md`,
 "Robots"). An event of the app's own that the page sends as it loads,
 with nobody doing anything, is listed there too.
 
+**A page come back to is viewed again.** After 30 minutes with nothing from
+the visitor (`RETURN_AFTER`, `record.ts`), the first thing they do on a
+page still open, a press, a touch, the wheel or a key, sends its `view`
+again, with the page's `title` and `viewport`, `returned: true`, and nothing
+of where they first came from: the server counts what follows as a new
+visit, which would otherwise have no page. Moving the pointer, the page
+scrolling by itself and a key held with Ctrl, Command or Alt don't count,
+since a tab only passed through does those, so a tab shown for a moment is
+viewed by nobody. A page left showing all that time sends its `leave`
+first.
+
 Each has its page's path and when it happened, and nothing of who the
 visitor is: the server adds that, and works out their visits itself, a
 new one after 30 minutes with nothing happening. A page whose tab is

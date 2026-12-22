@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.30.0](.superforge/releases/1.30.0.md) (2026-12-21): a tab closed late no longer makes a visit that never happened: a `leave` more than 30 minutes after the last event joins the visit that opened its page, marked `late`, without making it longer (`backend/visits/late.ts`); someone who comes back to an open tab after 30 minutes and does something is a visit with a `view` of its own, `returned`; the `repair-late-visits` job repairs the visits kept before. A minor; **Owner**: look at the job's dry run, then run it once.
 - [1.29.0](.superforge/releases/1.29.0.md) (2026-12-21): Faster PR checks, native typechecking and reuse of a verified result on the same merge tree and upgrade base. A minor.
 - [1.28.2](.superforge/releases/1.28.2.md) (2026-12-21): the connect flow names the app that's connecting, not always Claude: the Allow page uses its `client_name` once it knows it and "the app" until then (`connect.$request_id.tsx`), and the account page's list of connections is "Connected apps". Words only. A patch.
 - [1.28.1](.superforge/releases/1.28.1.md) (2026-12-21): the upgrade test's `fill()` reads the values `schema.ts` lists for a column from a map made once, where it went through the whole schema for nearly every value, so it no longer slows with columns times tables (`database/tests/support/fill.ts`). The rows are the same. A patch.
