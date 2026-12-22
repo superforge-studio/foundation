@@ -253,8 +253,9 @@ asks the API for what it shows and draws a `Section` (`layout.tsx`), as
 for a section of the business's own from what it keeps track of, and
 suggests sections for what the app already has with no screen yet, the
 team's files and the workflows' runs, each gone once a section in the
-sidebar shows its area, and the site's visits on the Overview, gone once
-the Overview shows anything. It's in Settings, for a role that may read
+sidebar shows its area or there's a page at its address, in the sidebar or
+not, and the site's visits on the Overview, gone once the Overview shows
+anything. It's in Settings, for a role that may read
 `settings`, so it's still found once the Overview shows the business.
 
 ## The Overview
