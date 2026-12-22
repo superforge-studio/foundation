@@ -841,11 +841,15 @@ on it.
   in `.postgres/port`. **A Mac runs at most 32 of them**, across every
   repo that uses this setup: each holds
   one of macOS's System V shared memory segments, and the 33rd fails to
-  start with `could not create shared memory segment: No space left on
-  device`. Under `pnpm test` that message is lost: vitest says `No test
-  files found` instead. `node source/database/local/server.ts start` shows
-  the real one. `pnpm database:stop` in a worktree whose branch has merged
-  gives its slot back at once.
+  start, saying every shared memory slot is taken. Under `pnpm test`,
+  vitest prints `No test files found` first, and that error under it.
+  `pnpm database:stop` in a worktree whose branch has merged gives its
+  slot back at once. **A killed server's slot clears itself**: one killed
+  outright, as when an agent's session ends, leaves its slot taken, so
+  starting any checkout's Postgres on a Mac first clears those
+  (`local/leftovers.ts`), and says how many. It clears only what's surely
+  a dead Postgres's of yours, and leaves whatever it can't tell, so never
+  clear one by hand with `ipcrm` unless its processes are gone.
 - **As root**, as a cloud sandbox's shell may be, Postgres runs as a
   `postgres` user, made if it's missing, since it refuses to run as root,
   with its data in the system's temporary folder.

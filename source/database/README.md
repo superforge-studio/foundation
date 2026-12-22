@@ -103,6 +103,14 @@ runs at once, and running as root.
 - **`hold.ts`** is a Vite plugin (`vite.config.ts`) that holds one
   connection, `app dev server`, for as long as a dev server runs, so the
   watch never stops the server under one.
+- **`leftovers.ts`** clears the shared memory slots killed servers left on
+  a Mac, just before `server.ts` starts one (`clearLeftovers`), and does
+  nothing elsewhere. A segment goes only if it's this user's, private, 56
+  bytes, attached to nothing, with the processes that made it and last
+  attached it gone, and it's shown to be Postgres's: its key is its data
+  folder's inode, so that folder's `postmaster.pid` has to name it, or,
+  with the folder deleted, its header has to be Postgres's. The checkout's
+  own is left for Postgres, which clears it as it recovers.
 
 It stops on `pnpm database:stop`, when the watch stops it, or when the
 computer restarts, and keeps its data each time. What drives it, the

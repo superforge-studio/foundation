@@ -25,6 +25,7 @@ import {
     localDirectory,
     portFile
 } from "./index.ts"
+import { clearLeftovers, isOutOfSlots } from "./leftovers.ts"
 
 /**
  * Starts this checkout's Postgres (index.ts) and runs the commands the
@@ -106,6 +107,7 @@ export async function startLocalServer() {
     if (isRunning(data, tools, owner)) {
         rememberRunningPort(data)
     } else {
+        clearLeftovers(data)
         const port = await portToUse()
         const started = run(
             tools.pg_ctl,
@@ -121,8 +123,12 @@ export async function startLocalServer() {
         )
         // Another process may have started it at the same moment
         if (!started.ok && !isRunning(data, tools, owner)) {
+            const log = logTail(directory)
+            const reason = isOutOfSlots(log)
+                ? "every shared memory slot on this machine is taken, one by each Postgres that's running (a Mac has 32). Run `pnpm database:stop` in a checkout that's done with its own, then try again."
+                : started.output
             throw new Error(
-                `This checkout's Postgres didn't start: ${started.output}\n${logTail(directory)}`
+                `This checkout's Postgres didn't start: ${reason}\n${log}`
             )
         }
     }
