@@ -5,6 +5,8 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
+import { shards } from "./jobs.mjs"
+
 const SHA = /^[0-9a-f]{40}$/
 
 // The PR's head SHA alone says nothing about the base it was tested
@@ -82,40 +84,30 @@ export async function passed(push, merge, get) {
         request.base.sha !== base ||
         request.head.repo.id !== repository.id ||
         request.head.sha !== head ||
-        jobs.total_count !== jobs.jobs.length
+        shards(jobs, run.id, 1) !== "passed"
     ) {
         return false
     }
 
     // A skipped job doesn't fail a workflow. Require each real job
     // explicitly, and never combine jobs from different attempts.
-    const required = ["check", "code (static)", "code (production)"]
-    // tests.yml checks each shard's index and total against the matrix.
-    // Require the complete sequence, including both ends. If any job
-    // is missing, the count here won't match the total in its peers.
-    const count = jobs.jobs.filter((job) =>
-        job.name.startsWith("tests / shard ")
-    ).length
-    if (count === 0) {
-        return false
-    }
-    for (let index = 1; index <= count; index++) {
-        required.push(`tests / shard ${index}/${count}`)
-    }
+    const steps = ["Code and production", "Require every test shard"]
     if (repository.is_template && request.user.login !== "dependabot[bot]") {
-        required.push("release-version")
+        steps.push("release-version")
     }
-    return required.every((name) => {
-        const matching = jobs.jobs.filter((job) => job.name === name)
-        const [job] = matching
-        return (
-            matching.length === 1 &&
-            job.run_id === run.id &&
-            job.run_attempt === 1 &&
-            job.status === "completed" &&
-            job.conclusion === "success"
-        )
-    })
+    const checks = jobs.jobs.filter((job) => job.name === "check")
+    const [check] = checks
+    return (
+        checks.length === 1 &&
+        check.run_id === run.id &&
+        check.run_attempt === 1 &&
+        check.status === "completed" &&
+        check.conclusion === "success" &&
+        steps.every((name) => {
+            const matches = check.steps?.filter((step) => step.name === name)
+            return matches?.length === 1 && matches[0].conclusion === "success"
+        })
+    )
 }
 
 async function check() {
