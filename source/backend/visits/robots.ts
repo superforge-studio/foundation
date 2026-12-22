@@ -34,6 +34,14 @@ export const UNPROMPTED_EVENTS = [
 
 const events = analytics_events
 
+// Events' names, as SQL's list of them, for an `in`
+function namesOf(names: string[]) {
+    return sql.join(
+        names.map((name) => sql`${name}`),
+        sql`, `
+    )
+}
+
 /**
  * The screen a browser run by a script has unless it's told otherwise. A
  * person's could be, on a very old computer or a remote one, so a visit
@@ -154,6 +162,7 @@ export function isRobot(visit: {
             sql`exists (
                 select 1 from ${events} as happened
                 where happened.source = 'server'
+                    and ${APP_ARRIVAL_EVENTS.length === 0 ? sql`true` : sql`happened.name not in (${namesOf(APP_ARRIVAL_EVENTS)})`}
                     and happened.visitor_id = ${analytics_visits.visitor_id}
                     and happened.occurred_at >= ${visit.started_at} - ${within}
                     and happened.occurred_at <= ${visit.ended_at} + ${within}
@@ -169,7 +178,7 @@ export function isRobot(visit: {
             ${visit.on_no_iphones_screen}
             and ${analytics_visits.device} is not distinct from 'mobile'
             and ${analytics_visits.os} is not distinct from 'iOS'
-        ) then not (${known})
+        ) then (${known}) is not true
         else false
     end`
 }

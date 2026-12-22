@@ -73,12 +73,7 @@ export async function summarizeVisits(database: Database, visit_ids: string[]) {
     if (visit_ids.length === 0) {
         return
     }
-    await database
-        .select({ id: analytics_visits.id })
-        .from(analytics_visits)
-        .where(inArray(analytics_visits.id, visit_ids))
-        .orderBy(asc(analytics_visits.id))
-        .for("update")
+    await lockVisits(database, visit_ids)
     const summed = summedOf(database, visit_ids)
     await database
         .with(summed)
@@ -125,7 +120,7 @@ export async function judgeVisitsAgain(database: Database, visitor_id: string) {
                         eq(analytics_visits.robot, true)
                     )
                 )
-            await summarizeVisits(
+            await markRobots(
                 transaction,
                 marked.map(({ id }) => id)
             )
@@ -136,10 +131,11 @@ export async function judgeVisitsAgain(database: Database, visitor_id: string) {
 }
 
 /**
- * The visits among `visit_ids` whose `robot` would change if they were
- * worked out again now, and to what, changing nothing.
+ * The visits among `visit_ids` whose `robot` is wrong by the rule as it is
+ * now, and what it would be, changing nothing. One with any of its events
+ * gone (prune.ts) can't be told, so isn't among them.
  */
-export async function robotsChanged(database: Database, visit_ids: string[]) {
+export async function wrongMarks(database: Database, visit_ids: string[]) {
     if (visit_ids.length === 0) {
         return []
     }
@@ -149,8 +145,40 @@ export async function robotsChanged(database: Database, visit_ids: string[]) {
         .select({ id: analytics_visits.id, robot: ROBOT })
         .from(analytics_visits)
         .innerJoin(summed, eq(analytics_visits.id, summed.visit_id))
-        .where(sql`${ROBOT} <> ${analytics_visits.robot}`)
+        .where(WRONG)
+}
+
+/**
+ * Puts `robot` right on the visits among `visit_ids` where it's wrong
+ * (`wrongMarks`), changing nothing else of them, and answers each it
+ * changed with what it is now. Called in a transaction.
+ */
+export async function markRobots(database: Database, visit_ids: string[]) {
+    if (visit_ids.length === 0) {
+        return []
+    }
+    await lockVisits(database, visit_ids)
+    const summed = summedOf(database, visit_ids)
+    return await database
+        .with(summed)
+        .update(analytics_visits)
+        .set({ robot: ROBOT })
+        .from(summed)
+        .where(and(eq(analytics_visits.id, summed.visit_id), WRONG))
+        .returning({ id: analytics_visits.id, robot: analytics_visits.robot })
+}
+
+// Holds the visits until the transaction ends, in one order, so two that
+// change the same ones take turns. As an update holds them, which lets a
+// row that names a visit be added meanwhile: `for update` wouldn't, and two
+// that had each added one would wait for each other.
+async function lockVisits(database: Database, visit_ids: string[]) {
+    await database
+        .select({ id: analytics_visits.id })
+        .from(analytics_visits)
+        .where(inArray(analytics_visits.id, visit_ids))
         .orderBy(asc(analytics_visits.id))
+        .for("no key update")
 }
 
 // What the events of each of `visit_ids` say, a row a visit with any
@@ -208,3 +236,7 @@ const ROBOT = isRobot({
     started_at: summedColumn("started_at"),
     ended_at: summedColumn("ended_at")
 })
+
+// Whether its mark isn't what the rule says, on a visit whose events are
+// all still kept: the first of them is when it started
+const WRONG = sql`(${ROBOT} <> ${analytics_visits.robot} and ${summedColumn("started_at")} <= ${analytics_visits.started_at})`

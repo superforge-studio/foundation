@@ -7,7 +7,7 @@ import { analytics_events, analytics_visits } from "@/database/schema"
 import { APP_VISIT_REFERENCES } from "./app"
 import { CLOSING_NAMES, visitThatOpened } from "./late"
 import { lockVisitor, VISIT_GAP } from "./record"
-import { robotsChanged, summarizeVisits } from "./summarize"
+import { markRobots, summarizeVisits, wrongMarks } from "./summarize"
 
 // How many visits each step works out again
 const BATCH = 500
@@ -22,40 +22,41 @@ const step_answer = z.object({
     last_id: z.string().nullable()
 })
 
-// The next batch of visits after `after`, by ID, and which of them the rule
-// as it is now marks a robot's, or no longer does (robots.ts)
-async function judgedBatch(database: Database, after: string | null) {
+// The next batch of visits after `after`, by ID, and how many of their marks
+// `judge` finds wrong, or puts right
+async function judgeBatch(
+    database: Database,
+    after: string | null,
+    judge: typeof wrongMarks | typeof markRobots
+) {
     const batch = await database
         .select({ id: analytics_visits.id })
         .from(analytics_visits)
         .where(after === null ? undefined : gt(analytics_visits.id, after))
         .orderBy(asc(analytics_visits.id))
         .limit(BATCH)
-    const changed = await robotsChanged(
+    const wrong = await judge(
         database,
         batch.map(({ id }) => id)
     )
-    const marked = changed.filter(({ robot }) => robot).length
+    const marked = wrong.filter(({ robot }) => robot).length
     return {
-        ids: changed.map(({ id }) => id),
         checked: batch.length,
         marked,
-        unmarked: changed.length - marked,
+        unmarked: wrong.length - marked,
         last_id: batch.at(-1)?.id ?? null
     }
 }
 
-// The next batch of visits after `after`, by ID, those whose mark is wrong
-// worked out again from their events, which puts it right (summarize.ts)
+// The next batch of visits after `after`, by ID, each wrong mark among them
+// put right (summarize.ts)
 export async function markRobotVisits(
     database: Database,
     after: string | null
 ) {
-    return await database.transaction(async (transaction) => {
-        const { ids, ...answer } = await judgedBatch(transaction, after)
-        await summarizeVisits(transaction, ids)
-        return answer
-    })
+    return await database.transaction((transaction) =>
+        judgeBatch(transaction, after, markRobots)
+    )
 }
 
 /** What `find-robot-visits` would do, counted and changing nothing. */
@@ -65,7 +66,7 @@ export async function planRobotVisits(database: Database) {
     let after: string | null = null
     let last = BATCH
     while (last === BATCH) {
-        const batch = await judgedBatch(database, after)
+        const batch = await judgeBatch(database, after, wrongMarks)
         marked += batch.marked
         unmarked += batch.unmarked
         last = batch.checked
@@ -78,14 +79,14 @@ export async function planRobotVisits(database: Database) {
  * Marks the robots' visits kept before the rule was what it is now
  * (robots.ts), and unmarks those it no longer calls one, 500 at a time: a
  * visit kept since is marked as it's kept. Only a visit whose mark changes
- * is written, and none is deleted. One whose events are gone (prune.ts)
- * can't be told, so stays as it is. Safe to run again, since a visit only
+ * is written, only its mark, and none is deleted. One with any of its
+ * events gone (prune.ts) can't be told, so stays as it is. Safe to run again, since a visit only
  * ever says what the rule does.
  */
 export const findRobotVisits = defineJob({
     name: "find-robot-visits",
     description:
-        "Checks every visit whose events are kept against the rule for robots, 500 at a time: marks a robot's (robot = true), so reports leave it out, and unmarks one the rule no longer calls a robot's. Changes only visits whose mark would change, and deletes nothing. For visits kept before the rule was what it is now. Look at the dry run first. Takes nothing: {}.",
+        "Checks every visit whose events are all kept against the rule for robots, 500 at a time: marks a robot's (robot = true), so reports leave it out, and unmarks one the rule no longer calls a robot's. Changes only visits whose mark would change, and deletes nothing. For visits kept before the rule was what it is now. Look at the dry run first. Takes nothing: {}.",
     input: z.object({}),
     plan: async (database) => {
         const { marked, unmarked } = await planRobotVisits(database)

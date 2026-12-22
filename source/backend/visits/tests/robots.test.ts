@@ -342,6 +342,54 @@ test("a robot's screen is a person's once the server says something happened the
     expect(await robotOf(context, other)).toBe(true)
 })
 
+test("a form and a page's batch at once don't wait for each other", async () => {
+    const context = await setup()
+    // As a table of an app's own, whose rows name a visit
+    await context.database.execute(
+        sql`create table leads (visit_id uuid references analytics_visits (id))`
+    )
+    const visitor = await visitOf(context, read("800x600"))
+    const [visit] = await context.database
+        .select({ id: analytics_visits.id })
+        .from(analytics_visits)
+    for (let turn = 0; turn < 5; turn++) {
+        await Promise.all([
+            context.database.transaction(async (transaction) => {
+                await transaction.execute(
+                    sql`insert into leads values (${visit?.id})`
+                )
+                await recordEvents(transaction, [
+                    { name: "form-submitted", visitor_id: visitor }
+                ])
+            }),
+            recordVisit(context, batch(visitor, [event("click", 0)]))
+        ])
+    }
+    expect(await robotOf(context, visitor)).toBe(false)
+})
+
+test("the job leaves alone a visit with some of its events gone", async () => {
+    const context = await setup()
+    const visitor = await visitOf(context, [
+        event("view", 9 * SECOND, { screen: "1920x1080" }),
+        event("click", 5 * SECOND),
+        event("view", 0)
+    ])
+    const all = () => context.database.select().from(analytics_visits)
+    const before = await all()
+    await context.database
+        .delete(analytics_events)
+        .where(
+            sql`${analytics_events.occurred_at} < now() - interval '3 seconds'`
+        )
+    expect(await markRobotVisits(context.database, null)).toMatchObject({
+        marked: 0,
+        unmarked: 0
+    })
+    expect(await all()).toEqual(before)
+    expect(await robotOf(context, visitor)).toBe(false)
+})
+
 test("a batch and a server's event at once leave a person's visit unmarked", async () => {
     const context = await setup()
     for (let turn = 0; turn < 5; turn++) {

@@ -22,7 +22,8 @@ export const APP_CLOSING_EVENTS: string[] = []
 export const APP_VISIT_REFERENCES: PgColumn[] = []
 
 // This app's own events that only bring a visitor to the site, like a short
-// link's opening, which a script does as readily as a person: one doesn't
+// link's opening, which a script does as readily as a person, whether a
+// page or the server says so: one doesn't
 // keep a visit on a robot's screen from being marked a robot's (robots.ts),
 // as every other event of the app's own a person does would. None, as the
 // template ships.

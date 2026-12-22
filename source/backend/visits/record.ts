@@ -13,6 +13,7 @@ import {
 } from "@/utilities/schemas/events"
 import type { PageEvent } from "@/utilities/schemas/visits"
 import type { VisitorMode } from "@/utilities/visitors"
+import { APP_ARRIVAL_EVENTS } from "./app"
 import { isClosing, visitThatOpened } from "./late"
 import type { Locate } from "./location"
 import { judgeVisitsAgain, summarizeVisits } from "./summarize"
@@ -546,7 +547,8 @@ export type ServerEvent = z.input<typeof server_event>
  * throws and log it.
  *
  * One with a `visitor_id` says a person is there, so a visit of theirs
- * marked a robot's for its screen is judged again (robots.ts).
+ * marked a robot's for its screen is judged again (robots.ts), unless the
+ * event only brings a visitor (`APP_ARRIVAL_EVENTS`, app.ts).
  */
 export async function recordEvents(database: Database, events: ServerEvent[]) {
     const now = new Date()
@@ -566,7 +568,9 @@ export async function recordEvents(database: Database, events: ServerEvent[]) {
         await database.insert(analytics_events).values(rows)
     }
     for (const visitor_id of new Set(
-        rows.flatMap((row) => row.visitor_id ?? [])
+        rows
+            .filter((row) => !APP_ARRIVAL_EVENTS.includes(row.name))
+            .flatMap((row) => row.visitor_id ?? [])
     )) {
         await judgeVisitsAgain(database, visitor_id)
     }

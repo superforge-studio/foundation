@@ -258,8 +258,8 @@ A page sends its `leave` as it's hidden, with how long it was visible,
 so a person who lands and is gone in half a second still has one: only a
 page that was never seen, or never left, has none.
 
-**A robot's screen** is one of two, in CSS pixels, as the page's first
-`view` says it (`screen`):
+**A robot's screen** is one of two, in CSS pixels, as the first
+`view` of each page loaded says it (`screen`):
 
 - **Exactly 800x600**, what a browser run by a script has unless it's told
   otherwise.
@@ -277,7 +277,9 @@ is. And its screen never marks a visit with **any sign of a real person**:
 - an event of the app's own a person does (`track()`), like
   `form-started`;
 - an event the server recorded (`recordEvents`) with its `visitor_id`,
-  from 30 minutes before the visit to 30 after, like a form sent;
+  from 30 minutes before the visit to 30 after, like a form sent. A
+  visitor the site doesn't remember has no such ID, so only their page's
+  own events say it, like `form-started`;
 - whatever else the app knows, in `app.ts`'s `APP_KNOWN_VISITS`.
 
 A click alone is no such sign, since these robots click. Nor is an event
@@ -308,8 +310,8 @@ login (`judgeVisitsAgain`, `summarize.ts`).
   counts as a person.
 - **Visits kept before the rule was what it is** are put right by the
   `find-robot-visits` job (`jobs.ts`, `backend/jobs/`), which checks every
-  visit whose events are kept, 500 at a time, and changes only those whose
-  mark is wrong, either way. Its dry run counts just those. It deletes
+  visit whose events are all kept, 500 at a time, and changes only the marks
+  that are wrong, either way. Its dry run counts just those. It deletes
   nothing.
 - **A wrong mark is undone** with nothing lost, since the visit and its
   events are all still there. For one visit, set `robot` to false on its
