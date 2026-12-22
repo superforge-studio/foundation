@@ -33,6 +33,22 @@ require opening the link again. Never put it in an ad, a customer email
 or a real prospect's link. It can hide that person's visits and ad
 conversions. It does not prevent real submissions, messages or payments.
 
+**`exclude.ts` starts testing mode before anything of the page's runs**:
+`router.tsx` waits for it, so no loader, advertising script or recorder
+starts first, and the page can't be pressed meanwhile. It asks the server
+to mark the browser (`POST /api/visits/exclude`), and again to see that
+the browser kept the cookie, then takes the parameter out of the address.
+
+**When it can't, the page stays closed**, with a message in its place that
+says what to do and a Try again button (`not-started.ts`), so a test is
+never counted as a customer's visit, and nothing is recorded meanwhile. It
+tells two cases apart: a browser that didn't keep the cookie, and a server
+that failed, couldn't be reached, or didn't answer in 20 seconds. The
+message is drawn with nothing of the app's, which may not have loaded, and
+in the site's own colors when they have. `startTestingMode` then never
+resolves, rather than throw: React would take the message away with the
+page, and leave it empty.
+
 ## When it runs
 
 - **Only in a browser.** The root route starts it from an effect

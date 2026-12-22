@@ -822,7 +822,8 @@ on it.
   makes the server with `initdb` the first time and starts it with
   `pg_ctl`. It runs in the background, like a database in Docker would,
   until `pnpm database:stop`, a restart, or half an hour with nothing
-  connected, and `pnpm database:reset` empties it. It sorts text with ICU's
+  connected, and `pnpm database:reset` empties it, on the port it had. It
+  sorts text with ICU's
   `en-US`, as production's `en_US.utf8` does, and allows 500 connections,
   as Railway's does, each process of it holding at most 100 files open
   (`max_files_per_process`, a thousand by default), so even 500 can't use
@@ -835,6 +836,16 @@ on it.
   (`local/hold.ts`), so it's never stopped under one. In
   `pg_stat_activity` the dev server's connection is `app dev server`, and
   the watch's own `app idle watch`.
+- **A dev server starts it again when it's killed**, as it is when an
+  agent's session that started it ends while `pnpm dev` runs on in another
+  terminal (`local/hold.ts`). Requests wait the second or so it takes, 15
+  seconds at most, and the workflows start again within a minute. Only what
+  was written in the last second or so may be gone, since it doesn't wait
+  for the disk. **`pnpm database:stop` is left alone**: a dev server that's
+  running says so, and carries on once `node
+  source/database/local/server.ts start`, a test or anything else starts
+  it. One that won't start is tried five times, over 15 seconds, and then
+  left the same way, with the reason in the dev server's output.
 - **Each checkout has its own**, with its data, its port and its log in
   `.postgres/` (ignored by git), so a branch's migration never lands under
   another worktree's code. Its port is picked free the first time and kept

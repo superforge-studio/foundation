@@ -1,23 +1,26 @@
-import { type SpawnSyncOptions, spawnSync } from "node:child_process"
 import {
-    chownSync,
-    cpSync,
     existsSync,
-    lstatSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     renameSync,
     rmSync,
-    symlinkSync,
     writeFileSync
 } from "node:fs"
-import { createRequire } from "node:module"
 import { createServer } from "node:net"
-import { dirname, join, relative } from "node:path"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import pg from "pg"
-import { z } from "zod"
+import {
+    binaries,
+    giveTo,
+    majorOf,
+    type Owner,
+    required,
+    run,
+    serverOwner
+} from "./binaries.ts"
 import { startIdleWatch } from "./idle.ts"
 import {
     LOCAL_DATABASE,
@@ -26,6 +29,8 @@ import {
     portFile
 } from "./index.ts"
 import { clearLeftovers, isOutOfSlots } from "./leftovers.ts"
+import { LOCK, locked } from "./lock.ts"
+import { sayStarted, sayStopped, wasStopped } from "./stopped.ts"
 
 /**
  * Starts this checkout's Postgres (index.ts) and runs the commands the
@@ -33,6 +38,7 @@ import { clearLeftovers, isOutOfSlots } from "./leftovers.ts"
  *
  *   start           start it, if it isn't running, making it the first time
  *   stop            stop it, keeping its data
+ *   revive          start it again for a dev server, unless it was stopped on purpose (hold.ts)
  *   url             start it, then print the app's database's URL
  *   migrate         start it, then apply the branch's migrations to the app's database
  *   sql "<query>"   start it, then run one query on the app's database, read-only by default
@@ -42,7 +48,8 @@ import { clearLeftovers, isOutOfSlots } from "./leftovers.ts"
  * the background once started, like a database in Docker would, and keeps
  * running after the command that started it ends, until nothing has been
  * connected to it for half an hour (idle.ts), `pnpm database:stop`, or the
- * machine restarts.
+ * machine restarts. Each start, stop and reset waits its turn (lock.ts), so
+ * two processes never start it at once, or one while another deletes it.
  *
  * Node runs this file from source, stripping its types, so it imports only
  * packages and files beside it, named with their extension.
@@ -81,6 +88,10 @@ const SETTINGS = [
  * idle watch if it hasn't one.
  */
 export async function startLocalServer() {
+    await locked(localDirectory(), start)
+}
+
+async function start() {
     const directory = localDirectory()
     const data = join(directory, "data")
     const owner = serverOwner()
@@ -133,6 +144,7 @@ export async function startLocalServer() {
         }
     }
 
+    sayStarted(directory)
     await makeAppDatabase()
 
     // A server that's been running without one gets its watch too.
@@ -149,12 +161,55 @@ export async function startLocalServer() {
     }
 }
 
+/**
+ * Starts this checkout's Postgres again for a dev server that lost it
+ * (hold.ts), and answers whether it's running: not when it was stopped on
+ * purpose, even while this waited for its turn. It only starts the data
+ * there is: with none, or another version's, the branch's migrations would
+ * be missing, which `pnpm dev` applies.
+ */
+export async function reviveLocalServer() {
+    const directory = localDirectory()
+    return await locked(directory, async () => {
+        const data = join(directory, "data")
+        if (wasStopped(directory)) {
+            return false
+        } else if (!hasUsableData(data)) {
+            throw new Error(
+                "This checkout's Postgres has no data this version of it can start on: run `pnpm dev` again, which makes it"
+            )
+        } else {
+            await start()
+            return true
+        }
+    })
+}
+
+function hasUsableData(data: string) {
+    const owner = serverOwner()
+    const version_file = join(data, "PG_VERSION")
+    return (
+        existsSync(version_file) &&
+        readFileSync(version_file, "utf8").trim() ===
+            majorOf(binaries(localDirectory(), owner), owner)
+    )
+}
+
 /** Stops this checkout's Postgres, if it's running, keeping its data. */
-export function stopLocalServer() {
+export async function stopLocalServer() {
+    // Nothing to stop, nor a folder to make, where it has never started
+    if (existsSync(localDirectory())) {
+        await locked(localDirectory(), stop)
+    }
+}
+
+function stop() {
     const directory = localDirectory()
     const data = join(directory, "data")
     const owner = serverOwner()
     const tools = binaries(directory, owner)
+    // Even when it isn't running: a dev server may be about to start it
+    sayStopped(directory)
     if (isRunning(data, tools, owner)) {
         const stopped = run(
             tools.pg_ctl,
@@ -162,11 +217,29 @@ export function stopLocalServer() {
             owner
         )
         if (!stopped.ok) {
+            sayStarted(directory)
             throw new Error(
                 `This checkout's Postgres didn't stop: ${stopped.output}`
             )
         }
     }
+}
+
+/**
+ * Deletes this checkout's Postgres's data, then starts it empty. It keeps
+ * its port, so a dev server that's running finds it again.
+ */
+export async function resetLocalServer() {
+    const directory = localDirectory()
+    await locked(directory, async () => {
+        stop()
+        for (const name of readdirSync(directory)) {
+            if (name !== LOCK && join(directory, name) !== portFile()) {
+                rmSync(join(directory, name), { recursive: true, force: true })
+            }
+        }
+        await start()
+    })
 }
 
 /** Applies the branch's migrations to the app's database on it. */
@@ -176,95 +249,6 @@ export async function migrateLocalDatabase() {
     // which it migrates too, and which is slow to load
     const { migrateDatabase } = await import("../migrate.ts")
     return await migrateDatabase(localDatabaseUrl())
-}
-
-// Who Postgres runs as: whoever this is, or a `postgres` user when this is
-// root, since Postgres refuses to run as root
-type Owner = { uid?: number; gid?: number }
-
-function serverOwner(): Owner {
-    if (process.getuid?.() !== 0) {
-        return {}
-    }
-    if (!run("id", ["-u", "postgres"], {}).ok) {
-        if (!run("getent", ["group", "postgres"], {}).ok) {
-            required(run("groupadd", ["postgres"], {}))
-        }
-        required(run("useradd", ["-g", "postgres", "postgres"], {}))
-    }
-    return {
-        uid: Number(required(run("id", ["-u", "postgres"], {}))),
-        gid: Number(required(run("id", ["-g", "postgres"], {})))
-    }
-}
-
-// The binaries `embedded-postgres` brought for this platform, as
-// @embedded-postgres/<platform>-<arch>, one of its optional dependencies
-function binaries(directory: string, owner: Owner) {
-    const platform = `${process.platform}-${process.arch}`
-    const embedded = createRequire(import.meta.url).resolve("embedded-postgres")
-    const entry = (() => {
-        try {
-            return createRequire(embedded).resolve(
-                `@embedded-postgres/${platform}`
-            )
-        } catch (error) {
-            throw new Error(
-                `There are no Postgres binaries for ${platform} in node_modules: run pnpm install on a Mac or on Linux`,
-                { cause: error }
-            )
-        }
-    })()
-    const installed = join(dirname(entry), "..", "native")
-    restoreSymlinks(installed)
-
-    const native = (() => {
-        if (
-            owner.uid === undefined ||
-            run(join(installed, "bin", "pg_ctl"), ["--version"], owner).ok
-        ) {
-            return installed
-        } else {
-            // As root, the `postgres` user may not reach node_modules (a
-            // checkout under /root), so it gets a copy beside its data
-            const copy = join(directory, "native")
-            if (!existsSync(join(copy, "bin", "pg_ctl"))) {
-                mkdirSync(directory, { recursive: true })
-                cpSync(installed, copy, {
-                    recursive: true,
-                    verbatimSymlinks: true
-                })
-            }
-            return copy
-        }
-    })()
-    return {
-        initdb: join(native, "bin", "initdb"),
-        pg_ctl: join(native, "bin", "pg_ctl")
-    }
-}
-
-// The package lists the libraries' symlinks in a file, since npm can't
-// pack them, for its install script to make. pnpm runs no install script
-// it hasn't been told to, so they're made here, once.
-const symlinks_file = z.array(
-    z.object({ source: z.string(), target: z.string() })
-)
-
-function restoreSymlinks(native: string) {
-    const file = join(native, "pg-symlinks.json")
-    if (!existsSync(file)) {
-        return
-    }
-    // Its paths are from the package's folder
-    const root = dirname(native)
-    const symlinks = symlinks_file.parse(JSON.parse(readFileSync(file, "utf8")))
-    for (const { source, target } of symlinks) {
-        const link = join(root, target)
-        if (lstatSync(link, { throwIfNoEntry: false }) === undefined) {
-            symlinkSync(relative(dirname(link), join(root, source)), link)
-        }
-    }
 }
 
 // Makes the server's data, in a folder of its own that's then renamed into
@@ -400,39 +384,6 @@ function logTail(directory: string) {
     }
 }
 
-function giveTo(path: string, owner: Owner) {
-    if (owner.uid !== undefined && owner.gid !== undefined) {
-        chownSync(path, owner.uid, owner.gid)
-    }
-}
-
-// A command run to its end, with what it printed
-function run(command: string, args: string[], owner: Owner) {
-    const options: SpawnSyncOptions = { ...owner, encoding: "utf8" }
-    const result = spawnSync(command, args, options)
-    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim()
-    return { ok: result.status === 0, output, error: result.error }
-}
-
-// The binaries' major version, as PG_VERSION names it: `18` of
-// `pg_ctl (PostgreSQL) 18.4`
-function majorOf(tools: ReturnType<typeof binaries>, owner: Owner) {
-    const version = required(run(tools.pg_ctl, ["--version"], owner))
-    const major = /\) (\d+)/.exec(version)?.[1]
-    if (major === undefined) {
-        throw new Error(`Postgres's version wasn't in "${version}"`)
-    }
-    return major
-}
-
-function required(result: ReturnType<typeof run>) {
-    if (!result.ok) {
-        throw new Error(result.output, { cause: result.error })
-    } else {
-        return result.output
-    }
-}
-
 // Run as a script, not imported
 if (fileURLToPath(import.meta.url) === process.argv[1]) {
     const [command, query] = process.argv.slice(2)
@@ -446,8 +397,15 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
                 break
             }
             case "stop": {
-                stopLocalServer()
+                await stopLocalServer()
                 console.info("This checkout's Postgres has stopped")
+                break
+            }
+            case "revive": {
+                const running = await reviveLocalServer()
+                console.info("This checkout's Postgres was asked back", {
+                    running
+                })
                 break
             }
             case "url": {
@@ -470,8 +428,7 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
                 break
             }
             case "reset": {
-                stopLocalServer()
-                rmSync(localDirectory(), { recursive: true, force: true })
+                await resetLocalServer()
                 const { total } = await migrateLocalDatabase()
                 console.info("This checkout's Postgres is empty again", {
                     migrations: total
@@ -480,7 +437,7 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
             }
             default: {
                 throw new Error(
-                    "Usage: node source/database/local/server.ts [start | stop | url | migrate | sql | reset]"
+                    "Usage: node source/database/local/server.ts [start | stop | revive | url | migrate | sql | reset]"
                 )
             }
         }

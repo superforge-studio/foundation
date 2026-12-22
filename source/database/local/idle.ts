@@ -174,13 +174,7 @@ export async function watch(
             )
         ).rows[0]
     )
-    const { data_directory } = directory_row.parse(
-        (
-            await client.query(
-                "select current_setting('data_directory') as data_directory"
-            )
-        ).rows[0]
-    )
+    const data_directory = await dataDirectoryOf(client)
     if (!taken) {
         // Another watch has it
         await client.end()
@@ -198,6 +192,17 @@ export async function watch(
         })
         await lookUntilIdle(client, server.pid, timing)
     }
+}
+
+/**
+ * The data folder of the server `client` is connected to, which says whether
+ * it's this checkout's: once a server is down, its port can go to another's.
+ */
+export async function dataDirectoryOf(client: pg.Client) {
+    const { rows } = await client.query(
+        "select current_setting('data_directory') as data_directory"
+    )
+    return directory_row.parse(rows[0]).data_directory
 }
 
 // Counts what's connected every `look_every`, and stops the server once
@@ -234,7 +239,12 @@ async function lookUntilIdle(
     }
 }
 
-function readPostmaster(data: string) {
+/**
+ * The process, the data folder and the port of the server whose data folder
+ * is `data`, by its postmaster.pid, which a stop deletes and a kill leaves.
+ * Throws without one.
+ */
+export function readPostmaster(data: string) {
     const lines = readFileSync(join(data, "postmaster.pid"), "utf8").split("\n")
     return postmaster_file.parse({
         pid: lines[0],
