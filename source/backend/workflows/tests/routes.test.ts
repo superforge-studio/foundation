@@ -207,3 +207,84 @@ test("a long run's page has its first steps, its last and every failure, and the
     )
     expect(missing.status).toBe(404)
 })
+
+test("the runs are listed by status, a page at a time, each run once", async () => {
+    const api = await testApi()
+    const owner = await logInAs(api, "ada@example.com")
+    const headers = { headers: { cookie: owner.cookie } }
+    // Seven old failures, five of them made together, under far more runs
+    // that went fine since
+    const add = (id: string, status: "failed" | "succeeded", made: number) =>
+        api.runs.set(id, {
+            id,
+            workflow: "tell-team-of-new-member",
+            title: id,
+            status,
+            input: "{}",
+            error: status === "failed" ? "It broke" : null,
+            created_at: new Date(made).toISOString(),
+            completed_at: new Date(made).toISOString(),
+            output: null,
+            steps: []
+        })
+    const start = Date.UTC(2026, 0, 1)
+    for (let each = 0; each < 7; each++) {
+        add(`failed-${each}`, "failed", each < 5 ? start : start + each)
+    }
+    for (let each = 0; each < 150; each++) {
+        add(`fine-${each}`, "succeeded", start + 1000 + each)
+    }
+
+    // The latest page has none of them, and says there's more
+    const latest = await api.client.api.workflows.runs.$get({}, headers)
+    expect(latest.status).toBe(200)
+    if (latest.status === 200) {
+        const page = await latest.json()
+        expect(page.runs).toHaveLength(100)
+        expect(page.runs.every((run) => run.status === "succeeded")).toBe(true)
+        expect(page.next_before).not.toBeNull()
+    }
+
+    // By status, every one of them, a page at a time
+    const pages: string[][] = []
+    let before: string | undefined
+    do {
+        const listed = await api.client.api.workflows.runs.$get(
+            { query: { status: "failed", limit: "3", before } },
+            headers
+        )
+        expect(listed.status).toBe(200)
+        if (listed.status !== 200) {
+            break
+        }
+        const page = await listed.json()
+        pages.push(page.runs.map((run) => run.id))
+        before = page.next_before ?? undefined
+    } while (before !== undefined && pages.length < 10)
+    expect(pages).toEqual([
+        ["failed-6", "failed-5", "failed-4"],
+        ["failed-3", "failed-2", "failed-1"],
+        ["failed-0"]
+    ])
+
+    // A status there are none of is an empty list with no page after it
+    const none = await api.client.api.workflows.runs.$get(
+        { query: { status: "canceled" } },
+        headers
+    )
+    expect(await none.json()).toEqual({ runs: [], next_before: null })
+
+    // What isn't a status, a page's place or a page's size is refused
+    for (const query of [
+        "status=broken",
+        "before=yesterday",
+        "before=99999999999999999-run",
+        "limit=5000"
+    ]) {
+        const refused = await api.api.request(
+            `http://localhost/api/workflows/runs?${query}`,
+            headers
+        )
+        expect(refused.status, query).toBe(400)
+    }
+})

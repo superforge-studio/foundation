@@ -4,10 +4,43 @@ import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
 import { failure, validated } from "../failures"
-import { MOST_STEPS, shownRun, stepsBefore } from "./runs"
+import {
+    MOST_RUNS,
+    MOST_STEPS,
+    placeOf,
+    placeText,
+    RUN_STATUSES,
+    shownRun,
+    stepsBefore
+} from "./runs"
 
 // A run's id in a path: whatever DBOS was given, or made
 const run_path = z.object({ id: z.string().min(1).max(200) })
+
+// A page of the list of runs: at most `limit`, only those with `status`
+// when it's given, after the page whose `next_before` is `before`. The
+// whole query can be left out, so a screen's `$get()` stays as it is.
+const runs_query = z
+    .object({
+        status: z.enum(RUN_STATUSES).optional(),
+        before: z
+            .string()
+            .transform((text, context) => {
+                const place = placeOf(text)
+                if (place === null) {
+                    context.addIssue({
+                        code: "custom",
+                        message: "Not a next_before this route answered"
+                    })
+                    return z.NEVER
+                } else {
+                    return place
+                }
+            })
+            .optional(),
+        limit: z.coerce.number().int().min(1).max(MOST_RUNS).default(100)
+    })
+    .prefault({})
 
 // A page of a run's steps: the ones before the step at `before`, by its
 // place among them (the last ones without it), at most `limit`
@@ -27,12 +60,25 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .get(
         "/workflows/runs",
         described(
-            "The latest workflow runs, newest first, with how each went."
+            "The latest workflow runs, newest first, with how each went: only those with a status, when it's given, like failed. For the next page, send next_before as before, with the same status; it's null on the last page."
         ),
         permitted("workflows"),
+        validated("query", runs_query),
         async (context) => {
-            const runs = await context.var.workflows.runs()
-            return context.json({ runs }, 200)
+            const { status, before, limit } = context.req.valid("query")
+            // One more than the page, which says whether there's another
+            const found = await context.var.workflows.runs({
+                limit: limit + 1,
+                status,
+                before
+            })
+            const runs = found.slice(0, limit)
+            const last = runs.at(-1)
+            const next_before =
+                found.length > limit && last !== undefined
+                    ? placeText(last)
+                    : null
+            return context.json({ runs, next_before }, 200)
         }
     )
 

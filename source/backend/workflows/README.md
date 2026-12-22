@@ -295,8 +295,26 @@ tables, which are DBOS's to change (`engine.ts`):
   for what's wanted, without inputs, however many quiet runs came since:
   the runs of the workflows that aren't quiet, by name, and the failed
   runs of any; a scan of the newest thousand finds the rest, like a run
-  of a workflow `WORKFLOWS` doesn't list. The newest hundred are then loaded with
-  their inputs. An older run isn't listed, but still opens by its id.
+  of a workflow `WORKFLOWS` doesn't list. The page's own are then loaded
+  with their inputs.
+- **By status**: `runs({ status: "failed" })`, `GET
+  /api/workflows/runs?status=failed`, asks DBOS for that status itself,
+  so a failure is found however old it is and however many runs came
+  since. Any of a run's statuses works the same way.
+- **A page at a time**: `limit` (100, at most 200) and `before`, the
+  `next_before` the page before answered, which is null on the last one.
+  Keep `status` the same from page to page. It's a run's place in the list,
+  when it was made and its id, so a run that starts meanwhile moves
+  nothing, and runs one write queued in the same millisecond are each
+  listed once. The scan starts again at each page, so only a run that
+  didn't fail, of a workflow no longer listed, behind a thousand quiet
+  ones, can be missed.
+- **It stays quick as the runs pile up**, on indexes DBOS keeps on its own
+  table: failed and canceled runs by status and when they were made
+  (`idx_workflow_status_failed`), queued and running ones each on one of
+  their own, and the rest by when they were made. `engine.test.ts` explains
+  the queries DBOS sends for the failed ones, so an upgrade of DBOS that
+  loses the index fails there.
 - **A failed step's error** is shown without the values a failed query
   was sent (Drizzle puts them after `params:` in its message): DBOS keeps
   the error whole in its own tables, but the API never answers them.
