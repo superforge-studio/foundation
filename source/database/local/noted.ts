@@ -6,7 +6,7 @@ import {
     statSync,
     writeFileSync
 } from "node:fs"
-import { homedir } from "node:os"
+import { userInfo } from "node:os"
 import { dirname, join } from "node:path"
 
 /**
@@ -31,8 +31,11 @@ import { dirname, join } from "node:path"
 export type Server = { pid: number; inode: bigint; data: string }
 
 // The same for every checkout and every project with this setup, since
-// each clears what any of them left
-const NOTES = join(homedir(), "Library", "Caches", "superforge-postgres")
+// each clears what any of them left. It's in the user's own home folder,
+// whatever `HOME` says.
+function notesFolder() {
+    return join(userInfo().homedir, "Library", "Caches", "superforge-postgres")
+}
 
 const NAME = /^(?<pid>[1-9]\d*)-(?<inode>[1-9]\d*)$/
 
@@ -63,22 +66,26 @@ export function serverIn(folder: string): Server | undefined {
 }
 
 /** Every server that has been noted. */
-export function notedServers(notes = NOTES): Server[] {
+export function notedServers(notes?: string): Server[] {
     try {
-        return readdirSync(notes).flatMap((name) => {
-            const { pid, inode } = NAME.exec(name)?.groups ?? {}
-            return pid === undefined || inode === undefined
-                ? []
-                : [
-                      {
-                          pid: Number(pid),
-                          inode: BigInt(inode),
-                          data: readFileSync(join(notes, name), "utf8").trim()
-                      }
-                  ]
-        })
+        const folder = notes ?? notesFolder()
+        return readdirSync(folder).flatMap((name) => noteIn(folder, name))
     } catch {
         // None yet, or none that can be read
+        return []
+    }
+}
+
+function noteIn(folder: string, name: string): Server[] {
+    const { pid, inode } = NAME.exec(name)?.groups ?? {}
+    if (pid === undefined || inode === undefined) {
+        return []
+    }
+    try {
+        const data = readFileSync(join(folder, name), "utf8").trim()
+        return [{ pid: Number(pid), inode: BigInt(inode), data }]
+    } catch {
+        // Forgotten by another start since it was listed
         return []
     }
 }
@@ -92,24 +99,25 @@ export function noteServerIn(folder: string) {
 }
 
 /** Notes a server. It never throws: one that isn't noted is only left. */
-export function note(server: Server, notes = NOTES) {
+export function note(server: Server, notes?: string) {
     try {
-        mkdirSync(notes, { recursive: true })
-        writeFileSync(fileOf(server, notes), `${server.data}\n`)
+        const folder = notes ?? notesFolder()
+        mkdirSync(folder, { recursive: true })
+        writeFileSync(fileOf(server, folder), `${server.data}\n`)
     } catch {
         // Its semaphores are left, should it be killed
     }
 }
 
 /** Forgets a server that has nothing left to clear. */
-export function forget(server: Server, notes = NOTES) {
+export function forget(server: Server, notes?: string) {
     try {
-        rmSync(fileOf(server, notes), { force: true })
+        rmSync(fileOf(server, notes ?? notesFolder()), { force: true })
     } catch {
         // It's looked at again the next time
     }
 }
 
-function fileOf({ pid, inode }: Server, notes: string) {
-    return join(notes, `${pid}-${inode}`)
+function fileOf({ pid, inode }: Server, folder: string) {
+    return join(folder, `${pid}-${inode}`)
 }

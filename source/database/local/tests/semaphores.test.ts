@@ -41,6 +41,10 @@ describe("setsIn", () => {
 
 describe("attachedIn", () => {
     const SEGMENTS = `IPC status from <running system> as of Tue Dec 22 01:32:42 PST 2026
+shminfo:
+\tshmmax: 4194304\t(max shared memory segment size)
+\tshmmni:      32\t(max number of shared memory identifiers)
+
 T     ID     KEY        MODE       OWNER    GROUP NATTCH  CPID  LPID
 Shared Memory:`
 

@@ -75,18 +75,24 @@ export type Holding = {
     state: State
 }
 
-// What `ipcs -s -b` prints: its columns, and a row of them
+// How the sets and the shared memory are listed. The capital letter first
+// prints the limits too, which fails when the kernel won't say: without it,
+// `ipcs` can answer with an empty list, as if there were none.
+const LIST_SETS = ["-S", "-s", "-b"]
+const LIST_SEGMENTS = ["-M", "-m", "-o", "-p"]
+
+// What the first prints: its columns, and a row of them
 const SET_COLUMNS = "T ID KEY MODE OWNER GROUP NSEMS"
 const SET_ROW =
     /^s\s+(?<id>\d+)\s+0x(?<key>[0-9a-f]{8})\s+(?<mode>\S{11})\s+(?<owner>\S+)\s+\S+\s+(?<size>\d+)\s*$/
 
-// What `ipcs -m -o -p` prints
+// What the second does
 const SEGMENT_COLUMNS = "T ID KEY MODE OWNER GROUP NATTCH CPID LPID"
 const SEGMENT_ROW =
     /^m\s+\d+\s+0x[0-9a-f]{8}\s+\S{11}\s+\S+\s+\S+\s+(?<attached>\d+)\s+(?<creator>\d+)\s+\d+\s*$/
 
 /**
- * The sets in `ipcs -s -b`'s output that could be `user`'s Postgres's:
+ * The sets in `ipcs`'s list that could be `user`'s Postgres's:
  * private, with a key, and of its size. Throws under columns it doesn't
  * know.
  */
@@ -106,7 +112,7 @@ export function setsIn(listing: string, user: string) {
 }
 
 /**
- * The processes in `ipcs -m -o -p`'s output that made shared memory
+ * The processes in `ipcs`'s list that made shared memory
  * something is still attached to. Throws when any of it can't be read, since
  * what's missing from the answer is taken as in use by nothing.
  */
@@ -188,7 +194,7 @@ function couldHaveMade(server: Server, set: SemaphoreSet) {
 export function semaphoreHoldings(folder: string) {
     const servers = notedServers()
     const sets = madeByPostgres(
-        setsIn(printed("/usr/bin/ipcs", ["-s", "-b"]), userInfo().username)
+        setsIn(printed("/usr/bin/ipcs", LIST_SETS), userInfo().username)
     )
     const vouched = vouchedFor(
         sets.filter((set) => !servers.some((one) => couldHaveMade(one, set))),
@@ -196,7 +202,7 @@ export function semaphoreHoldings(folder: string) {
     )
     const creators = new Set(sets.map(({ creator }) => creator))
     const gone = new Set([...creators].filter(isGone))
-    const attached = attachedIn(printed("/usr/bin/ipcs", ["-m", "-o", "-p"]))
+    const attached = attachedIn(printed("/usr/bin/ipcs", LIST_SEGMENTS))
     return {
         servers,
         holdings: holdingsOf(sets, [...servers, ...vouched], gone, attached)
@@ -347,13 +353,18 @@ function countOf(holdings: Holding[], to_clear: boolean) {
 }
 
 // `ipcs` can't say what's in a set, and Perl, which macOS comes with, can.
-// The numbers are GETVAL and GETPID, from its sys/sem.h.
+// The numbers are GETVAL and GETPID, from its sys/sem.h. A set that's gone
+// by now (22 is EINVAL) is passed over, and anything else it can't read stops
+// it, so what it answers is all there is.
 const READ = `
 for my $id (@ARGV) {
     my $mark = semctl($id, ${LAST}, 5, 0);
-    my $creator = semctl($id, ${LAST}, 4, 0);
-    print join(" ", $id, $mark + 0, $creator + 0), "\\n"
-        if defined $mark && defined $creator;
+    my $creator = defined $mark ? semctl($id, ${LAST}, 4, 0) : undef;
+    if (defined $creator) {
+        print join(" ", $id, $mark + 0, $creator + 0), "\\n";
+    } elsif ($! != 22) {
+        exit 1;
+    }
 }`
 
 // Looks at each set again right before it goes: still Postgres's, still that

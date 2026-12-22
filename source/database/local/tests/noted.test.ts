@@ -82,8 +82,11 @@ describe("notedServers", () => {
         for (const name of [".DS_Store", "500", "500-x", "-1-5", "0-5"]) {
             writeFileSync(join(directory, name), "")
         }
-        expect(notedServers(directory)).toEqual([])
-        expect(readdirSync(directory).length).toBe(5)
+        // Nor does one it can't read hide the rest
+        mkdirSync(join(directory, "7-7"))
+        note(one, directory)
+        expect(notedServers(directory)).toEqual([one])
+        expect(readdirSync(directory).length).toBe(7)
     })
 
     it("never throws where it can't write", () => {
