@@ -357,6 +357,39 @@ test("a leave says how far down the page went, and how long it was visible", asy
     ])
 })
 
+test("a page never on screen says it was visible for exactly 0, whatever happens on it", () => {
+    // What the server tells a visit nobody saw by (backend/visits/robots.ts)
+    const { visitors, sent, tick } = setup()
+    visitors.begin({ ...LANDING, visible: false })
+    tick(8 * SECOND)
+    visitors.scrolled(100)
+    visitors.active()
+    visitors.clicked(BUTTON, LANDING.url)
+    visitors.navigated("/about", "About")
+    tick(8 * SECOND)
+    visitors.hidden()
+    const leaves = sent().filter((event) => event.name === "leave")
+    expect(leaves.map((event) => event.properties)).toEqual([
+        { scroll: 100, visible_ms: 0, active_ms: 0 },
+        { scroll: 0, visible_ms: 0, active_ms: 0 }
+    ])
+})
+
+test("a page opened behind another leaves nothing until it's left, and counts from when it's shown", () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin({ ...LANDING, visible: false })
+    tick(10 * MINUTE)
+    visitors.shown()
+    tick(4 * SECOND)
+    visitors.hidden()
+    // Closed while it's hidden, which says nothing more
+    visitors.hidden()
+    const leaves = sent().filter((event) => event.name === "leave")
+    expect(leaves.map((event) => event.properties.visible_ms)).toEqual([
+        4 * SECOND
+    ])
+})
+
 test("a page sends its first ten errors", async () => {
     const { visitors, sent } = setup()
     visitors.begin(LANDING)
