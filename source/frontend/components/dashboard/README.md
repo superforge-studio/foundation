@@ -333,7 +333,7 @@ writes its own.
 | `Screen`       | A screen alone in the frame: it scrolls, centers its column, pads it, and keeps its children one gap apart. `width` is `page` (48rem, the default) for a column to read, a form or settings, or `wide` (72rem) for a report's tiles, tables and charts                           |
 | `ScreenColumn` | The same column without the scroll, for what scrolls already, like the detail beside a list in `Panes`. It's a container: what's in it lays itself out by its width (`@md:`, `@2xl:`), never the window's, since beside a list it's far narrower than the window                 |
 | `ScreenHeader` | The screen's title, its one `h1`, with a line under it (`description`), what acts on the whole screen beside them (`actions`), and what moves between its views under them (`children`, like tabs)                                                                               |
-| `ListHeader`   | The head of the list in `Panes`, above its rows: the screen's `h1` at a part's size, a line on what's in it, what acts on it (`actions`, like Add) and under them `children`, like a search box. The detail beside it is a `ScreenColumn` whose `ScreenHeader` takes `level={2}` |
+| `ListHeader`   | The head of the list in `Panes`, above its rows: the screen's `h1`, smaller beside the detail, a line on what's in it, what acts on it (`actions`, like Add) and under them `children`, like a search box. The detail is a `ScreenColumn` whose `ScreenHeader` takes `level={2}` |
 | `Section`      | A part of the screen: its `h2`, a line on what it shows or how it's counted (`note`), what acts on it (`actions`) and it                                                                                                                                                         |
 | `Parts`        | Several parts that go together, kept the screen's gap apart, dimmed and marked busy while what replaces them loads (`busy`)                                                                                                                                                      |
 | `Card`, `card` | The one surface a part draws on, with one corner, border and background. `card` is its classes, for a `ul`, a `dl` or a `table`'s box: `cn(card, "divide-y")`. `padded` for anything but rows                                                                                    |
@@ -358,6 +358,11 @@ writes its own.
   `ScreenHeader`'s, and each part's heading `Section`'s. A heading inside a
   part, like a form's on its card, is an `h3`, with `sectionHeading` or
   `font-medium text-sm`.
+- **`primary` means chosen, and a `primary` button adds**
+  (`workbench/designing.md`, "Start from the business", which has the few
+  that are quieter): the one chosen of a few is filled or underlined in
+  `primary`, and what adds something is the filled `Button`, `size="sm"`
+  in a `ListHeader` or a `Section`.
 
 **`tests/layout.test.ts` holds every screen to this.** Every `.tsx` file
 under this folder or `routes/admin/` but `layout.tsx` itself, the
@@ -402,10 +407,14 @@ the right.
   `split:hidden`, takes `split:`, and code that does, like a detail that
   moves in differently, asks `usePanesSplit()`, the same measure
   (`tests/panes.test.ts`).
-- **Two things are called chosen.** What the right side draws is the one
-  the address names, or the list's first, so where the panes split that
-  side is never empty. What `Panes` is told is whether the address names one, so
-  a phone opens on the list.
+- **Two things are called chosen.** What the right side draws, and the
+  list marks, is the one the address names, or the list's first while the
+  panes split, so that side is never empty:
+  `const shown = order ?? (split ? orders[0]?.id : undefined)`, with
+  `split` from `usePanesSplit()`. Where the list is alone, as on a phone,
+  nothing is open until the address names it, so no row is marked. What
+  `Panes` is told is whether the address names one, so a phone opens on
+  the list.
 - **A row is a `Link` to the same screen**, with the chosen one in its
   `search`, keeping the filter. The chosen row has `aria-current`, which
   its look hangs on.

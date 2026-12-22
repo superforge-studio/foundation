@@ -21,6 +21,20 @@ done.
   `source/frontend/components/dashboard/layout.tsx`'s, so every screen
   has one width, padding, spacing and surface (its README, "A screen's
   layout").
+- **In the admin, a control in `primary` is the one chosen, or the main
+  thing to do.** The one chosen of a few, in a switch, a row of chips or
+  tabs, is filled or underlined in `primary`, never in `foreground` or a
+  gray. What adds something is a filled `Button`, its default look, and so
+  is what finishes a form (Save, Send). What only changes or opens
+  something is an outline or a link. Three kinds of adding are quieter,
+  each beside something filled or inside it: a second thing to add beside
+  the first is an outline, one more row in a form a link, and one more
+  chip a chip.
+- **What's open isn't filled in `primary`**, so a list doesn't compete with
+  what's open beside it. A list's open row, and the sidebar's section, is
+  raised (`bg-background` with a ring), or in `bg-muted` where the list is
+  on a card, which nothing raised would show on. Nor is what's only turned
+  on, like Bold in an editor's toolbar, which stays gray.
 - **Fonts are real.** Use the fonts DESIGN.md names, installed from
   Fontsource, never a system font (Arial, Helvetica, the device's default)
   as the display face.
