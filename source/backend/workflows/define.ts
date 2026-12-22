@@ -241,8 +241,14 @@ async function runBody(workflow: Workflow, input: unknown) {
                     )
             })
         } catch (error) {
-            // One someone canceled hasn't failed
-            if (!(error instanceof DBOSErrors.DBOSWorkflowCancelledError)) {
+            // One someone canceled hasn't failed, nor has one another server
+            // is running already
+            if (
+                !(
+                    error instanceof DBOSErrors.DBOSWorkflowCancelledError ||
+                    error instanceof DBOSErrors.DBOSWorkflowConflictError
+                )
+            ) {
                 console.error("A workflow's run threw", { ...run, error })
             }
             throw error

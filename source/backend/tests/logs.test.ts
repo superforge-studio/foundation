@@ -97,6 +97,36 @@ test("input that doesn't fit is logged as it was sent, with what didn't", async 
     ])
 })
 
+test("a card or a code someone sends is hidden however it's sent, and what's around it isn't", async () => {
+    const logs = listenToLogs()
+    const typed = "my card is 4242 4242 4242 4242 12/28, my code 482913"
+    await contacts.request(
+        `/contacts/c1/texts?${new URLSearchParams({ q: typed })}`,
+        sent({ body: "", from: typed })
+    )
+    const [line] = logs.lines("A request was refused")
+    expect(line).toMatchObject({
+        query: "?q=my+card+is+[secret]+12%2F28%2C+my+code+[secret]",
+        submitted: { from: "my card is [secret] 12/28, my code [secret]" }
+    })
+})
+
+test("a body made to be slow to read is refused as fast as any other", async () => {
+    const { api } = await testApi()
+    const logs = listenToLogs()
+    const body = Object.fromEntries(
+        Array.from({ length: 30 }, (_, index) => [
+            `field_${index}`,
+            `${" ".repeat(32 * 1024)}x`
+        ])
+    )
+    const started = performance.now()
+    const refused = await api.request("/api/auth/start", sent(body))
+    expect(refused.status).toBe(400)
+    expect(logs.lines("A request was refused")).toHaveLength(1)
+    expect(performance.now() - started).toBeLessThan(2000)
+})
+
 test("a route that throws is logged with what it was sent, and its query's values", async () => {
     const logs = listenToLogs()
     const response = await contacts.request("/contacts", sent({ email: ADA }))

@@ -4,16 +4,25 @@ import {
     mayHoldSecrets,
     postgresFields,
     saidByPostgres,
-    scrub,
+    scrubbedTo,
     stackOf
 } from "./errors.ts"
 import {
-    isCard,
-    isLoginCode,
+    isNamed,
+    isNaming,
+    isOAuth,
+    isOAuthName,
     isSecretName,
+    isSecretParameter,
     isSecretsName,
     SECRET
-} from "./secrets.ts"
+} from "./names.ts"
+import {
+    isAboutACode,
+    isCard,
+    isLoginCode,
+    withoutSixDigits
+} from "./numbers.ts"
 
 // What's logged beside a message, made plain JSON: an error with its cause,
 // a date, a body someone sent, whatever it is, with its secrets replaced
@@ -34,26 +43,46 @@ export type Limits = {
 /** What a log's line keeps: an email or a webhook whole, unless it's long. */
 export const LIMITS: Limits = { text: 2000, items: 30, depth: 7 }
 
-// The most of a text that's read at all, so a body of megabytes costs
-// nothing to log
+// The most of a value that's read in all, in characters, each thing in it
+// counting as a few: a body of a megabyte in a thousand pieces costs no
+// more to log than a short one
 const READ_AT_MOST = 32 * 1024
+const EACH = 16
 
-// The most of one that's read as JSON, which has to be whole
+// The most of a text that's read as JSON, which has to be whole
 const PARSED_AT_MOST = 256 * 1024
+
+// What stands for whatever's past that
+const UNREAD = "…"
+
+// A value being read: how much of it is kept, how much more is read, and
+// the objects the part being read is in, so one that holds itself ends
+type Reading = {
+    limits: Limits
+    left: { characters: number }
+    inside: readonly object[]
+}
 
 /** `value` as plain JSON, its secrets replaced and its long parts cut. */
 export function plain(value: unknown, limits: Limits = LIMITS): unknown {
-    return copied(value, limits, [])
+    return copied(value, {
+        limits,
+        left: { characters: READ_AT_MOST },
+        inside: []
+    })
 }
 
-// `inside` holds the objects this one is in, so one that holds itself ends
-function copied(value: unknown, limits: Limits, inside: object[]): unknown {
-    if (typeof value === "string") {
-        return copiedText(value, limits, inside)
+function copied(value: unknown, reading: Reading): unknown {
+    const { limits, left, inside } = reading
+    left.characters -= EACH
+    if (left.characters <= 0) {
+        return UNREAD
+    } else if (typeof value === "string") {
+        return copiedText(value, reading)
     } else if (typeof value === "number") {
         return copiedNumber(value)
     } else if (typeof value === "bigint" || typeof value === "symbol") {
-        return cutText(scrub(String(value)), limits)
+        return cut(String(value), reading)
     } else if (typeof value === "function") {
         return `[function ${value.name}]`
     } else if (typeof value !== "object" || value === null) {
@@ -63,8 +92,14 @@ function copied(value: unknown, limits: Limits, inside: object[]): unknown {
     } else if (inside.length >= limits.depth) {
         return Array.isArray(value) ? "[a list]" : "[an object]"
     } else {
-        return copiedObject(value, limits, [...inside, value])
+        return copiedObject(value, { ...reading, inside: [...inside, value] })
     }
+}
+
+// As much of a text as is kept, without its secrets
+function cut(text: string, { limits, left }: Reading) {
+    left.characters -= Math.min(text.length, limits.text)
+    return scrubbedTo(limits.text, text)
 }
 
 function copiedNumber(value: number) {
@@ -77,13 +112,11 @@ function copiedNumber(value: number) {
 
 // A text, or, for one that's JSON, what it says: a webhook's body can be
 // searched by its own fields then, and its secrets are found by name
-function copiedText(value: string, limits: Limits, inside: object[]) {
-    const parsed = /^\s*[[{]/.test(value) ? parsedJson(value) : undefined
-    if (parsed !== undefined && inside.length < limits.depth) {
-        return copied(parsed, limits, inside)
-    } else {
-        return cutText(scrub(readable(value)), limits, value.length)
-    }
+function copiedText(value: string, reading: Reading) {
+    const parsed = /^\s{0,8}[[{]/.test(value) ? parsedJson(value) : undefined
+    return parsed !== undefined && reading.inside.length < reading.limits.depth
+        ? copied(parsed, reading)
+        : cut(value, reading)
 }
 
 function parsedJson(value: string): unknown {
@@ -97,91 +130,115 @@ function parsedJson(value: string): unknown {
     }
 }
 
-// As much of a text as is read, without the word it was cut in, which
-// could be the start of a token no longer the shape of one
-function readable(value: string) {
-    return value.length > READ_AT_MOST
-        ? value.slice(0, READ_AT_MOST).replace(/\S*$/, "")
-        : value
-}
-
-function cutText(text: string, limits: Limits, length = text.length) {
-    return text.length > limits.text || length > READ_AT_MOST
-        ? `${text.slice(0, limits.text)}… (${length} characters)`
-        : text
-}
-
-function copiedObject(value: object, limits: Limits, inside: object[]) {
+function copiedObject(value: object, reading: Reading) {
     if (value instanceof Error) {
-        return copiedError(value, limits, inside)
+        return copiedError(value, reading)
     } else if (Array.isArray(value) || value instanceof Set) {
-        const items = [...value]
-        const kept = items
-            .slice(0, limits.items)
-            .map((item) => copied(item, limits, inside))
-        return items.length > limits.items
-            ? [...kept, `… (${items.length} in all)`]
-            : kept
+        return copiedList([...value], reading)
     } else if (value instanceof Date) {
         return Number.isNaN(value.getTime())
             ? "Invalid Date"
             : value.toISOString()
     } else if (value instanceof URL) {
-        return cutText(scrub(value.href), limits)
+        return cut(value.href, reading)
     } else if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
         return `[${value.byteLength} bytes]`
     } else if (value instanceof Request) {
-        return { method: value.method, url: scrub(value.url) }
+        return { method: value.method, url: cut(value.url, reading) }
     } else if (value instanceof Response) {
-        return { status: value.status, url: scrub(value.url) }
+        return { status: value.status, url: cut(value.url, reading) }
     } else if ("toJSON" in value && typeof value.toJSON === "function") {
-        return copied(value.toJSON(), limits, inside)
+        return copied(value.toJSON(), reading)
+    } else if (value instanceof URLSearchParams) {
+        return copiedFields([...value], reading, isSecretParameter)
+    } else if (
+        value instanceof Map ||
+        value instanceof Headers ||
+        value instanceof FormData
+    ) {
+        return copiedFields(
+            [...value].map(([name, held]) => [String(name), held]),
+            reading
+        )
     } else {
-        return copiedFields(fieldsOf(value), limits, inside)
+        return copiedFields(Object.entries(value), reading)
     }
 }
 
-function fieldsOf(value: object): [string, unknown][] {
+function copiedList(items: unknown[], reading: Reading) {
+    const { items: most } = reading.limits
+    const [first, second] = items
     if (
-        value instanceof Map ||
-        value instanceof Headers ||
-        value instanceof URLSearchParams ||
-        value instanceof FormData
+        items.length === 2 &&
+        typeof first === "string" &&
+        typeof second === "string" &&
+        isSecretName(first)
     ) {
-        return [...value].map(([name, held]) => [String(name), held])
-    } else {
-        return Object.entries(value)
+        // A name and its value, as `Object.entries` lists a header
+        return [first, SECRET]
     }
+    const kept = items.slice(0, most).map((item) => copied(item, reading))
+    return items.length > most ? [...kept, `… (${items.length} in all)`] : kept
 }
 
 // An object's fields, each by its name first: a secret's goes whatever it
-// holds, and a count of them, like `tokens: 512`, stays
+// holds, and a count of them, like `tokens: 512`, stays. What's around a
+// field can say it holds one too: OAuth's own beside its `code`, a field
+// that names a password beside its `value`, and a subject about a login's
+// code beside the email's text
 function copiedFields(
     fields: [string, unknown][],
-    limits: Limits,
-    inside: object[]
+    reading: Reading,
+    isSecret = isSecretName
 ) {
+    const { items: most } = reading.limits
+    const oauth = isOAuth(fields.map(([name]) => name))
+    const names_secret = fields.some(
+        ([name, held]) =>
+            isNaming(name) &&
+            typeof held === "string" &&
+            isSecretName(held.slice(0, 80))
+    )
+    const about_a_code = fields.some(
+        ([name, held]) =>
+            /^(?:subject|title)$/i.test(name) &&
+            typeof held === "string" &&
+            isAboutACode(held.slice(0, 300))
+    )
     const kept = fields
         .filter(([, held]) => held !== undefined)
-        .slice(0, limits.items)
-        .map(([name, held]) => [
-            scrub(name.slice(0, 200)),
-            hidden(name, held) ? SECRET : copied(held, limits, inside)
-        ])
-    if (fields.length > limits.items) {
-        kept.push(["…", `${fields.length} fields in all`])
+        .slice(0, most)
+        .map(([name, held]) => {
+            const secret =
+                holdsSecret(name, held, isSecret) ||
+                (oauth && isOAuthName(name)) ||
+                (names_secret && isNamed(name))
+            const said = secret ? SECRET : copied(held, reading)
+            return [
+                scrubbedTo(100, name),
+                about_a_code && typeof said === "string"
+                    ? withoutSixDigits(said)
+                    : said
+            ]
+        })
+    if (fields.length > most) {
+        kept.push([UNREAD, `${fields.length} fields in all`])
     }
     return Object.fromEntries(kept)
 }
 
-function hidden(name: string, held: unknown) {
+function holdsSecret(
+    name: string,
+    held: unknown,
+    isSecret: (name: string) => boolean
+) {
     if (held === null || held === "" || typeof held === "boolean") {
         return false
     } else if (isSecretsName(name)) {
-        return typeof held === "string" || Array.isArray(held)
+        return typeof held !== "number"
     } else {
         return (
-            isSecretName(name) ||
+            isSecret(name) ||
             ((typeof held === "string" || typeof held === "number") &&
                 isLoginCode(name, String(held)))
         )
@@ -191,40 +248,34 @@ function hidden(name: string, held: unknown) {
 // An error by what helps: its name, what it says, where it was thrown, what
 // it carries, like a service's status, and what caused it. A failed query
 // is Postgres's own words, its statement and the values it was sent
-function copiedError(error: Error, limits: Limits, inside: object[]): unknown {
-    const stack = scrub(stackOf(error))
+function copiedError(error: Error, reading: Reading): unknown {
     if (isFailedQuery(error)) {
         const secret = mayHoldSecrets(error.query)
         const said = error.cause
         return {
             name: error.name,
-            message: cutText(scrub(saidByPostgres(error)), limits),
+            message: cut(saidByPostgres(error), reading),
             ...(said instanceof Error
-                ? copiedObjectFields(
-                      postgresFields(said, secret),
-                      limits,
-                      inside
+                ? copiedFields(
+                      Object.entries(postgresFields(said, secret)),
+                      reading
                   )
                 : {}),
-            query: cutText(error.query, limits),
-            params: secret ? SECRET : copied(error.params, limits, inside),
-            stack
+            query: error.query.slice(0, reading.limits.text),
+            params: secret ? SECRET : copied(error.params, reading),
+            stack: stackOf(error)
         }
     }
     const carried = isPostgresError(error)
         ? postgresFields(error, false)
         : { ...error }
     return {
-        ...copiedObjectFields(carried, limits, inside),
+        ...copiedFields(Object.entries(carried), reading),
         name: error.name,
-        message: cutText(scrub(readable(error.message)), limits),
-        stack,
+        message: cut(String(error.message), reading),
+        stack: stackOf(error),
         ...(error.cause === undefined
             ? {}
-            : { cause: copied(error.cause, limits, inside) })
+            : { cause: copied(error.cause, reading) })
     }
-}
-
-function copiedObjectFields(value: object, limits: Limits, inside: object[]) {
-    return copiedFields(Object.entries(value), limits, inside)
 }

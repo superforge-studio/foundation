@@ -1,8 +1,13 @@
+import { APP_SECRET_SHAPES } from "./app.ts"
+import { isSecretName, isSecretParameter, SECRET } from "./names.ts"
 import {
-    APP_SECRET_NAMES,
-    APP_SECRET_PARAMETERS,
-    APP_SECRET_SHAPES
-} from "./app.ts"
+    isAboutACode,
+    withoutCards,
+    withoutIbans,
+    withoutSixDigits
+} from "./numbers.ts"
+import { withoutSecretPairs } from "./pairs.ts"
+import { endOf, hidden, upTo, wordAt } from "./parts.ts"
 
 // What the server's logs and traces never hold: whatever lets someone in or
 // moves money. Passwords, hashes, session cookies, API keys and tokens,
@@ -12,152 +17,184 @@ import {
 // (workbench/writing-code.md, "Logging and tracing").
 //
 // It's the net under the code, not a reason to log a secret: what's found
-// by its name or its shape is hidden, and one with neither can't be. This
-// app's own go in ./app.ts. Node runs this file from source, for
-// source/tracing.ts, so it imports nothing by `@/`.
+// by its name (./names.ts) or its shape is hidden, and one with neither
+// can't be. This app's own go in ./app.ts. Node runs this file from source,
+// for source/tracing.ts, so it imports nothing by `@/`.
+//
+// Anyone can send what's read here, on the server's one thread, so every
+// pattern takes time by the text's length and no more: whatever repeats
+// inside a lookbehind, or before something that may not come, has a bound
+// (`\s{0,8}`, never `\s*`). tests/speed.test.ts holds them to it.
 
-/** What a secret is replaced with. */
-export const SECRET = "[secret]"
-
-// A name with its case, hyphens and underscores gone, so `X-Api-Key`,
-// `api_key` and `apiKey` are one
-function normalized(name: string) {
-    return name.toLowerCase().replace(/[^a-z0-9]/g, "")
+/** `text` with every secret in it replaced, and everything else as it is. */
+export function scrubText(text: string) {
+    return scrubbed(text, DECODED_AT_MOST)
 }
 
-// The names that are a secret's whole name
-const SECRET_NAMES = new Set(
-    [
-        "auth",
-        "authorization",
-        "session",
-        "pass",
-        "passwd",
-        "pwd",
-        "passphrase",
-        "passcode",
-        "pin",
-        "otp",
-        "totp",
-        "jwt",
-        "assertion",
-        "code_verifier",
-        "code_challenge",
-        "login_code",
-        "one_time_code",
-        "verification_code",
-        // A browser's push subscription, which anyone can send to with
-        "p256dh",
-        "salt",
-        "card_number",
-        "cvc",
-        "cvv",
-        "cvv2",
-        "security_code",
-        "account_number",
-        "routing_number",
-        "bank_account",
-        "sort_code",
-        "iban",
-        "aws_access_key_id",
-        ...APP_SECRET_NAMES
-    ].map(normalized)
-)
+// How many times over a text can be percent-encoded and still be read, like
+// an address inside an address inside another
+const DECODED_AT_MOST = 3
 
-// How a secret's name ends, whatever's before it: `csrf_token`,
-// `X-Amz-Signature`, `token_hash`
-const SECRET_ENDINGS = [
-    "token",
-    "secret",
-    "password",
-    "apikey",
-    "accesskey",
-    "secretkey",
-    "privatekey",
-    "signingkey",
-    "encryptionkey",
-    "authorization",
-    "signature",
-    "cookie",
-    "credential",
-    "credentials",
-    "hash"
-]
+function scrubbed(text: string, decodings: number): string {
+    return [
+        withoutSecretParameters,
+        withoutSecretPairs,
+        withoutNamed,
+        withoutPushEndpoints,
+        withoutShapes,
+        withoutAccounts,
+        withoutLoginCodes
+    ].reduce((kept, without) => without(kept), withoutEncoded(text, decodings))
+}
 
-/** Whether what `name` holds is a secret, wherever it's written. */
-export function isSecretName(name: string) {
-    const plain = normalized(name)
-    return (
-        SECRET_NAMES.has(plain) ||
-        SECRET_ENDINGS.some((ending) => plain.endsWith(ending))
+// What's between two spaces, quotes or parameters, where an address or a
+// posted form can be encoded
+const RUN = /[^\s"<>&=?#\\]+/g
+
+// A secret written in an address's encoding, like a card typed into a form
+// (`4242+4242+…`) or a link inside another (`%2Flogin%23…`), is found in
+// what it says decoded, and what's left is encoded again. Text that holds
+// none stays as it was
+function withoutEncoded(text: string, decodings: number) {
+    return decodings === 0
+        ? text
+        : text.replace(RUN, (run) => {
+              if (!/[+%]/.test(run)) {
+                  return run
+              }
+              const said = decoded(run)
+              const kept = scrubbed(said, decodings - 1)
+              return kept === said ? run : encoded(kept)
+          })
+}
+
+function decoded(run: string) {
+    return run
+        .replaceAll("+", " ")
+        .replace(/(?:%[0-9a-f]{2})+/gi, (characters) => {
+            try {
+                return decodeURIComponent(characters)
+            } catch {
+                // Not UTF-8, as a whole: the plain characters among it
+                return characters.replace(/%[0-9a-f]{2}/gi, (character) =>
+                    /^%[0-7]/.test(character)
+                        ? decodeURIComponent(character)
+                        : "\ufffd"
+                )
+            }
+        })
+}
+
+function encoded(text: string) {
+    return text
+        .split(SECRET)
+        .map((part) =>
+            // Half of an emoji, which can't be encoded, is said to be missing
+            encodeURIComponent(
+                part.replace(/\p{Surrogate}/gu, "\ufffd")
+            ).replaceAll("%20", "+")
+        )
+        .join(SECRET)
+}
+
+// A parameter in an address, or a field of a posted form
+const PARAMETER = /(^|[?&#;\s"'(])([\w.%[\]-]{1,80})=([^&\s"<>#\\]+)/g
+
+function withoutSecretParameters(text: string) {
+    return text.replace(PARAMETER, (whole, before: string, name: string) =>
+        isSecretParameter(name) ? `${before}${name}=${SECRET}` : whole
     )
 }
 
-/**
- * Whether `name` is several secrets', like `cookies` or `tokens`, which a
- * count can go by too: `tokens: 512` says how long an answer was.
- */
-export function isSecretsName(name: string) {
-    const plain = normalized(name)
-    return plain.endsWith("s") && isSecretName(plain.slice(0, -1))
+// A name and its value in a sentence, a header or a list of settings:
+// `password: hunter2`, `X-Hook-Signature = …`
+const NAMED =
+    /(?<![\w-])([\w-]{2,80})\s{0,4}[:=]\s{0,4}(?=[^\s"'<>&,;[{\\][^\s"'<>&,;]{2})/g
+
+// An element of XML, to its value, and a field of a form sent in parts
+const XML_TAG = /<([\w:.-]{1,80})(?:\s[^<>]{0,300})?>(?=[^<])/g
+const FORM_PART =
+    /\bname="([^"\r\n]{1,80})"[^\r\n]{0,300}(?:\r?\n[^\r\n]{1,300}){0,4}\r?\n\r?\n/gi
+
+function withoutNamed(text: string) {
+    const said = hidden(text, NAMED, (found) =>
+        isSecretName(found[1] ?? "") ? wordAt(text, endOf(found)) : undefined
+    )
+    const tagged = hidden(said, XML_TAG, (found) =>
+        isSecretName(found[1] ?? "") ? upTo(said, "<", endOf(found)) : undefined
+    )
+    return hidden(tagged, FORM_PART, (found) =>
+        isSecretName(found[1] ?? "")
+            ? upTo(tagged, "\n--", endOf(found))
+            : undefined
+    )
 }
 
-// The names that are a secret's only in an address: OAuth's `code` and
-// `state`, and a signed link's own. Elsewhere `code` is what an error says
-// of itself, and `state` is where someone lives.
-const SECRET_PARAMETERS = new Set(
-    ["code", "state", "sig", "key", "nonce", "ticket", "proof"]
-        .concat(APP_SECRET_PARAMETERS)
-        .map(normalized)
-)
+// An address up to its path, and whether it's where a browser takes its
+// notifications: whoever has the whole of it can send one
+const ADDRESS = /https:\/\/([\w.-]{1,253}\/(?:fcm\/send\/)?)/gi
+const PUSH_SERVICE =
+    /^fcm\.googleapis\.com\/|(?:^|\.)push\.[\w.-]{1,253}\/|\.notify\.windows\.com\/|\/fcm\/send\//i
 
-/** Whether an address's parameter named `name` holds a secret. */
-export function isSecretParameter(name: string) {
-    return SECRET_PARAMETERS.has(normalized(name)) || isSecretName(name)
+function withoutPushEndpoints(text: string) {
+    return hidden(text, ADDRESS, (found) =>
+        PUSH_SERVICE.test(found[1] ?? "")
+            ? wordAt(text, endOf(found))
+            : undefined
+    )
 }
 
-/** Whether `value` is a login code under a name like `code`: six digits. */
-export function isLoginCode(name: string, value: string) {
-    return normalized(name).endsWith("code") && /^\d{3}[ -]?\d{3}$/.test(value)
-}
+// Keys that say what they are: this app's API tokens and Infra's, then
+// webhook secrets, Stripe's, OpenAI's and Anthropic's, Google's, GitHub's,
+// GitLab's, Slack's, AWS's, Resend's and SendGrid's
+const KEYS = [
+    /api_[0-9A-Za-z]{20,}/,
+    /sf_(?:secret|test)_\w+/,
+    /whsec_[\w+/=]+/,
+    /[rsp]k_(?:live|test)_\w+/,
+    /sk-[\w-]{16,}/,
+    /AIza[\w-]{30,}/,
+    /GOCSPX-[\w-]{16,}/,
+    /ya29\.[\w-]{16,}/,
+    /4\/0A[\w-]{16,}/,
+    /gh[pousr]_\w{20,}/,
+    /github_pat_\w{20,}/,
+    /glpat-[\w-]{16,}/,
+    /xox[a-z]-[\w-]{10,}/,
+    /AKIA[0-9A-Z]{16}/,
+    /re_\w{8}_\w{16,}/,
+    /SG\.[\w-]{16,}\.[\w-]{16,}/
+]
 
 // Secrets told by how they look, wherever they're written. What a match
 // keeps, like the name before a value, is looked behind for.
 const SHAPES: readonly RegExp[] = [
     // A private key, whole, or cut off before its end
-    /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+    /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|$)/g,
     // A header, to the end of its line
-    /(?<=\b(?:(?:proxy-)?authorization|(?:set-)?cookie)\\*["']?\s*[:=]\s*\\*["']?)[^\s"'\\][^\r\n"'\\]*/gi,
-    /(?<=\bbearer\s+)[\w.~+/=-]{8,}/gi,
-    /(?<=\bbasic\s+)(?=[a-z0-9+/]*[\d=])[a-z0-9+/]{8,}={0,2}/gi,
-    // The password in an address, like a database's
-    /(?<=\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:)[^\s/@]+(?=@)/gi,
+    /(?<=\b(?:(?:proxy-)?authorization|(?:set-)?cookie)\\{0,8}["']?\s{0,8}[:=]\s{0,8}\\{0,8}["']?)[^\s"'\\][^\r\n"'\\]*/gi,
+    /(?<=\bbearer\s{1,8})(?:[\w.~+/=-]{8,}|(?=[a-z]{0,8}\d)[\w.~+/=-]{4,})/gi,
+    /(?<=\bbasic\s{1,8})(?=[a-z0-9+/]{0,500}[\d=])[a-z0-9+/]{8,}={0,2}/gi,
+    // The password in an address, and in a database's, where an @ or a / can
+    // be part of it
+    /(?<=\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?|smtps?):\/\/[^\s:/@]{0,100}:)[^\s"'<>]{1,500}(?=@)/gi,
+    /(?<=\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:/@]{0,100}:)[^\s/@]{1,500}(?=@)/gi,
     // A login link's token, which is what follows its `#`
-    /(?<=\/login\b[^\s"'<>#]*(?:#|%23))[^\s"'<>#&\\)]+/gi,
-    // Where a browser takes its notifications: whoever has it can send one
-    /(?<=https:\/\/(?:fcm\.googleapis\.com|(?:[\w-]+\.)*push\.[\w.-]+|[\w.-]+\.notify\.windows\.com)\/)[^\s"'<>]+/gi,
-    // A value beside its name in a sentence: `password: hunter2`
-    /(?<=(?:password|passwd|passphrase|passcode|secret|token|(?:api|access|private|secret|signing)[ _-]?key)\s*[:=]\s*)[^\s"'&,;]{4,}/gi,
-    /(?<=\b(?:account|routing)(?: number| no\.?)\W{1,3}(?:is )?)\d[\d -]{4,16}\d/gi,
-    // Keys that say what they are: this app's API tokens and Infra's, then
-    // webhook secrets, Stripe's, OpenAI's and Anthropic's, Google's,
-    // GitHub's, Slack's, AWS's, Resend's and SendGrid's
-    /\bapi_[0-9A-Za-z]{20,}/g,
-    /\bsf_(?:secret|test)_\w+/g,
-    /\bwhsec_[\w+/=]+/g,
-    /\b[rsp]k_(?:live|test)_\w+/g,
-    /\bsk-[\w-]{16,}/g,
-    /\bAIza[\w-]{30,}/g,
-    /\bgh[pousr]_\w{20,}/g,
-    /\bgithub_pat_\w{20,}/g,
-    /\bxox[a-z]-[\w-]{10,}/g,
-    /\bAKIA[0-9A-Z]{16}\b/g,
-    /\bre_\w{8}_\w{16,}/g,
-    /\bSG\.[\w-]{16,}\.[\w-]{16,}/g,
+    /(?<=\/login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
+    // What a name of two words, or a sentence, says is one
+    /(?<=\b(?:api|access|private|secret|signing|encryption|webhook) key\s{0,4}[:=]\s{0,4})[^\s"'&,;]{4,}/gi,
+    /(?<=\b(?:password|passphrase|passcode|pin(?: code| number)?) is:?\s{1,4})(?=[^\s\d]{0,40}\d)[^\s"'&,;]{3,}/gi,
+    /(?<=\b(?:cvv2?|cvc2?|csc|security code)\W{1,3}(?:is )?)\d{3,4}(?!\w)/gi,
+    /(?<=\b(?:account|acct|routing)\.?(?: number| num\.?| no\.?)\W{1,3}(?:is |was )?)\d[\d -]{4,16}\d/gi,
+    /(?<=\b(?:account|acct|routing)\.?\s{0,2}[:#=]\s{0,2})\d[\d -]{6,16}\d/gi,
+    new RegExp(
+        `(?<=^|\\W|\\\\[nrtbf])(?:${KEYS.map(({ source }) => source).join("|")})`,
+        "g"
+    ),
     // A JWT: a header, claims and a signature
-    /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g,
+    /(?<=^|[^\w-]|\\[nrtbf])eyJ[\w-]+\.[\w-]+\.[\w-]*/g,
     // A SHA-256, as a token's hash is kept
-    /(?<![\w-])[0-9a-f]{64}(?![\w-])/gi,
+    /(?<=^|[^\w-]|\\[nrtbf])[0-9a-f]{64}(?![\w-])/gi,
     // Base64 with its padding, as long as a key's
     /(?<![\w+/])[\w+/]{40,}={1,2}(?![\w=])/g,
     ...APP_SECRET_SHAPES.map(
@@ -165,82 +202,16 @@ const SHAPES: readonly RegExp[] = [
     )
 ]
 
-/** `text` with every secret in it replaced, and everything else as it is. */
-export function scrubText(text: string) {
-    let scrubbed = withoutSecretPairs(withoutSecretParameters(text))
-    for (const shape of SHAPES) {
-        scrubbed = scrubbed.replace(shape, SECRET)
-    }
-    return withoutLoginCodes(
-        scrubbed
-            .replace(RANDOM_RUN, (run) => (looksRandom(run) ? SECRET : run))
-            .replace(CARD, (digits) => (isCard(digits) ? SECRET : digits))
-            .replace(IBAN, (value) => (isIban(value) ? SECRET : value))
-    )
-}
-
-// A parameter in an address, or a field of a posted form
-const PARAMETER = /(^|[?&#;\s"'(])([\w.%[\]-]{1,80})=([^&\s"'<>#\\]+)/g
-
-// The same in an address that's encoded inside another's parameter
-const ENCODED_PARAMETER =
-    /(%3F|%26)([\w.-]{1,80})%3D(?:(?!%26|%23)[^&\s"'<>#])+/gi
-
-function withoutSecretParameters(text: string) {
-    return text
-        .replace(PARAMETER, (whole, before: string, name: string) =>
-            isSecretParameter(name) ? `${before}${name}=${SECRET}` : whole
-        )
-        .replace(ENCODED_PARAMETER, (whole, before: string, name: string) =>
-            isSecretParameter(name) ? `${before}${name}%3D${SECRET}` : whole
-        )
-}
-
-// A name and the start of its value in JSON, however often it's been
-// quoted: `"token":"`, or `\"token\":\"` in a string of it; or as Node
-// prints an object, with no quotes around the name: `token: '`
-const PAIR =
-    /(?:(\\*["'])([\w.-]{1,80})\1\s*:\s*(\\*["'])?|\b([\w-]{1,80})\s*:\s*(["'`]))/g
-
-// JSON written as text, with the values of its secret names replaced: each
-// to the quote that closes it, or, for a number, to the next comma. What's
-// cut off before its quote goes whole
-function withoutSecretPairs(text: string) {
-    let kept = ""
-    let from = 0
-    for (const pair of text.matchAll(PAIR)) {
-        const [whole, , quoted, after_quoted, bare, after_bare] = pair
-        const name = quoted ?? bare ?? ""
-        const quote = after_quoted ?? after_bare
-        const start = pair.index + whole.length
-        if (pair.index >= from && isSecretName(name)) {
-            const end = endOfValue(text, start, quote)
-            // An object's or a list's own names say what's secret in it
-            if (quote !== undefined || !/[[{]/.test(text[start] ?? "")) {
-                kept += `${text.slice(from, start)}${SECRET}`
-                from = end
-            }
-        }
-    }
-    return kept + text.slice(from)
-}
-
-function endOfValue(text: string, start: number, quote: string | undefined) {
-    if (quote === undefined) {
-        const rest = text.slice(start).search(/[,}\]\s]/)
-        return rest === -1 ? text.length : start + rest
-    }
-    let end = text.indexOf(quote, start)
-    // One with more backslashes before it is inside the value
-    while (end > start && text[end - 1] === "\\") {
-        end = text.indexOf(quote, end + quote.length)
-    }
-    return end === -1 ? text.length : end
-}
-
 // A long run with no spaces, as a token is, but not an email's Message-ID,
 // which has an @ after it
 const RANDOM_RUN = /(?<![\w-])[\w-]{40,}(?![\w-]|@)/g
+
+function withoutShapes(text: string) {
+    return SHAPES.reduce(
+        (kept, shape) => kept.replace(shape, SECRET),
+        text
+    ).replace(RANDOM_RUN, (run) => (looksRandom(run) ? SECRET : run))
+}
 
 // Whether a run of letters, digits, `-` and `_` looks drawn at random, as
 // a token is, rather than written, as a file's name is: it has capitals,
@@ -270,58 +241,20 @@ function kindOf(character: string) {
     }
 }
 
-// Digits a card's number could be, in groups or not
-const CARD = /(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])/g
+// The ID of a record, which is how it's followed from line to line, and
+// whose digits are a card's now and then
+const RECORD_ID =
+    /((?<![\w-])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![\w-]))/i
 
-// How a card's number starts: Visa, Mastercard, Amex, Discover, JCB and
-// Diners
-const CARD_START = /^(?:4|5[1-5]|2[2-7]|3[47]|6(?:011|4[4-9]|5)|35|3(?:0|6|8))/
-
-/** Whether `value` is a card's number: its start, and its check digit. */
-export function isCard(value: string) {
-    const digits = value.replace(/\D/g, "")
-    if (
-        digits.length < 13 ||
-        digits.length > 19 ||
-        !CARD_START.test(digits) ||
-        /^(\d)\1*$/.test(digits)
-    ) {
-        return false
-    }
-    const sum = [...digits].reverse().reduce((total, digit, index) => {
-        const doubled = Number(digit) * (index % 2 === 1 ? 2 : 1)
-        return total + (doubled > 9 ? doubled - 9 : doubled)
-    }, 0)
-    return sum % 10 === 0
+function withoutAccounts(text: string) {
+    return text
+        .split(RECORD_ID)
+        .map((part) =>
+            RECORD_ID.test(part) ? part : withoutIbans(withoutCards(part))
+        )
+        .join("")
 }
 
-// A bank account's international number, in groups or not
-const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g
-
-// Whether it's one, by its check digits: the number they make, with the
-// letters counted from 10, leaves 1 when it's divided by 97
-function isIban(value: string) {
-    const plain = value.replaceAll(" ", "")
-    const moved = `${plain.slice(4)}${plain.slice(0, 4)}`
-    const digits = moved.replace(/[A-Z]/g, (letter) =>
-        String(letter.charCodeAt(0) - 55)
-    )
-    const left = [...digits].reduce(
-        (total, digit) => (total * 10 + Number(digit)) % 97,
-        0
-    )
-    return left === 1
-}
-
-// Words a login code comes with, in an email or a text
-const ABOUT_A_CODE =
-    /\b(?:codes?|passcode|otp|log(?:ging)?[ -]?in|sign(?:ing)?[ -]?in|verify|verification|one[ -]time)\b/i
-
-// Six digits on their own, together or in two threes
-const SIX_DIGITS = /(?<![\w.#+])\d{3}[ -]?\d{3}(?!\w|[.-]\d)/g
-
-// A login's code can't be told from any other six digits but by what's
-// said around it, so all of them go from a text about one
 function withoutLoginCodes(text: string) {
-    return ABOUT_A_CODE.test(text) ? text.replace(SIX_DIGITS, SECRET) : text
+    return isAboutACode(text) ? withoutSixDigits(text) : text
 }

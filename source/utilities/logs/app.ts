@@ -21,6 +21,8 @@ export const APP_SECRET_PARAMETERS: readonly string[] = []
 /**
  * What a secret of this app's looks like, wherever it's written. Only what
  * matches is hidden, so one in an address's path looks behind itself for
- * the path: `/(?<=\/api\/feeds\/)[\w-]+/`.
+ * the path: `/(?<=\/api\/feeds\/)[\w-]+/`. Each runs on what anyone sends,
+ * so what repeats in it before something that may not come has a bound:
+ * `\s{0,8}`, never `\s*`.
  */
 export const APP_SECRET_SHAPES: readonly RegExp[] = []

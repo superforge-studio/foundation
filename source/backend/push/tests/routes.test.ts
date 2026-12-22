@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
+import { listenToLogs } from "@/backend/tests/support/logs"
 import { push_keys, push_subscriptions } from "@/database/schema"
 import { api_failure } from "@/utilities/schemas/failures"
 import { keptPushes } from "./support/kept"
@@ -134,6 +135,26 @@ describe("turning them on", () => {
             expect(await reasonOf(refused)).toBe("invalid")
         }
         expect(await kept(api)).toHaveLength(3)
+    })
+
+    test("never reaches the logs, refused or not, as whoever has it can send to it", async () => {
+        const api = await testApi()
+        const { cookie } = await logInAs(api, "ada@example.com")
+        const logs = listenToLogs()
+        const laptop = browser("laptop-endpoint")
+        const refused = browser("laptop-endpoint", "https://example.com")
+        expect((await turnOn(api, cookie, refused)).status).toBe(400)
+        const options = { headers: { cookie } }
+        const json = { endpoint: laptop.endpoint }
+        const tested = await api.client.api.push.test.$post({ json }, options)
+        expect(tested.status).toBe(404)
+        expect(logs.lines("A request was refused")).toHaveLength(2)
+        for (const secret of [
+            "laptop-endpoint",
+            ...Object.values(laptop.keys)
+        ]) {
+            expect(logs.handed()).not.toContain(secret)
+        }
     })
 
     test("takes only keys written as browsers write them", async () => {

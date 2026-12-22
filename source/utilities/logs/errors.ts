@@ -1,4 +1,5 @@
-import { isSecretName, SECRET, scrubText } from "./secrets.ts"
+import { isSecretName, SECRET } from "./names.ts"
+import { scrubText } from "./secrets.ts"
 
 // An error as the logs and the traces say it. Node runs this file from
 // source, for source/tracing.ts, so it imports nothing by `@/`, and knows a
@@ -42,8 +43,9 @@ export function mayHoldSecrets(statement: string) {
 }
 
 // A failed query in a text, as its message says it: the statement, then
-// its values
-const FAILED_QUERY = /Failed query: ([\s\S]*?)\nparams: /g
+// its values, on a line of their own, which JSON writes as `\n`
+const FAILED_QUERY = "Failed query: "
+const VALUES = /(?:\n|\\n)params: /g
 
 /**
  * `text` with its secrets replaced, a failed query's values among them:
@@ -51,13 +53,40 @@ const FAILED_QUERY = /Failed query: ([\s\S]*?)\nparams: /g
  * whole, since a value can hold a line of its own.
  */
 export function scrub(text: string) {
-    for (const found of text.matchAll(FAILED_QUERY)) {
-        if (mayHoldSecrets(found[1] ?? "")) {
-            const values = found.index + found[0].length
-            return `${scrubText(text.slice(0, values))}${SECRET}`
+    let statement = text.indexOf(FAILED_QUERY)
+    VALUES.lastIndex = statement
+    while (statement !== -1) {
+        const values = VALUES.exec(text)
+        if (values === null) {
+            break
+        } else if (mayHoldSecrets(text.slice(statement, values.index))) {
+            return `${scrubText(text.slice(0, VALUES.lastIndex))}${SECRET}`
         }
+        statement = text.indexOf(FAILED_QUERY, VALUES.lastIndex)
     }
     return scrubText(text)
+}
+
+// How much past what's kept of a text is read, so a secret where it's cut
+// is still whole when it's looked for, and how much of the end of what was
+// read is dropped, where half of one could be
+const READ_PAST = 1000
+const DROPPED = 200
+
+/**
+ * The first `most` characters of `text`, its secrets replaced, and how long
+ * it was if that isn't all of it. What's past them isn't read, so a body of
+ * megabytes costs no more than a short one.
+ */
+export function scrubbedTo(most: number, text: string) {
+    const read = scrub(text.slice(0, most + READ_PAST))
+    const whole = text.length <= most + READ_PAST
+    if (whole && read.length <= most) {
+        return read
+    } else {
+        const kept = whole ? most : Math.min(most, read.length - DROPPED)
+        return `${read.slice(0, Math.max(0, kept))}… (${text.length} characters)`
+    }
 }
 
 // What Postgres's error says that helps: the rest is where in Postgres's
@@ -120,15 +149,23 @@ export function saidByPostgres(error: FailedQuery) {
     }
 }
 
-/** Where an error was thrown: its stack's first lines, without its message. */
+/**
+ * Where an error was thrown: its stack's first lines, without its message,
+ * and without a secret in a line of the message that looks like one.
+ */
 export function stackOf(error: Error) {
-    return (error.stack ?? "")
-        .split("\n")
-        .filter((line) => /^\s+at .*[)\d]$/.test(line))
-        .slice(0, 10)
-        .map((line) => line.trim())
-        .join("\n")
+    return scrub(
+        String(error.stack ?? "")
+            .split("\n")
+            .filter((line) => /^\s{1,20}at .{1,500}[)\d]$/.test(line))
+            .slice(0, 10)
+            .map((line) => line.trim())
+            .join("\n")
+    )
 }
+
+// The most of an error a trace keeps: Railway cuts an attribute at 16 KiB
+const EXPLAINED = 8 * 1024
 
 /**
  * An error as a trace keeps it: a failed query with Postgres's own words
@@ -137,10 +174,11 @@ export function stackOf(error: Error) {
  */
 export function explained(error: unknown): Error {
     if (!(error instanceof Error)) {
-        return new Error(scrub(String(error)))
+        return new Error(scrubbedTo(EXPLAINED, String(error)))
     }
     const kept = new Error(
-        scrub(
+        scrubbedTo(
+            EXPLAINED,
             isFailedQuery(error)
                 ? `${saidByPostgres(error)}\n${error.message}`
                 : error.message

@@ -8,6 +8,7 @@ import type { ApiEnvironment } from "@/backend/context"
 import type { Infra } from "@/backend/infra"
 import { standInInfra } from "@/backend/infra"
 import { testApi } from "@/backend/tests/support/api"
+import { listenToLogs } from "@/backend/tests/support/logs"
 import type { Database } from "@/database"
 import { sessions, users } from "@/database/schema"
 import { fromNow } from "@/database/time"
@@ -694,7 +695,7 @@ test("anyone not on the team is refused before Infra is asked, so nothing is ema
 })
 
 test("starting logins is counted per network, so a list of addresses can't be walked", async () => {
-    vi.spyOn(console, "info").mockImplementation(() => {})
+    const logs = listenToLogs()
     const api = await teamApi()
     const start = (email: string, ip: string) =>
         api.client.api.auth.start.$post(
@@ -712,6 +713,13 @@ test("starting logins is counted per network, so a list of addresses can't be wa
     expect(walked.status).toBe(429)
     expect(walked.headers.get("Retry-After")).not.toBeNull()
     expect(api_failure.parse(await walked.json()).error.reason).toBe("too-many")
+    // Logged once, however many more it tries
+    await start("another@example.com", "203.0.113.7")
+    expect(
+        logs
+            .lines("A request was refused")
+            .filter(({ reason }) => reason === "too-many")
+    ).toMatchObject([{ email: "one-more@example.com", ip: "203.0.113.7" }])
     // Another network is counted on its own
     expect((await start(EMAIL, "198.51.100.1")).status).toBe(200)
 })

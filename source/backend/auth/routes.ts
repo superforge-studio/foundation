@@ -2,7 +2,7 @@ import { type Context, Hono } from "hono"
 import { login_start, login_verify } from "@/utilities/schemas/auth"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
-import { failure, validated } from "../failures"
+import { answerFailure, failure, validated } from "../failures"
 import { countAttempt, networkKey } from "../rate-limits/count"
 import { about } from "../request-facts"
 import { keptVisitorId, markTeam } from "../visits/cookies"
@@ -73,13 +73,18 @@ export const authRoutes = new Hono<ApiEnvironment>()
             most: LOGIN_STARTS_AN_HOUR
         })
         if (!counted.ok) {
-            context.header("Retry-After", String(counted.error.retry_after))
-            return failure(
+            const { count, retry_after } = counted.error
+            context.header("Retry-After", String(retry_after))
+            // The first past it is logged, and the rest of its hour's
+            // aren't, so a script can't fill the logs with them
+            const answer =
+                count === LOGIN_STARTS_AN_HOUR + 1 ? failure : answerFailure
+            return answer(
                 context,
                 429,
                 "too-many",
                 "Too many logins from here for now",
-                { retry_after: counted.error.retry_after }
+                { retry_after }
             )
         }
         if (

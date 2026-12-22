@@ -1,0 +1,105 @@
+import { describe, expect, test } from "vitest"
+import { explained, scrub } from "../errors"
+import { logLine } from "../line"
+
+// What anyone can send is read for its secrets on the server's one thread,
+// so nothing they write may take long: a pattern that goes back over what
+// it's read costs a text's length squared, minutes for a body the API takes.
+// Each has a second, far more than any needs, so a busy machine passes and
+// one of those doesn't
+
+const LENGTH = 100_000
+
+/** `text` over and over, to a length no line is read to */
+function many(text: string) {
+    return text.repeat(LENGTH / text.length)
+}
+
+function milliseconds(work: () => void) {
+    const started = performance.now()
+    work()
+    return performance.now() - started
+}
+
+describe("a text made to be slow takes no longer than any other", () => {
+    test.each([
+        " ",
+        "\n",
+        "\\",
+        "a",
+        "1",
+        "1 ",
+        "4242 ",
+        "a.",
+        "a-",
+        "a:",
+        "a: ",
+        "a=",
+        "+",
+        "%23",
+        "%25",
+        "%26a%3D",
+        '"',
+        '"a":',
+        '"token":[',
+        '"token":"\\',
+        "token: ",
+        "<a ",
+        "<token>",
+        'name="token"\r\n',
+        "eyJ-",
+        "AA11",
+        "DE89 ",
+        "push.",
+        "https://a.",
+        "https://push.",
+        "a://a:",
+        "postgres://a:",
+        "/login#",
+        "bearer ",
+        "basic ",
+        "account ",
+        "password is ",
+        "-----BEGIN ",
+        "Failed query: ",
+        "Failed query: \nparams: "
+    ])("%j", (part) => {
+        const text = many(part)
+        expect(milliseconds(() => scrub(text))).toBeLessThan(1000)
+        // With an end that no pattern was looking for
+        expect(milliseconds(() => scrub(`:${text}x@`))).toBeLessThan(1000)
+    })
+})
+
+test("a line costs what's kept of it, not what was sent", () => {
+    // As large a body as the API takes, in one text, in many, and in many
+    // more small things
+    const bodies = [
+        { a: many(" ").repeat(10) },
+        Object.fromEntries(
+            Array.from({ length: 30 }, (_, index) => [
+                `field_${index}`,
+                `${" ".repeat(32 * 1024)}x`
+            ])
+        ),
+        Array.from({ length: 30 }, () =>
+            Array.from({ length: 30 }, () =>
+                Array.from({ length: 30 }, () => "a: 4242 %2B")
+            )
+        )
+    ]
+    for (const submitted of bodies) {
+        const taken = milliseconds(() => {
+            const line = logLine("info", [
+                "A request was refused",
+                { submitted }
+            ])
+            expect(line.length).toBeLessThanOrEqual(16 * 1024)
+        })
+        expect(taken).toBeLessThan(1000)
+    }
+    const error = new Error(many(" ").repeat(10))
+    expect(milliseconds(() => explained(error))).toBeLessThan(1000)
+    expect(explained(error).message.length).toBeLessThan(10_000)
+    expect(milliseconds(() => logLine("error", [error]))).toBeLessThan(1000)
+})

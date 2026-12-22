@@ -5,7 +5,7 @@ import {
 } from "@opentelemetry/sdk-trace"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { scrubSpan, writeLogsAsJson } from "../console"
-import { SECRET } from "../secrets"
+import { SECRET } from "../names"
 
 // Where the logs and the spans leave the process: each thing logged is one
 // line of JSON, and a span has lost its secrets by the time it's exported

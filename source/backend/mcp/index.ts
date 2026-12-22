@@ -307,8 +307,8 @@ function registerTools(
             // answered never is: one answers a login link (users/routes.ts)
             console.info("Claude called the API", {
                 method,
-                path,
-                query,
+                path: url.pathname,
+                query: url.search === "" ? undefined : url.search,
                 status: response.status,
                 user_id: user?.id,
                 user_email: user?.email

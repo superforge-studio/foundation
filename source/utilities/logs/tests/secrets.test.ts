@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest"
-import { SECRET, scrubText } from "../secrets"
+import { SECRET } from "../names"
+import { scrubText } from "../secrets"
 
 // What the logs and the traces never hold, told by its name or its shape,
 // and what they keep: everything that's only about a person
@@ -110,6 +111,57 @@ describe("what lets someone in", () => {
         hides('{"pin": 1234}', "1234")
     })
 
+    test("a list, an object, and a field named beside its value", () => {
+        hides('Bad: {"password":["hun]ter2"],"email":"a@b.co"}', "ter2")
+        hides('Bad: {"credentials":{"user":"a","word":"hunter2"}}', "hunter2")
+        hides('Bad: {"API key":"hunter2"}', "hunter2")
+        hides('Bad: {"password":"true-hunter2"}', "hunter2")
+        hides('Bad: {"token": tabc123}', "abc123")
+        hides('Bad: {"name":"password","value":"hunter2"}', "hunter2")
+        // OAuth's own, which are an error's code and a state anywhere else
+        hides('Sent {"grant_type":"x","code":"9f8e7d"}', "9f8e7d")
+        hides('Got {"code":"9f8e7d","state":"s3cr3t"}', "s3cr3t")
+        const kept = 'Got {"tokens": 512, "token": null, "code":"23505"}'
+        expect(scrubText(kept)).toBe(kept)
+    })
+
+    test.each([
+        "<user><password>hunter2</password></user>",
+        '--b\r\nContent-Disposition: form-data; name="password"\r\n\r\nhunter2\r\n--b--',
+        "X-Hook-Signature: hunter2=",
+        "x-hub-signature-256: sha256=hunter2",
+        "my password is hunter2",
+        "API key = hunter2",
+        "Bearer hunter2",
+        "/x?password=it'shunter2",
+        "postgres://app:p@ss/hunter2@db.example/app",
+        "https://jmt17.google.com/fcm/send/hunter2"
+    ])("a secret in some other writing: %s", (text) => {
+        hides(text, "hunter2")
+    })
+
+    test("one straight after a line's end that JSON wrote", () => {
+        const key = `sk_live_${"a1".repeat(12)}`
+        const text = `Card:\n4242424242424242\nCode:\n482913\n${key}`
+        const scrubbed = scrubText(`Sent ${JSON.stringify({ text })}`)
+        expect(scrubbed).not.toMatch(/4242|482913|sk_live/)
+    })
+
+    test("one in an address's encoding, however deep, and what's beside it", () => {
+        const text = "My code is 482913, card 4242 4242 4242 4242."
+        const form = new URLSearchParams({ From: "+15551234567", Body: text })
+        expect(scrubText(form.toString())).toBe(
+            `From=%2B15551234567&Body=My+code+is+${SECRET}%2C+card+${SECRET}.`
+        )
+        hides(`/search?q=${encodeURIComponent(text)}`, "482913")
+        const inside = encodeURIComponent("https://a.co/cb?code=abc123")
+        hides(`/go?to=${encodeURIComponent(`/x?to=${inside}`)}`, "abc123")
+        // Half an emoji, and what isn't UTF-8, are no way around it
+        hides("Body=code+482913+%F0%9F", "482913")
+        hides("Body=%FFcode%20482913", "482913")
+        hides("Body=%F0%9F%98%80+code+482913\ud83d", "482913")
+    })
+
     test("where a browser takes its notifications", () => {
         for (const host of [
             "fcm.googleapis.com/fcm/send",
@@ -124,18 +176,30 @@ describe("what lets someone in", () => {
 describe("what moves money", () => {
     test.each([
         "4242 4242 4242 4242",
+        "4242  4242  4242  4242",
+        "4242\u00a04242\u00a04242\u00a04242",
+        "4242.4242.4242.4242",
         "4242424242424242",
         "5555-5555-5555-4444",
         "378282246310005",
         "DE89 3704 0044 0532 0130 00",
+        "de89 3704 0044 0532 0130 00",
         "GB29NWBK60161331926819"
     ])("a card's or a bank account's number: %s", (number) => {
         hides(`Paid with ${number}.`, number)
+        // Beside its expiry, a count, or another word
+        hides(`${number} 12/28 123`, number)
+        hides(`1 ${number}`, number)
+        hides(`${number} PAID 500`, number)
+        hides(`${number} ${number}`, number)
     })
 
     test("an account's number by what it's called", () => {
         hides("My account number is 000123456789", "000123456789")
         hides("routing no. 021000021", "021000021")
+        hides("account: 000123456789", "000123456789")
+        hides("Acct # 000123456789", "000123456789")
+        hides("Its CVV is 123", "123")
     })
 })
 
@@ -144,10 +208,17 @@ describe("what stays, being only about a person", () => {
         "Ada Lovelace <ada@example.com>, +1 (555) 123-4567, 555-123-4567",
         "Can I move Friday's appointment to 3:30? My order is 482913.",
         "/api/contacts?email=ada%40example.com&text=blue+door&page=2",
+        "555-123-4567 555-123-4568, 415 555 0132",
+        "+4915112345678, +5511987654321, your code: +1 555 123 4567",
         "12 Analytical Way, Springfield, IL 62704, state: IL",
+        "Your account 123456 is overdue. Is the password reset?",
+        "It costs 42.42424242424242, or 50% off, C++ and Q&A",
         "duplicate key value violates unique constraint, code 23505",
         "Twilio said 21610: the number has unsubscribed",
         "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
+        // Records' IDs whose digits are a card's and a bank account's
+        "46443375-5690-4696-8929-4b4eb29b64ca",
+        "/api/contacts/be053716-17c5-4ffd-a86d-835f8659976e?page=2",
         "SM0123456789abcdef0123456789abcdef",
         "2026-12-22T09:30:00.000Z, 1766395800000",
         "<CAF8x7Jq2Lk9PzVnQw3RtYbHsD5mGcXe0uAiTf4oNvKjWlEr1B@mail.example>",

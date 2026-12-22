@@ -1,5 +1,5 @@
 import { format } from "node:util"
-import { scrub } from "./errors.ts"
+import { scrubbedTo } from "./errors.ts"
 import { LIMITS, type Limits, plain } from "./plain.ts"
 
 // One line of the server's logs, from what `console` was given: JSON, which
@@ -38,10 +38,7 @@ export function read(logged: readonly unknown[], limits = LIMITS): Logged {
     const [first, ...rest] = logged
     if (first instanceof Error) {
         return {
-            message: scrub(`${first.name}: ${first.message}`).slice(
-                0,
-                limits.text
-            ),
+            message: scrubbedTo(limits.text, `${first.name}: ${first.message}`),
             fields: {
                 error: plain(first, limits),
                 ...(rest.length === 0 ? {} : { details: plain(rest, limits) })
@@ -52,14 +49,15 @@ export function read(logged: readonly unknown[], limits = LIMITS): Logged {
     } else if (rest.length > 0 && /%[sdifjoOc]/.test(first)) {
         // A package's own, with its values put into the message
         return {
-            message: scrub(
+            message: scrubbedTo(
+                limits.text,
                 format(first, ...rest.map((value) => plain(value, limits)))
-            ).slice(0, limits.text),
+            ),
             fields: {}
         }
     } else {
         return {
-            message: scrub(first).slice(0, limits.text),
+            message: scrubbedTo(limits.text, first),
             fields: fieldsBeside(rest, limits)
         }
     }
@@ -89,31 +87,44 @@ function isFields(value: unknown): value is Record<string, unknown> {
     )
 }
 
-// A field named like one of the line's own is kept in `details`
+// A field named like one of the line's own is kept in `details`, beside
+// whatever's there already
 function withoutOwn(fields: Record<string, unknown>) {
     const named = Object.entries(fields)
     const own = named.filter(([name]) => OWN_FIELDS.includes(name))
-    return own.length === 0
-        ? fields
-        : {
-              ...Object.fromEntries(
-                  named.filter(([name]) => !OWN_FIELDS.includes(name))
-              ),
-              details: Object.fromEntries(own)
-          }
+    const { details, ...rest } = Object.fromEntries(
+        named.filter(([name]) => !OWN_FIELDS.includes(name))
+    )
+    if (own.length === 0) {
+        return fields
+    } else {
+        return {
+            ...rest,
+            details: {
+                ...(isFields(details) || details === undefined
+                    ? details
+                    : { details }),
+                ...Object.fromEntries(own)
+            }
+        }
+    }
 }
 
 /**
  * The line for what `console[level]` was given, with the trace it's in, if
  * any: at most LINE_AT_MOST characters, on one line whatever's in it.
+ * `whole` is what was given, if it's been read already.
  */
 export function logLine(
     level: LogLevel,
     logged: readonly unknown[],
-    trace_id?: string
+    { trace_id, whole }: { trace_id?: string; whole?: Logged } = {}
 ) {
     for (const limits of SHORTER) {
-        const { message, fields } = read(logged, limits)
+        const { message, fields } =
+            limits === LIMITS && whole !== undefined
+                ? whole
+                : read(logged, limits)
         const line = JSON.stringify({
             level: level === "log" ? "info" : level,
             message,

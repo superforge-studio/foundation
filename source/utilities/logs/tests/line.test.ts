@@ -2,7 +2,7 @@ import { DrizzleQueryError } from "drizzle-orm/errors"
 import { describe, expect, test } from "vitest"
 import { explained } from "../errors"
 import { logLine } from "../line"
-import { SECRET } from "../secrets"
+import { SECRET } from "../names"
 
 // One line of the logs, as Railway reads it: JSON whose fields are searched
 // by name, holding who and what it was about, and none of what lets someone
@@ -27,7 +27,7 @@ describe("a line", () => {
                         "A text wasn't sent",
                         { contact_id: "c1", phone: "+15551234567", status: 400 }
                     ],
-                    "0af7651916cd43dd8448eb211c80319c"
+                    { trace_id: "0af7651916cd43dd8448eb211c80319c" }
                 )
             )
         ).toEqual({
@@ -64,6 +64,12 @@ describe("a line", () => {
             email: "ada@example.com",
             details: { level: "info", message: "Logged in" }
         })
+        expect(
+            lineFor("Refused", { level: "x", details: "why" }).details
+        ).toEqual({ level: "x", details: "why" })
+        expect(
+            lineFor("Refused", { level: "x", details: { why: 1 } }).details
+        ).toEqual({ level: "x", why: 1 })
     })
 
     test("reads a payload that's JSON, so its own fields are searched", () => {
@@ -133,6 +139,10 @@ describe("a line", () => {
             tokens: 512,
             state: "IL",
             code: "23505",
+            postal_code: "560001",
+            otp_code: "4829",
+            bank_account_number: "000123456789",
+            password_confirmation: "blue door",
             keys: { p256dh: "abc", auth: "def" }
         })
         expect(line).toMatchObject({
@@ -148,8 +158,49 @@ describe("a line", () => {
             tokens: 512,
             state: "IL",
             code: "23505",
+            postal_code: "560001",
+            otp_code: SECRET,
+            bank_account_number: SECRET,
+            password_confirmation: SECRET,
             keys: { p256dh: SECRET, auth: SECRET }
         })
+    })
+
+    test("hides a secret by what's beside its field", () => {
+        const { searchParams } = new URL("https://a.co/cb?code=abc&state=xyz")
+        expect(
+            lineFor("Beside", {
+                params: searchParams,
+                oauth: { grant_type: "authorization_code", code: "abc" },
+                answers: [
+                    { name: "email", value: "ada@example.com" },
+                    { name: "password", value: "blue door" }
+                ],
+                headers: [["X-Api-Key", "abc"]],
+                email: { subject: "Your login code", text: "482 913" }
+            })
+        ).toMatchObject({
+            params: { code: SECRET, state: SECRET },
+            oauth: { grant_type: "authorization_code", code: SECRET },
+            answers: [
+                { name: "email", value: "ada@example.com" },
+                { name: "password", value: SECRET }
+            ],
+            headers: [["X-Api-Key", SECRET]],
+            email: { subject: "Your login code", text: SECRET }
+        })
+    })
+
+    test("keeps the start of a payload too long to read as JSON", () => {
+        const payload = JSON.stringify({
+            email: "ada@example.com",
+            password: ["hunter2"],
+            note: "x".repeat(300_000)
+        })
+        const kept = lineFor("A webhook was turned away", { payload }).payload
+        expect(kept).toContain("ada@example.com")
+        expect(kept).not.toContain("hunter2")
+        expect(kept).toMatch(/characters\)$/)
     })
 })
 

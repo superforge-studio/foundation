@@ -1,8 +1,8 @@
 import { type Attributes, trace } from "@opentelemetry/api"
 import type { ReadableSpan } from "@opentelemetry/sdk-trace"
-import { scrub } from "./errors.ts"
+import { scrubbedTo } from "./errors.ts"
 import { type LogLevel, logLine, read } from "./line.ts"
-import { isSecretName, SECRET } from "./secrets.ts"
+import { isSecretName, SECRET } from "./names.ts"
 
 // Where the server's logs and spans leave the process, and so where every
 // one of them loses its secrets, whoever wrote it: the app, DBOS or any
@@ -11,9 +11,13 @@ import { isSecretName, SECRET } from "./secrets.ts"
 
 const LEVELS: readonly LogLevel[] = ["debug", "info", "log", "warn", "error"]
 
-// How much of what's logged beside a message a span keeps: Railway cuts an
-// attribute at 16 KiB
+// How much of any attribute a span keeps, which is where Railway cuts one,
+// and of what's logged beside a message
+const ATTRIBUTE = 16 * 1024
 const SPAN_DETAILS = 8 * 1024
+
+// What's logged beside a message, on a span: written with no secret in it
+const DETAILS = "log.details"
 
 /**
  * Makes `console` write each thing it's given as one line of JSON
@@ -54,15 +58,18 @@ function written(level: LogLevel, logged: readonly unknown[]) {
     if (span === undefined || !span.isRecording()) {
         return logLine(level, logged)
     }
-    const { message, fields } = read(logged)
-    span.addEvent(message, {
+    const whole = read(logged)
+    span.addEvent(whole.message, {
         "log.severity": level,
-        "log.details": JSON.stringify(fields).slice(0, SPAN_DETAILS)
+        [DETAILS]: JSON.stringify(whole.fields).slice(0, SPAN_DETAILS)
     })
     if (level === "error") {
         span.setAttribute("app.error_logged", true)
     }
-    return logLine(level, logged, span.spanContext().traceId)
+    return logLine(level, logged, {
+        trace_id: span.spanContext().traceId,
+        whole
+    })
 }
 
 /**
@@ -74,25 +81,28 @@ function written(level: LogLevel, logged: readonly unknown[]) {
 export function scrubSpan(span: ReadableSpan) {
     scrubAttributes(span.attributes)
     for (const event of span.events) {
-        event.name = scrub(event.name)
+        event.name = scrubbedTo(ATTRIBUTE, event.name)
         scrubAttributes(event.attributes ?? {})
     }
     if (span.status.message !== undefined) {
-        span.status.message = scrub(span.status.message)
+        span.status.message = scrubbedTo(ATTRIBUTE, span.status.message)
     }
 }
 
 function scrubAttributes(attributes: Attributes) {
     for (const [name, value] of Object.entries(attributes)) {
-        if (name.startsWith("db.")) {
-            // The statement, and the database's name and address
+        if (name.startsWith("db.") || name === DETAILS) {
+            // The statement, and the database's name and address, and what
+            // was logged, whose secrets went as it was
         } else if (isSecretName(name.split(".").at(-1) ?? "")) {
             attributes[name] = SECRET
         } else if (typeof value === "string") {
-            attributes[name] = scrub(value)
+            attributes[name] = scrubbedTo(ATTRIBUTE, value)
         } else if (Array.isArray(value)) {
             attributes[name] = value.map((each) =>
-                typeof each === "string" ? scrub(each) : String(each)
+                typeof each === "string"
+                    ? scrubbedTo(ATTRIBUTE, each)
+                    : String(each)
             )
         }
     }

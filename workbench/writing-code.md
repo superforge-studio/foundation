@@ -234,7 +234,7 @@ once, and no update changes it:
 | What the admin's palette lists, what it searches on the server, and its kinds' icons                            | `source/frontend/components/dashboard/palette/app.ts` | `palette/template.ts`, `palette/results.tsx` |
 | What each kind of live change reads again                                                                       | `source/frontend/live/app.ts`                         | `live/queries.ts`                            |
 | Answers of its own, asked before the rest                                                                       | `source/app.ts`                                       | `source/server.ts`                           |
-| Secrets its logs never hold, by name or by shape                                                                | `source/utilities/logs/app.ts`                        | `logs/secrets.ts`                            |
+| Secrets its logs never hold, by name or by shape                                                                | `source/utilities/logs/app.ts`                        | `logs/names.ts`, `logs/secrets.ts`           |
 | Stand-ins a test gets for the app's own                                                                         | `source/backend/tests/support/app.ts`                 | `tests/support/api.ts`                       |
 | The upgrade test's samples of its columns                                                                       | `source/database/tests/support/app.ts`                | `tests/support/fill.ts`                      |
 
@@ -1171,13 +1171,16 @@ out, or, for a route whose body has one, say so:
 `validated("json", schema, { holds_secret: true })`.
 
 Under that is a net, `source/utilities/logs/`, for what slips through, like
-an address with a key in it inside another package's error. On the server,
-every line and every span loses what has a secret's name or a secret's
-shape as it's written (`[secret]`), and a failed query is logged with its
-values unless its statement names a table or a column that keeps secrets.
-It can't tell a secret with neither. **An app's own go in
-`source/utilities/logs/app.ts`** the day they're added: the parameter of a
-link that opens someone's own page, a column, the path of a private feed.
+an address with a key in it inside another package's error, or a card
+number a customer types into a message. On the server, every line and every
+span loses what has a secret's name or a secret's shape as it's written
+(`[secret]`), and a failed query is logged with its values unless its
+statement names a table or a column that keeps secrets. It can't tell a
+secret with neither. **An app's own go in `source/utilities/logs/app.ts`**
+the day they're added: the parameter of a link that opens someone's own
+page, a column, the path of a private feed. A pattern there runs on what
+anyone sends, so nothing in it repeats without a bound: `\s{0,8}`, never
+`\s*`, inside a lookbehind or before something that may not come.
 
 **Log what failed, was refused, was tried again or was skipped, in full,
 and what worked in a line**, with IDs. Long values are cut, at 2,000
