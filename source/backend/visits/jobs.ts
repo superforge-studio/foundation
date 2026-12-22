@@ -7,87 +7,115 @@ import { analytics_events, analytics_visits } from "@/database/schema"
 import { APP_VISIT_REFERENCES } from "./app"
 import { CLOSING_NAMES, visitThatOpened } from "./late"
 import { lockVisitor, VISIT_GAP } from "./record"
-import { ROBOT_VISIT_UNDER_MS } from "./robots"
-import { summarizeVisits } from "./summarize"
+import { markRobots, summarizeVisits, wrongMarks } from "./summarize"
 
 // How many visits each step works out again
 const BATCH = 500
-
-// A visit short enough to be a robot's: the only ones the rule can mark
-const SHORT = sql`${analytics_visits.ended_at} - ${analytics_visits.started_at} < make_interval(secs => ${ROBOT_VISIT_UNDER_MS / 1000})`
 
 // What a step answered, as DBOS keeps it and hands it back to a run that
 // starts again: checked as it's read (workbench/writing-code.md, "Zod
 // where data comes in")
 const step_answer = z.object({
-    worked_out: z.number().int(),
+    checked: z.number().int(),
+    marked: z.number().int(),
+    unmarked: z.number().int(),
     last_id: z.string().nullable()
 })
 
-// The next batch of short visits after `after`, by ID, worked out again
-// from their events, which marks a robot's (summarize.ts)
-export async function workOutShortVisits(
+// The next batch of visits after `after`, by ID, and how many of their marks
+// `judge` finds wrong, or puts right
+async function judgeBatch(
     database: Database,
-    after: string | null
+    after: string | null,
+    judge: typeof wrongMarks | typeof markRobots
 ) {
     const batch = await database
         .select({ id: analytics_visits.id })
         .from(analytics_visits)
-        .where(
-            after === null ? SHORT : and(SHORT, gt(analytics_visits.id, after))
-        )
+        .where(after === null ? undefined : gt(analytics_visits.id, after))
         .orderBy(asc(analytics_visits.id))
         .limit(BATCH)
-    const ids = batch.map(({ id }) => id)
-    await summarizeVisits(database, ids)
-    return { worked_out: ids.length, last_id: ids.at(-1) ?? null }
+    const wrong = await judge(
+        database,
+        batch.map(({ id }) => id)
+    )
+    const marked = wrong.filter(({ robot }) => robot).length
+    return {
+        checked: batch.length,
+        marked,
+        unmarked: wrong.length - marked,
+        last_id: batch.at(-1)?.id ?? null
+    }
+}
+
+// The next batch of visits after `after`, by ID, each wrong mark among them
+// put right (summarize.ts)
+export async function markRobotVisits(
+    database: Database,
+    after: string | null
+) {
+    return await database.transaction((transaction) =>
+        judgeBatch(transaction, after, markRobots)
+    )
+}
+
+/** What `find-robot-visits` would do, counted and changing nothing. */
+export async function planRobotVisits(database: Database) {
+    let marked = 0
+    let unmarked = 0
+    let after: string | null = null
+    let last = BATCH
+    while (last === BATCH) {
+        const batch = await judgeBatch(database, after, wrongMarks)
+        marked += batch.marked
+        unmarked += batch.unmarked
+        last = batch.checked
+        after = batch.last_id
+    }
+    return { marked, unmarked }
 }
 
 /**
- * Works out again every visit that lasted under a second, 500 at a time,
- * which marks a robot's (robots.ts): for the visits kept before the rule
- * was, which a visit kept since is marked by as it's kept. Safe to run
- * again, since a visit only ever says what its events do.
+ * Marks the robots' visits kept before the rule was what it is now
+ * (robots.ts), and unmarks those it no longer calls one, 500 at a time: a
+ * visit kept since is marked as it's kept. Only a visit whose mark changes
+ * is written, only its mark, and none is deleted. One with any of its
+ * events gone (prune.ts) can't be told, so stays as it is. Safe to run again, since a visit only
+ * ever says what the rule does.
  */
 export const findRobotVisits = defineJob({
     name: "find-robot-visits",
     description:
-        "Works out again every visit that lasted under a second, 500 at a time, marking a robot's (robot = true) so reports leave it out. For visits kept before robots were told apart. Takes nothing: {}.",
+        "Checks every visit whose events are all kept against the rule for robots, 500 at a time: marks a robot's (robot = true), so reports leave it out, and unmarks one the rule no longer calls a robot's. Changes only visits whose mark would change, and deletes nothing. For visits kept before the rule was what it is now. Look at the dry run first. Takes nothing: {}.",
     input: z.object({}),
     plan: async (database) => {
-        const [counted] = await database
-            .select({
-                short: sql<number>`count(*)::integer`,
-                robots: sql<number>`(count(*) filter (where ${analytics_visits.robot}))::integer`
-            })
-            .from(analytics_visits)
-            .where(SHORT)
-        const short = counted?.short ?? 0
-        const robots = counted?.robots ?? 0
+        const { marked, unmarked } = await planRobotVisits(database)
         return {
-            summary: `${short} visits lasted under a second and would be worked out again, ${robots} of them marked a robot's already.`,
-            changes: short
+            summary: `Visits that would be newly marked a robot's, and left out of reports: ${marked}. Visits marked now that would be unmarked, and counted again: ${unmarked}. None would be deleted.`,
+            changes: marked + unmarked
         }
     },
     title: () => "Find the robots' visits",
     run: async (_input, context) => {
-        let worked_out = 0
+        let marked = 0
+        let unmarked = 0
         let after: string | null = null
         let batch = 0
         let last = BATCH
         while (last === BATCH) {
             const answer = step_answer.parse(
-                await context.step(`work-out-batch-${batch}`, () =>
-                    workOutShortVisits(context.database, after)
+                await context.step(`mark-robots-batch-${batch}`, () =>
+                    markRobotVisits(context.database, after)
                 )
             )
-            last = answer.worked_out
+            last = answer.checked
             after = answer.last_id
-            worked_out += last
+            marked += answer.marked
+            unmarked += answer.unmarked
             batch += 1
         }
-        console.info("Short visits worked out again", { worked_out })
-        return { worked_out }
+        console.info("Robots' visits found", { marked, unmarked })
+        return { marked, unmarked }
     }
 })
 

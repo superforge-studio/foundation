@@ -13,9 +13,10 @@ import {
 } from "@/utilities/schemas/events"
 import type { PageEvent } from "@/utilities/schemas/visits"
 import type { VisitorMode } from "@/utilities/visitors"
+import { APP_ARRIVAL_EVENTS } from "./app"
 import { isClosing, visitThatOpened } from "./late"
 import type { Locate } from "./location"
-import { summarizeVisits } from "./summarize"
+import { judgeVisitsAgain, summarizeVisits } from "./summarize"
 import { markTeamVisits, wasTeams } from "./team"
 import {
     addressToKeep,
@@ -544,6 +545,10 @@ export type ServerEvent = z.input<typeof server_event>
  * it throws, as a database that's down does. An event is never worth
  * failing a request over: where a person is waiting, catch what this
  * throws and log it.
+ *
+ * One with a `visitor_id` says a person is there, so a visit of theirs
+ * marked a robot's for its screen is judged again (robots.ts), unless the
+ * event only brings a visitor (`APP_ARRIVAL_EVENTS`, app.ts).
  */
 export async function recordEvents(database: Database, events: ServerEvent[]) {
     const now = new Date()
@@ -561,6 +566,13 @@ export async function recordEvents(database: Database, events: ServerEvent[]) {
         }))
     if (rows.length > 0) {
         await database.insert(analytics_events).values(rows)
+    }
+    for (const visitor_id of new Set(
+        rows
+            .filter((row) => !APP_ARRIVAL_EVENTS.includes(row.name))
+            .flatMap((row) => row.visitor_id ?? [])
+    )) {
+        await judgeVisitsAgain(database, visitor_id)
     }
     return rows.length
 }

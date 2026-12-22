@@ -62,7 +62,8 @@ A `leave`'s `visible_ms` is also what tells a person from a headless
 browser, which never sends one: a visit under a second with no time
 visible, no click and none of the app's own events a person does is a
 robot's, kept and left out of every report (`backend/visits/README.md`,
-"Robots"). An event of the app's own that the page sends as it loads,
+"Robots"). So is one whose `screen`, in CSS pixels, is one only a robot
+has, unless something else says a person was there. An event of the app's own that the page sends as it loads,
 with nobody doing anything, is listed there too.
 
 **A page come back to is viewed again.** After 30 minutes with nothing from

@@ -45,8 +45,8 @@ registers each one's workflow (`backend/workflows/index.ts`):
 
 The template's example is `prune-sessions` (`backend/auth/jobs.ts`), which
 deletes the sessions that have run out, 500 at a time. Its others,
-in `backend/visits/jobs.ts`: `find-robot-visits` works out again the visits
-that lasted under a second, marking a robot's, `find-team-visits` marks
+in `backend/visits/jobs.ts`: `find-robot-visits` checks every visit
+against the rule for robots and changes the marks that are wrong, `find-team-visits` marks
 the team's every visit of a browser one of them was logged in on, and
 `repair-late-visits` joins the visits a tab closed late made to the visits
 that opened their pages.

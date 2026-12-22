@@ -1,12 +1,17 @@
 import { type SQL, sql } from "drizzle-orm"
 import { analytics_events, analytics_visits } from "@/database/schema"
-import { APP_UNPROMPTED_EVENTS } from "./app"
+import { MINUTE } from "@/utilities/primitives/durations"
+import {
+    APP_ARRIVAL_EVENTS,
+    APP_KNOWN_VISITS,
+    APP_UNPROMPTED_EVENTS
+} from "./app"
 import { LAST_EVENT_AT } from "./late"
 
 // Which visits are a robot's: a headless browser that loads a page, runs
 // its script and is gone, which `isbot` can't tell by its User-Agent
-// (browsers.ts). It's told by what it did, as each visit is worked out
-// (summarize.ts), and kept on the visit as `robot`, which every report
+// (browsers.ts). It's told by what it did, or by a screen no real visitor
+// is expected to have, as each visit is worked out (summarize.ts), and kept on the visit as `robot`, which every report
 // leaves out. Nothing of it is dropped: its events are kept as anyone's,
 // and a visit that does more later is worked out again (README.md,
 // "Robots").
@@ -29,6 +34,41 @@ export const UNPROMPTED_EVENTS = [
 
 const events = analytics_events
 
+// Events' names, as SQL's list of them, for an `in`
+function namesOf(names: string[]) {
+    return sql.join(
+        names.map((name) => sql`${name}`),
+        sql`, `
+    )
+}
+
+/**
+ * The screen a browser run by a script has unless it's told otherwise. A
+ * person's could be, on a very old computer or a remote one, so a visit
+ * with anything in `known` below is never marked for it.
+ */
+export const ROBOT_SCREEN = "800x600"
+
+/**
+ * How many CSS pixels the shorter side of a screen is, at least, for an
+ * iPhone to be a robot's saying it's one: the largest iPhone's is well
+ * under it, whichever way it's held and folded or not.
+ *
+ * Only an iPhone's. An Android phone's own screen is as small, but one
+ * plugged into a monitor says the monitor's size (Samsung DeX, Android's
+ * desktop mode) and may still say it's a phone, and an old app that opens
+ * pages inside itself may say its size in real pixels, 1080 or more. Those
+ * are people.
+ */
+export const NO_IPHONE_FROM = 1000
+
+/**
+ * How long before a visit's first event or after its last the server can
+ * say something happened in its browser, like a form sent, for it to be
+ * that visit's: as long as a visit lasts with nothing happening.
+ */
+export const SERVER_EVENT_WITHIN = 30 * MINUTE
+
 // An event a person did: a `leave` of a page that was visible for some
 // time, which a page sends as it hides, or anything but what a page sends
 // by itself. `visible_ms` is read only when it's a number, in a nested
@@ -45,18 +85,103 @@ const byPerson = sql`case
     )})
 end`
 
+// What a visit's events say of whether it's a robot's, grouped by visit, a
+// column each for `isRobot` below (summarize.ts)
+
 /**
- * Whether a visit is a robot's, worked out from its events, grouped by
- * visit (summarize.ts): it lasted under a second, from its first event to
- * its last but a tab closed late (late.ts), and none of them was a
- * person's. A visit still open on its first page, whose `leave` hasn't
- * come, reads as a robot's until it does, and is worked out again as it
- * comes.
+ * It lasted under a second, from its first event to its last but a tab
+ * closed late (late.ts), and none of them was a person's. A visit still
+ * open on its first page, whose `leave` hasn't come, reads as a robot's
+ * until it does, and is worked out again as it comes.
  */
-export const robotOfEvents: SQL<boolean> = sql<boolean>`(
+export const goneAtOnce: SQL<boolean> = sql<boolean>`(
     ${LAST_EVENT_AT} - min(${events.occurred_at}) < make_interval(secs => ${ROBOT_VISIT_UNDER_MS / 1000})
     and not bool_or(${byPerson})
 )`
+
+// The screen a page said it was on as it was landed on, like `1920x1080`,
+// in CSS pixels, or null for any other event
+const screen = sql`case when ${events.name} = 'view' then ${events.properties} ->> 'screen' end`
+
+/** Every screen its pages said is `ROBOT_SCREEN`, and one did. */
+export const onRobotScreen: SQL<boolean> = sql<boolean>`coalesce(bool_and(${screen} = ${ROBOT_SCREEN}), false)`
+
+/**
+ * Every screen its pages said is too large for an iPhone's, and one did.
+ * By the shorter side, so it's the same whichever way the phone is held.
+ * One that isn't two numbers says nothing.
+ */
+export const onNoIphonesScreen: SQL<boolean> = sql<boolean>`coalesce(bool_and(
+    case when ${screen} ~ '^[0-9]{1,5}x[0-9]{1,5}$' then
+        least(split_part(${screen}, 'x', 1)::integer, split_part(${screen}, 'x', 2)::integer) >= ${NO_IPHONE_FROM}
+    end
+), false)`
+
+/**
+ * It has one of the app's own events that a person does (`track()`), like a
+ * form started or a question answered. Not a click, which a script makes
+ * as readily, nor what a page sends by itself or what only brings a
+ * visitor (`APP_ARRIVAL_EVENTS`, ./app.ts).
+ */
+export const didAppsOwn: SQL<boolean> = sql<boolean>`bool_or(${events.name} not in (${sql.join(
+    [
+        ...UNPROMPTED_EVENTS,
+        "click",
+        "rage-click",
+        "dead-click",
+        ...APP_ARRIVAL_EVENTS
+    ].map((name) => sql`${name}`),
+    sql`, `
+)}))`
+
+/**
+ * Whether a visit in `analytics_visits` is a robot's, from what its events
+ * say (above) and what's known of it: it was gone at once, or its screen
+ * is a robot's, or it says it's an iPhone on a screen no iPhone has. The
+ * last two never mark one with a sign of a real person: someone logged in,
+ * on it or ever on its browser (`team`), one of the app's own events a
+ * person does, something the server says happened in its browser at the
+ * time, like a form sent, or what the app knows (`APP_KNOWN_VISITS`,
+ * ./app.ts). Where the visitor is never counts.
+ */
+export function isRobot(visit: {
+    gone_at_once: SQL
+    on_robot_screen: SQL
+    on_no_iphones_screen: SQL
+    did_apps_own: SQL
+    started_at: SQL
+    ended_at: SQL
+}): SQL<boolean> {
+    const within = sql`make_interval(secs => ${SERVER_EVENT_WITHIN / 1000})`
+    const known = sql.join(
+        [
+            sql`${analytics_visits.user_id} is not null`,
+            sql`${analytics_visits.team}`,
+            visit.did_apps_own,
+            ...APP_KNOWN_VISITS,
+            sql`exists (
+                select 1 from ${events} as happened
+                where happened.source = 'server'
+                    and ${APP_ARRIVAL_EVENTS.length === 0 ? sql`true` : sql`happened.name not in (${namesOf(APP_ARRIVAL_EVENTS)})`}
+                    and happened.visitor_id = ${analytics_visits.visitor_id}
+                    and happened.occurred_at >= ${visit.started_at} - ${within}
+                    and happened.occurred_at <= ${visit.ended_at} + ${within}
+            )`
+        ],
+        sql` or `
+    )
+    // In nested cases, so what's known is looked up only for the few
+    // visits on such a screen
+    return sql<boolean>`case
+        when ${visit.gone_at_once} then true
+        when ${visit.on_robot_screen} or (
+            ${visit.on_no_iphones_screen}
+            and ${analytics_visits.device} is not distinct from 'mobile'
+            and ${analytics_visits.os} is not distinct from 'iOS'
+        ) then (${known}) is not true
+        else false
+    end`
+}
 
 /**
  * The visits a report counts: every one but a robot's. Every report over
