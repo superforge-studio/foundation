@@ -311,7 +311,8 @@ export const analytics_visits = pgTable(
         // One page viewed at most, and nothing clicked
         bounced: boolean().notNull().default(true),
         // A robot's, by what it did: under a second, with nothing a person
-        // does, which every report leaves out (`where not robot`). A visit
+        // does, or by a screen only a robot has, with no sign of a real
+        // person, which every report leaves out (`where not robot`). A visit
         // still open on its first page reads true until its `leave` comes
         // (backend/visits/robots.ts)
         robot: boolean().notNull().default(false),

@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"
 
 // This app's own events that a page sends by itself, as it loads or
@@ -19,3 +20,17 @@ export const APP_CLOSING_EVENTS: string[] = []
 // the `repair-late-visits` job (jobs.ts) never deletes a visit one of them
 // names. None, as the template ships.
 export const APP_VISIT_REFERENCES: PgColumn[] = []
+
+// This app's own events that only bring a visitor to the site, like a short
+// link's opening, which a script does as readily as a person: one doesn't
+// keep a visit on a robot's screen from being marked a robot's (robots.ts),
+// as every other event of the app's own a person does would. None, as the
+// template ships.
+export const APP_ARRIVAL_EVENTS: string[] = []
+
+// What else this app knows that makes a visit a real person's, as SQL over
+// `analytics_visits`, like one of a customer's: a visit any of these holds
+// for is never marked a robot's for its screen (robots.ts). Whatever makes
+// one true later calls `judgeVisitsAgain` (summarize.ts). None, as the
+// template ships.
+export const APP_KNOWN_VISITS: SQL[] = []

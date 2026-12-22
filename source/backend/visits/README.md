@@ -169,7 +169,7 @@ whatever order they arrived in:
 | `started_at`, `ended_at`                                              | Its first event and its last, late ones aside. How long it lasted is `ended_at - started_at`                       |
 | `views`, `clicks`                                                     | How many pages it viewed, and links and buttons it clicked                                                         |
 | `bounced`                                                             | One page viewed at most, and nothing clicked                                                                       |
-| `robot`                                                               | A robot's, by what it did, which every report leaves out ("Robots", below)                                         |
+| `robot`                                                               | A robot's, by what it did or its screen, which every report leaves out ("Robots", below)                           |
 | `landing_path`, `exit_path`                                           | The first page it viewed, and the last                                                                             |
 | `referrer`                                                            | The other site's hostname, as the landing said                                                                     |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content` | The campaign in the landing's address                                                                              |
@@ -240,9 +240,12 @@ It:
 it's Chrome: it loads a page, runs its script, sends a `view` and
 whatever the page sends as it loads, and is gone in a fraction of a
 second, never sending a `leave`. Counted, a few of those a day turn a
-small site's visits, bounces and time on the site into noise. **A visit
-is a robot's when it lasted under a second and nothing in it was a
-person's** (`robots.ts`):
+small site's visits, bounces and time on the site into noise. Another
+stays for a few seconds and clicks something, on a screen no real visitor
+is expected to have. **A visit is a robot's when it was gone at once, or
+its screen is a robot's** (`robots.ts`), and never for where it came from.
+
+**Gone at once** is under a second, with nothing in it a person's:
 
 | A person's, which makes the visit theirs                    | Not, by itself                                     |
 | ----------------------------------------------------------- | -------------------------------------------------- |
@@ -254,6 +257,34 @@ person's** (`robots.ts`):
 A page sends its `leave` as it's hidden, with how long it was visible,
 so a person who lands and is gone in half a second still has one: only a
 page that was never seen, or never left, has none.
+
+**A robot's screen** is one of two, in CSS pixels, as the page's first
+`view` says it (`screen`):
+
+- **Exactly 800x600**, what a browser run by a script has unless it's told
+  otherwise.
+- **1000 pixels or more on its shorter side, on a visit that says it's an
+  iPhone.** No iPhone has one, folded or not, and turning it changes
+  nothing, since only the shorter side is asked. Android is left out on
+  purpose: a phone plugged into a monitor says the monitor's size and may
+  still say it's a phone, and an old app that opens pages inside itself
+  may say its size in real pixels.
+
+A visit whose pages say different screens is a robot's only when every one
+is. And its screen never marks a visit with **any sign of a real person**:
+
+- someone logged in on it, or one of the team ever on its browser (`team`);
+- an event of the app's own a person does (`track()`), like
+  `form-started`;
+- an event the server recorded (`recordEvents`) with its `visitor_id`,
+  from 30 minutes before the visit to 30 after, like a form sent;
+- whatever else the app knows, in `app.ts`'s `APP_KNOWN_VISITS`.
+
+A click alone is no such sign, since these robots click. Nor is an event
+of the app's own that only brings a visitor, listed in `app.ts`'s
+`APP_ARRIVAL_EVENTS`. A visit marked for its screen is unmarked as soon as
+a sign comes, whether in its page's next batch, from the server or by a
+login (`judgeVisitsAgain`, `summarize.ts`).
 
 - **It's decided as a visit is counted, never as it's kept.** A robot's
   events are kept as anyone's, and its visit with them, marked `robot`,
@@ -275,9 +306,17 @@ page that was never seen, or never left, has none.
   nobody doing anything, like a form's `form-loaded`, is listed in
   `app.ts`'s `APP_UNPROMPTED_EVENTS`; otherwise a robot that sends it
   counts as a person.
-- **Visits kept before the rule** are marked by the `find-robot-visits`
-  job (`jobs.ts`, `backend/jobs/`), which works out again every visit that
-  lasted under a second, 500 at a time: its dry run says how many.
+- **Visits kept before the rule was what it is** are put right by the
+  `find-robot-visits` job (`jobs.ts`, `backend/jobs/`), which checks every
+  visit whose events are kept, 500 at a time, and changes only those whose
+  mark is wrong, either way. Its dry run counts just those. It deletes
+  nothing.
+- **A wrong mark is undone** with nothing lost, since the visit and its
+  events are all still there. For one visit, set `robot` to false on its
+  row: that holds until more of its events come or the job runs again. For
+  a rule that's wrong, change it in `robots.ts`, deploy, and run
+  `find-robot-visits`, which unmarks every visit the rule no longer calls a
+  robot's.
 
 ## The team's own
 
@@ -444,11 +483,12 @@ goes null).
 - `late.ts`: what only closes a page, and the visit it belongs to when it
   comes late.
 - `app.ts`: this app's own events a page sends by itself, which don't
-  make a visit a person's, those that only close a page, and its columns
-  that hold a visit's ID.
+  make a visit a person's, those that only close a page or bring a visitor,
+  its columns that hold a visit's ID, and what else it knows that makes a
+  visit a real person's.
 - `team.ts`: the team's browsers' visits, marked theirs.
 - `jobs.ts`: `find-robot-visits`, which marks the robots' visits kept
-  before the rule, `find-team-visits`, the team's browsers' visits kept
+  before the rule was what it is, `find-team-visits`, the team's browsers' visits kept
   before they stayed theirs, and `repair-late-visits`, the visits a tab
   closed late made.
 - `browsers.ts`: a bot, or what a visitor is on, from their `User-Agent`.
