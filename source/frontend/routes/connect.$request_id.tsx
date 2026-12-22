@@ -33,9 +33,8 @@ const TITLE = "Connect an app"
  * and until then, as before they're logged in, says only "the app". An app
  * Infra hasn't checked (`client_checked`, whatever it's called) gets the
  * page that warns of it instead (components/site/connect/unchecked.tsx).
- * Drawn
- * in the browser, never prerendered (vite.config.ts leaves /connect out),
- * since it's someone's own request. Logged out, it logs them in here, by
+ * Drawn in the browser, never prerendered (vite.config.ts leaves /connect
+ * out), since it's someone's own request. Logged out, it logs them in here, by
  * the code the email holds, so they never leave the window the app opened.
  */
 export const Route = createFileRoute("/connect/$request_id")({
@@ -56,7 +55,7 @@ function Connect() {
             <Frame>
                 <Heading
                     title="Log in to connect an app"
-                    lead="Enter your email, then type the code we send you here. Stay on this page: the app is waiting on it."
+                    lead="Enter your email, then type the code we send you here. Stay on this page: the app is waiting on it. Only continue if you started this yourself."
                 />
                 <LoginForm />
             </Frame>
@@ -65,6 +64,7 @@ function Connect() {
         return (
             <Frame>
                 <Request
+                    key={request_id}
                     request_id={request_id}
                     email={session.user.email}
                     permissions={session.permissions}

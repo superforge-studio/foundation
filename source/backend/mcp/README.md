@@ -35,6 +35,39 @@ sessions and scheduled tasks, or in Claude Code. Then:
    log in once. Their account page lists the connection, and Disconnect
    ends it within ten minutes.
 
+### Any other app, with a warning
+
+**Any app may ask to connect the same way, not only Claude.** Infra has
+checked some, like Claude, ChatGPT and Composio, by the exact address their
+access goes to, and says which with `client_checked`. That alone decides
+what the Allow page shows, never the app's name, which one Infra hasn't
+checked makes up for itself:
+
+- **A checked app** is let in by its name, with Allow or Allow reading
+  only.
+- **An unchecked one** gets a page that warns of it before any button
+  (`frontend/components/site/connect/unchecked.tsx`): what it calls
+  itself, as plain text in quotes, and the whole address its access goes
+  to, or that it's an app on this computer. Reading only is the main
+  button. Letting it change things is a second step, which says what it
+  could do, and the only place the page sends `act_confirmed: true` from.
+  No button that lets it in works for the first second after it appears,
+  or after the window comes back to the front, so a double-click can't.
+  Declining it stays on the page: the API answers no address to go to.
+- **The API doesn't take the page's word**: `POST
+  /api/connect/:request_id/allow` with `act` for an unchecked app and no
+  `act_confirmed: true` is refused 400 `act-not-confirmed`, and Infra
+  refuses it too (`backend/agents/routes.ts`).
+- **The account page's Connected apps** marks an unchecked one, with where
+  its access goes.
+
+A program on someone's own computer that says it's Claude Code counts as
+checked, since Infra can't tell apps there apart.
+
+`unchecked_clients: true` (`backend/infra/index.ts`) is what lets them
+ask. An app that wants only the checked ones takes it out, and Infra
+refuses the rest.
+
 A dev server connects the same way with an Infra test key
 (`INFRA_TEST_KEY`), at `http://localhost:3000/admin/mcp`. Without one, the
 stand-in can't log Claude in.

@@ -61,6 +61,7 @@ export const userRoutes = new Hono<ApiEnvironment>()
                     credential_id === null
                         ? null
                         : { made_through: credential_id, made_by: user.id },
+                through_connection: context.var.logged_in_with === "agent",
                 slug,
                 to,
                 origin: appOrigin(context),
@@ -94,6 +95,13 @@ export const userRoutes = new Hono<ApiEnvironment>()
                     403,
                     refused.reason,
                     `${refused.name}'s role can do more than yours, so you can't make a link that logs in as them`
+                )
+            } else if (refused.reason === "disconnected") {
+                return failure(
+                    context,
+                    401,
+                    refused.reason,
+                    "This connection was ended, so it can't make a login link"
                 )
             } else if (refused.reason === "rate-limited") {
                 context.header("Retry-After", String(refused.retry_after))

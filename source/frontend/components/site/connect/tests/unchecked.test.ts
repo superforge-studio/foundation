@@ -56,6 +56,38 @@ test("reading only is the main button, and nothing there lets it act", () => {
     expect(drawn()).not.toContain("Let it change things as me")
 })
 
+test("no button that lets it in can be pressed as a step appears", () => {
+    for (const step of ["read", "act"] as const) {
+        const html = drawn({ step })
+        for (const label of [
+            "Allow reading only",
+            "Let it change things as me"
+        ]) {
+            for (const [button] of html.matchAll(
+                /<button[^>]*>.*?<\/button>/g
+            )) {
+                if (button.includes(label)) {
+                    expect(button).toMatch(/ disabled=""/)
+                }
+            }
+        }
+    }
+})
+
+test("an app on this computer says never to send the address on, and one with no address says not to allow it", () => {
+    const at = (client_host: string) =>
+        drawn({
+            request: {
+                client_name: "Codex",
+                client_host,
+                scopes: ["read", "act"]
+            }
+        })
+    expect(at("localhost:53111")).toContain("never send its address to anyone")
+    expect(at("notes.example.net")).not.toContain("never send its address")
+    expect(at("")).toContain("We can&#x27;t tell, so don&#x27;t allow it")
+})
+
 test("the second step says what it could do, and lets it act last", () => {
     const html = drawn({ step: "act" })
     expect(html).toContain("add, change and delete whatever you can")

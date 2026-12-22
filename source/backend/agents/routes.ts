@@ -12,14 +12,14 @@ import { requestOrigin } from "../infra"
 // back to it once someone allows or declines it, and their Connected list
 // on the account page. Infra says which apps it has checked
 // (`client_checked`), by where their access goes, never by their name,
-// which an unchecked one makes up. Infra logs Claude in (through `@superforge/infra`, infra/); these tell it who
-// allowed what. Anyone on the team, logged in on a browser, may, for
+// which an unchecked one makes up. Infra logs Claude in (through
+// `@superforge/infra`, infra/); these tell it who allowed what. Anyone on the team, logged in on a browser, may, for
 // themselves (`loggedIn`, `inBrowser`): a token can't allow another, or
 // see the connections. Nor can a browser whose session a login link Claude
 // or a token made started, until its person logs in with their email
 // (`loggedInThemselves`): Infra keeps the connections, so the app can't
-// end one along with what made that link. What Claude then may do is what both their role
-// and what they allowed let it (auth/logged-in.ts).
+// end one along with what made that link. What Claude then may do is what
+// both their role and what they allowed let it (auth/logged-in.ts).
 
 // Whether a request Claude made is for this app's own MCP, at its origin
 // and `MCP_PATH`, the only address a token the team allows opens
@@ -138,7 +138,10 @@ export const agentRoutes = new Hono<ApiEnvironment>()
             } else if (allowed.ok) {
                 console.info("App allowed in", {
                     user_id: context.var.user.id,
-                    scopes,
+                    // Infra gives no more than was asked for
+                    scopes: scopes.filter((scope) =>
+                        asked.data.scopes.includes(scope)
+                    ),
                     client_checked,
                     client_host
                 })

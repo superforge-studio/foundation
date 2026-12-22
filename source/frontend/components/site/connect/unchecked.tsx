@@ -18,6 +18,9 @@ import {
 // place `act_confirmed` comes from (`uncheckedChoices`), which the API and
 // Infra both ask for (backend/agents/routes.ts).
 
+/** How long a button that lets the app in waits before it can be pressed */
+const SETTLES_IN = 1000
+
 /** What Infra calls an app that gave no name it would show */
 const NO_NAME = "Unknown app"
 
@@ -54,6 +57,29 @@ export function UncheckedStep({
     }
 }
 
+// Whether what's shown has been there long enough to be meant: false for a
+// second after it appears, and again after the window comes back to the
+// front, so the second click of a double-click, begun on another button or
+// in a window that closed over this one, never lets an app in
+function useSettled() {
+    const [settled, setSettled] = useState(false)
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout>
+        const settle = () => {
+            clearTimeout(timer)
+            setSettled(false)
+            timer = setTimeout(() => setSettled(true), SETTLES_IN)
+        }
+        settle()
+        window.addEventListener("focus", settle)
+        return () => {
+            clearTimeout(timer)
+            window.removeEventListener("focus", settle)
+        }
+    }, [])
+    return settled
+}
+
 // First: who's asking, as far as anyone knows, and reading only
 function LetIn({
     request,
@@ -64,6 +90,7 @@ function LetIn({
     onAct
 }: Props & { onAct: () => void }) {
     const { read, act } = uncheckedChoices(request.scopes)
+    const settled = useSettled()
     return (
         <>
             <h1 className={heading}>Let an app we haven't checked in?</h1>
@@ -85,7 +112,7 @@ function LetIn({
                 {read !== null && (
                     <Button
                         className={button}
-                        disabled={pending}
+                        disabled={pending || !settled}
                         onClick={() => onAllow(read)}
                     >
                         Allow reading only
@@ -131,6 +158,7 @@ function LetAct({
     onBack
 }: Props & { onBack: () => void }) {
     const { read, act } = uncheckedChoices(request.scopes)
+    const settled = useSettled()
     const title = useRef<HTMLHeadingElement>(null)
     // What was pressed is gone, so whoever's on a keyboard or a screen
     // reader starts at the new step's heading
@@ -158,7 +186,7 @@ function LetAct({
             </Warning>
             <WhoIsAsking request={request} />
             <p className={lead}>
-                Disconnecting it stops it from doing more
+                Disconnecting it stops it within ten minutes
                 {may_make_login_links
                     ? " and logs out anyone its links logged in"
                     : ""}
@@ -167,7 +195,7 @@ function LetAct({
             <div className={answers}>
                 <Button
                     className={button}
-                    disabled={pending}
+                    disabled={pending || (read !== null && !settled)}
                     onClick={read === null ? onDeny : () => onAllow(read)}
                 >
                     {read === null ? "Don't allow" : "Allow reading only"}
@@ -184,7 +212,7 @@ function LetAct({
                     <Button
                         variant="destructive"
                         className={button}
-                        disabled={pending}
+                        disabled={pending || !settled}
                         onClick={() => onAllow(act)}
                     >
                         Let it change things as me
@@ -231,8 +259,12 @@ function WhoIsAsking({ request }: Pick<Props, "request">) {
                     {isOnThisComputer(client_host) ? (
                         <>
                             An app on this computer,{" "}
-                            <span className="font-medium">{client_host}</span>
+                            <span className="font-medium">{client_host}</span>.
+                            If the page after this doesn't load, never send its
+                            address to anyone: it can let them in.
                         </>
+                    ) : client_host === "" ? (
+                        "We can't tell, so don't allow it"
                     ) : (
                         <span className="font-medium">{client_host}</span>
                     )}

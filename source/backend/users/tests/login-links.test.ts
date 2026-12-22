@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { eq, isNull } from "drizzle-orm"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 import type { Access } from "@/backend/auth/access"
@@ -406,37 +406,15 @@ describe("made by Claude or an API token", () => {
     })
 
     test("Claude makes one, and ending its connection ends the session it started", async () => {
-        let connection = ""
-        const ended: string[] = []
-        const infra: Infra = {
-            ...standInInfra(),
-            agentConnections: async (user_id) => ({
-                ok: true,
-                data: [
-                    {
-                        id: connection,
-                        user_id,
-                        client_name: "Claude",
-                        client_checked: true,
-                        client_host: "claude.ai",
-                        scopes: ["read", "act"],
-                        resource: "http://localhost/admin/mcp",
-                        last_used_at: new Date(),
-                        created_at: new Date()
-                    }
-                ]
-            }),
-            endAgentConnection: async (connection_id) => {
-                ended.push(connection_id)
-                return { ok: true, data: null }
-            }
-        }
+        const { infra, connected, ended } = connecting()
         const api = await testApi({ infra })
         const ada = await logInAs(api, ADA)
         api.team.push(GRACE)
-        const made = await asClaude(
+        const claude = await claudeToken(ada.id)
+        connected.push(claude.connection)
+        const made = await withToken(
             api,
-            ada.id,
+            claude.token,
             "/api/users/grace/login-links",
             {
                 method: "POST",
@@ -454,22 +432,84 @@ describe("made by Claude or an API token", () => {
             .innerJoin(users, eq(sessions.user_id, users.id))
             .where(eq(users.slug, "grace"))
         expect(started?.made_by).toBe(ada.id)
-        connection = started?.made_through ?? ""
+        expect(started?.made_through).toBe(claude.connection)
 
         // Claude's token can't end its own connection; Ada can
         const ending = await api.client.api.account.connections[
             ":connection_id"
         ].$delete(
-            { param: { connection_id: connection } },
+            { param: { connection_id: claude.connection } },
             { headers: { cookie: ada.cookie } }
         )
         expect(ending.status).toBe(200)
-        expect(ended).toEqual([connection])
+        expect(ended).toEqual([claude.connection])
         expect(await whoIs(api, grace)).toBeNull()
+
+        // Its token hasn't run out, and makes no link that would outlive it
+        const after = await withToken(
+            api,
+            claude.token,
+            "/api/users/grace/login-links",
+            { method: "POST", body: {} }
+        )
+        expect(after.status).toBe(401)
+        expect(api_failure.parse(await after.json()).error.reason).toBe(
+            "disconnected"
+        )
+        expect(await usableLinks(api)).toEqual([])
+    })
+
+    test("a link made while its connection is being ended isn't answered or usable", async () => {
+        const { infra, connected } = connecting()
+        const api = await testApi({
+            infra: {
+                ...infra,
+                // Ended as Infra makes the link
+                makeLoginLink: async (asked) => {
+                    connected.length = 0
+                    return await infra.makeLoginLink(asked)
+                }
+            }
+        })
+        const ada = await logInAs(api, ADA)
+        const { token, connection } = await claudeToken(ada.id)
+        connected.push(connection)
+        const refused = await withToken(
+            api,
+            token,
+            "/api/users/ada/login-links",
+            { method: "POST", body: {} }
+        )
+        expect(refused.status).toBe(401)
+        expect(await usableLinks(api)).toEqual([])
+    })
+
+    test("no link is answered while Infra can't say whether the connection stands", async () => {
+        const { infra } = connecting()
+        const api = await testApi({
+            infra: {
+                ...infra,
+                agentConnections: async () => ({
+                    ok: false,
+                    error: { reason: "unavailable", message: "No answer" }
+                })
+            }
+        })
+        const ada = await logInAs(api, ADA)
+        const { token } = await claudeToken(ada.id)
+        const refused = await withToken(
+            api,
+            token,
+            "/api/users/ada/login-links",
+            { method: "POST", body: {} }
+        )
+        expect(refused.status).toBe(503)
+        expect(await usableLinks(api)).toEqual([])
     })
 
     test("taking its person off the team ends the sessions their tokens' and Claude's links started", async () => {
-        const api = await testApi({ access: MANAGING })
+        const { infra, connected } = connecting()
+        const api = await testApi({ access: MANAGING, infra })
         await logInAs(api, ADA)
         // Grace, a member who may change the team
         const grace = await logInAs(api, GRACE.email, "member")
@@ -497,13 +537,15 @@ describe("made by Claude or an API token", () => {
                 )
             ).link
         )
+        const claude = await claudeToken(grace.id)
+        connected.push(claude.connection)
         const through_claude = await opened(
             api,
             (
                 await linkFrom(
-                    await asClaude(
+                    await withToken(
                         api,
-                        grace.id,
+                        claude.token,
                         "/api/users/linus/login-links",
                         {
                             method: "POST",
@@ -575,19 +617,59 @@ async function withToken(
     })
 }
 
-// A request to the API as Claude, allowed by `user_id`, with a connection
-// of its own
-async function asClaude(
-    api: Api,
-    user_id: string,
-    path: string,
-    options: { method: string; body: unknown }
-) {
+// Claude's token, allowed by `user_id`, and the ID of the connection it's
+// from
+async function claudeToken(user_id: string) {
     const token = await standInAgentToken({
         user_id,
         resource: "http://localhost/admin/mcp"
     })
-    return await withToken(api, token, path, options)
+    const { connection } = z
+        .object({ connection: z.string() })
+        .parse(
+            JSON.parse(
+                Buffer.from(token.split(".")[1] ?? "", "base64url").toString()
+            )
+        )
+    return { token, connection }
+}
+
+// Infra with these connections (`connected`, which a test adds to), and the
+// ones it was told to end
+function connecting() {
+    const connected: string[] = []
+    const ended: string[] = []
+    const infra: Infra = {
+        ...standInInfra(),
+        agentConnections: async (user_id) => ({
+            ok: true,
+            data: connected.map((id) => ({
+                id,
+                user_id,
+                client_name: "Claude",
+                client_checked: true,
+                client_host: "claude.ai",
+                scopes: ["read", "act"],
+                resource: "http://localhost/admin/mcp",
+                last_used_at: new Date(),
+                created_at: new Date()
+            }))
+        }),
+        endAgentConnection: async (connection_id) => {
+            connected.splice(connected.indexOf(connection_id), 1)
+            ended.push(connection_id)
+            return { ok: true, data: null }
+        }
+    }
+    return { infra, connected, ended }
+}
+
+// The links kept that would still log someone in
+async function usableLinks(api: Api) {
+    return await api.database
+        .select()
+        .from(login_links)
+        .where(isNull(login_links.cancelled_at))
 }
 
 // Opens a link and presses once, as its person does, answering the cookie
