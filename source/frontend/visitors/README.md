@@ -107,6 +107,12 @@ same each time it's sent, and the server drops one it has
 (`backend/visits/README.md`, "Sent twice, kept once"). It's in the page's
 memory only, and says nothing of the browser.
 
+A batch sent as the page hides, with `keepalive`, isn't sent again as the
+page is left: Chrome fails its request then, but delivers it all the same.
+It goes again only if the page comes back from the browser's cache. Chrome
+also repeats a request itself when its connection drops, which no page sees,
+so it's the server that makes sure.
+
 ### How long a page is read: `active_ms`
 
 `visible_ms` counts a tab left open in front of someone who's gone.

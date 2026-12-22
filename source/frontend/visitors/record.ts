@@ -179,6 +179,10 @@ export function recorder({
     let burst_timer: ReturnType<typeof setTimeout> | null = null
     let measures: Measures = { shifts: false }
     let visible = true
+    // Whether the page has been left (`pagehide`), and what it sent to
+    // outlive it whose answer it won't hear
+    let gone = false
+    let outliving: PageEvent[] = []
     let failures = 0
     let sending = false
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -407,8 +411,18 @@ export function recorder({
     // (no answer, or a 5xx, while the app's server is down or deploying).
     // The server may have kept a batch whose answer never came, like one
     // sent as the visitor moved to another page: it knows each event by its
-    // ID
-    function settle(batch: PageEvent[], sent: Sent, answers_then: number) {
+    // ID. One sent to outlive a page that's gone since is the browser's to
+    // deliver: Chrome fails its request as the page goes and delivers it
+    // all the same, then says the page hid once more, which would send it
+    // twice. It goes again only if the page comes back.
+    function settle(
+        batch: PageEvent[],
+        sent: Sent,
+        {
+            answers_then,
+            keepalive
+        }: { answers_then: number; keepalive: boolean }
+    ) {
         if (sent !== null && sent.status >= 200 && sent.status < 300) {
             failures = 0
             if (answers_then === answer_changes && answers_on_the_way === 0) {
@@ -423,6 +437,9 @@ export function recorder({
                 }
             )
             failures = 0
+        } else if (sent === null && keepalive && gone) {
+            outliving = queued(outliving, batch)
+            return
         } else {
             failures += 1
             queue = queued(batch, queue)
@@ -448,7 +465,7 @@ export function recorder({
             console.debug("Visitors: sending threw", { error })
             return null
         })
-        settle(batch, sent, answers_then)
+        settle(batch, sent, { answers_then, keepalive })
     }
 
     // Sends the first batch waiting, one call at a time
@@ -670,8 +687,19 @@ export function recorder({
             sendAsPageHides()
         },
 
+        /** The page is being left, for good or into the browser's cache. */
+        left() {
+            gone = true
+            this.hidden()
+        },
+
         /** The page came back: it's open again, and visible from now. */
         shown() {
+            gone = false
+            if (outliving.length > 0) {
+                queue = queued(outliving, queue)
+                outliving = []
+            }
             if (visible) {
                 return
             }

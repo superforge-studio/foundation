@@ -102,7 +102,8 @@ that's down fails it (500), and the page sends it again
 ### Sent twice, kept once
 
 A page sends a batch again when its answer never came, though it may have
-been kept: a visitor moving to another page mid-send is enough. Each event
+been kept: a visitor moving to another page mid-send is enough, and a
+browser may repeat a request itself when its connection drops. Each event
 comes with an ID of its own (`id`), which its row is kept under, and one
 kept already is dropped before anything is worked out, so it never counts
 twice or starts a visit, however late it comes. An event with no ID, from a

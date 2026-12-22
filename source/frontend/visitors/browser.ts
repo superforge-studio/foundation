@@ -204,7 +204,7 @@ export function listen(visitors: Recorder, router: VisitorsRouter) {
                 }
             }
         ],
-        [window, "pagehide", () => visitors.hidden()],
+        [window, "pagehide", () => visitors.left()],
         [
             window,
             "pageshow",

@@ -442,6 +442,39 @@ test("an event keeps its ID each time it's sent, and no two share one", async ()
     expect(new Set(again).size).toBe(3)
 })
 
+test("a batch sent as the page hides goes once, though the page is left before its answer, and again only if it comes back", async () => {
+    const { visitors, calls } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    // Chrome's order: the page hides, then goes, which fails the request it
+    // delivers all the same, and then says it hid again
+    visitors.hidden()
+    visitors.left()
+    await vi.advanceTimersByTimeAsync(0)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(10 * SEND_EVERY)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.keepalive).toBe(true)
+
+    // Back from the browser's cache: it may never have arrived, so it goes
+    // again, with the IDs it had
+    visitors.shown()
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.batch.events.slice(0, 2)).toEqual(calls[0]?.batch.events)
+})
+
+test("a batch that leaving the page canceled goes again as it's left", async () => {
+    const { visitors, calls } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    // The page's ordinary send, on its way as the page is left
+    vi.advanceTimersByTime(SEND_EVERY)
+    visitors.left()
+    await vi.advanceTimersByTimeAsync(0)
+    visitors.hidden()
+    expect(calls.map((call) => call.keepalive)).toEqual([false, true, true])
+    expect(calls[2]?.batch.events).toEqual(calls[0]?.batch.events)
+})
+
 test("an event has an ID on a page without HTTPS too, where the browser makes none itself", () => {
     vi.stubGlobal("crypto", {
         getRandomValues: crypto.getRandomValues.bind(crypto)

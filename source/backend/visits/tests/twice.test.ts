@@ -161,6 +161,59 @@ test("a first batch sent again before the browser had its cookie is one visitor,
     }
 })
 
+test("a first visit's one message sent twice, with no cookie yet, is one visitor and one visit", async () => {
+    // A visit over before the first five seconds, whose view and leave go
+    // together as the page hides: at once, one after the other, and several
+    // at once
+    for (const copies of [2, 2, 2, 5]) {
+        for (const together of [true, false]) {
+            const api = await testApi({ visitor_mode: "remember" })
+            const batch = [
+                event("view", 4 * SECOND),
+                event("leave", SECOND, "/", {
+                    visible_ms: 3000,
+                    active_ms: 3000
+                })
+            ]
+            const cookies: (string | undefined)[] = []
+            if (together) {
+                cookies.push(
+                    ...(await Promise.all(
+                        Array.from({ length: copies }, () =>
+                            send(api, batch, "")
+                        )
+                    ))
+                )
+            } else {
+                for (let copy = 0; copy < copies; copy += 1) {
+                    cookies.push(await send(api, batch, ""))
+                }
+            }
+            const { visits, names } = await kept(api)
+            expect(names).toEqual(["view", "leave"])
+            expect(visits).toEqual([
+                expect.objectContaining({ views: 1, robot: false })
+            ])
+            // Whichever answer the browser hears, it's who it was kept as
+            expect(new Set(cookies)).toEqual(new Set([visits[0]?.visitor_id]))
+        }
+    }
+})
+
+test("two people on one network, on the same phone at the same moment, stay two", async () => {
+    const api = await testApi({ visitor_mode: "remember" })
+    const at = Date.now() - 4 * SECOND
+    const visit = () => [
+        { ...event("view", 0), at },
+        { ...event("leave", 0), at: at + 3 * SECOND }
+    ]
+    await Promise.all([send(api, visit(), ""), send(api, visit(), "")])
+    const { visits, names } = await kept(api)
+    expect(names).toHaveLength(4)
+    expect(visits).toHaveLength(2)
+    expect(new Set(visits.map((each) => each.visitor_id)).size).toBe(2)
+})
+
 test("two new browsers stay two visitors, and one with a cookie stays who it is", async () => {
     const api = await testApi({ visitor_mode: "remember" })
     const one = await send(api, [event("view", SECOND)], "")
