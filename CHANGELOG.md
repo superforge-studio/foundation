@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.44.2](.superforge/releases/1.44.2.md) (2026-12-22): starting a checkout's Postgres on a Mac also clears the semaphores that killed servers left, which ran out until the Mac restarted and stopped every project's database from starting. Only a dead checkout's own go; `node source/database/local/server.ts semaphores` lists them. A patch.
 - [1.44.1](.superforge/releases/1.44.1.md) (2026-12-22): "Build your dashboard" no longer suggests a page the app already has but leaves out of its sidebar, like Files. A patch.
 - [1.44.0](.superforge/releases/1.44.0.md) (2026-12-22): a section can have a shorter name for its tab on a phone, where a longer one is cut short (`tab_name`, like "Chats" for Conversations), which the palette finds it by too; and the bar keeps to the screen's width when someone has set larger text. A minor; look at the copy's own tabs on a narrow phone.
 - [1.43.0](.superforge/releases/1.43.0.md) (2026-12-22): a workflow can say which of its failed runs only a person logged in on the dashboard may run again (`only_people_retry` in `defineWorkflow`), for work that shouldn't start without one, like a text to a customer: a connected app or an API token gets 403 `browser-only`. None of the template's own uses it. A minor.

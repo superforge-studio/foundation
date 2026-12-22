@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { isNamedIn, isOutOfSlots, leftoversIn } from "../leftovers"
+import {
+    isNamedIn,
+    isOutOfSemaphores,
+    isOutOfSlots,
+    leftoversIn
+} from "../leftovers"
 
 // Which shared memory segments a start may clear (leftovers.ts), over what
 // macOS's `ipcs -m -b -o -p` prints. Nothing here reads or removes a real one.
@@ -101,5 +106,19 @@ describe("isOutOfSlots", () => {
         expect(isOutOfSlots(`${full}\n[2] FATAL:  something else`)).toBe(false)
         expect(isOutOfSlots("No space left on device")).toBe(false)
         expect(isOutOfSlots("")).toBe(false)
+    })
+})
+
+describe("isOutOfSemaphores", () => {
+    const full =
+        "2026-12-21 20:00:00 PST [1] FATAL:  could not create semaphores: No space left on device\nDETAIL:  Failed system call was semget(1, 17, 03600)."
+
+    it("says so when that's what stopped the start, and not for another", () => {
+        expect(isOutOfSemaphores(full)).toBe(true)
+        expect(isOutOfSlots(full)).toBe(false)
+        expect(isOutOfSemaphores(`${full}\n[2] FATAL:  something else`)).toBe(
+            false
+        )
+        expect(isOutOfSemaphores("")).toBe(false)
     })
 })

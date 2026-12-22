@@ -862,6 +862,12 @@ on it.
   (`local/leftovers.ts`), and says how many. It clears only what's surely
   a dead Postgres's of yours, and leaves whatever it can't tell, so never
   clear one by hand with `ipcrm` unless its processes are gone.
+  **So do its semaphores**, which run out the same way: macOS allows 87,381,
+  each server holds 612, and one that's killed and whose checkout is
+  deleted leaves them until the Mac restarts (`local/semaphores.ts`). `node
+  source/database/local/server.ts semaphores` lists whose they are, and
+  removes none. Never clear those by hand: removing a running server's
+  breaks it.
 - **As root**, as a cloud sandbox's shell may be, Postgres runs as a
   `postgres` user, made if it's missing, since it refuses to run as root,
   with its data in the system's temporary folder.

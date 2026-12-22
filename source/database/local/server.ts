@@ -28,8 +28,14 @@ import {
     localDirectory,
     portFile
 } from "./index.ts"
-import { clearLeftovers, isOutOfSlots } from "./leftovers.ts"
+import { clearLeftovers, isOutOfSemaphores, isOutOfSlots } from "./leftovers.ts"
 import { LOCK, locked } from "./lock.ts"
+import { noteServerIn } from "./noted.ts"
+import {
+    clearSemaphores,
+    clearSemaphoresOf,
+    listSemaphores
+} from "./semaphores.ts"
 import { sayStarted, sayStopped, wasStopped } from "./stopped.ts"
 
 /**
@@ -43,6 +49,7 @@ import { sayStarted, sayStopped, wasStopped } from "./stopped.ts"
  *   migrate         start it, then apply the branch's migrations to the app's database
  *   sql "<query>"   start it, then run one query on the app's database, read-only by default
  *   reset           delete its data, then start it and migrate: an empty database
+ *   semaphores      list the semaphores Postgres servers hold on this Mac, and what clearing them would remove
  *
  * `pnpm dev` and the tests' global setup start it themselves. It runs in
  * the background once started, like a database in Docker would, and keeps
@@ -119,6 +126,7 @@ async function start() {
         rememberRunningPort(data)
     } else {
         clearLeftovers(data)
+        clearSemaphores(data)
         const port = await portToUse()
         const started = run(
             tools.pg_ctl,
@@ -135,16 +143,14 @@ async function start() {
         // Another process may have started it at the same moment
         if (!started.ok && !isRunning(data, tools, owner)) {
             const log = logTail(directory)
-            const reason = isOutOfSlots(log)
-                ? "every shared memory slot on this machine is taken, one by each Postgres that's running (a Mac has 32). Run `pnpm database:stop` in a checkout that's done with its own, then try again."
-                : started.output
             throw new Error(
-                `This checkout's Postgres didn't start: ${reason}\n${log}`
+                `This checkout's Postgres didn't start: ${whyNot(log) ?? started.output}\n${log}`
             )
         }
     }
 
     sayStarted(directory)
+    noteServerIn(data)
     await makeAppDatabase()
 
     // A server that's been running without one gets its watch too.
@@ -158,6 +164,17 @@ async function start() {
         )
     } catch (error) {
         console.error("This checkout's Postgres has no idle watch", { error })
+    }
+}
+
+// What a Mac ran out of, when that's why it didn't start
+function whyNot(log: string) {
+    if (isOutOfSlots(log)) {
+        return "every shared memory slot on this machine is taken, one by each Postgres that's running (a Mac has 32). Run `pnpm database:stop` in a checkout that's done with its own, then try again."
+    } else if (isOutOfSemaphores(log)) {
+        return "every semaphore on this machine is taken, about 600 by each Postgres that's running or was killed. `node source/database/local/server.ts semaphores` says which. Run `pnpm database:stop` in a checkout that's done with its own, or restart the Mac, which clears them all, then try again."
+    } else {
+        return undefined
     }
 }
 
@@ -386,7 +403,7 @@ function logTail(directory: string) {
 
 // Run as a script, not imported
 if (fileURLToPath(import.meta.url) === process.argv[1]) {
-    const [command, query] = process.argv.slice(2)
+    const [command, query, ...more] = process.argv.slice(2)
     try {
         switch (command) {
             case "start": {
@@ -435,15 +452,40 @@ if (fileURLToPath(import.meta.url) === process.argv[1]) {
                 })
                 break
             }
+            case "semaphores": {
+                semaphores(query, more)
+                break
+            }
             default: {
                 throw new Error(
-                    "Usage: node source/database/local/server.ts [start | stop | revive | url | migrate | sql | reset]"
+                    "Usage: node source/database/local/server.ts [start | stop | revive | url | migrate | sql | reset | semaphores]"
                 )
             }
         }
     } catch (error) {
         console.error("This checkout's Postgres failed", { error })
         process.exit(1)
+    }
+}
+
+// Lists them, or clears the ones the named servers left. A start clears them
+// all without being asked, so this is for looking first, or a few at a time.
+function semaphores(command: string | undefined, processes: string[]) {
+    const creators = processes.map(Number)
+    if (process.platform !== "darwin") {
+        throw new Error("Only a Mac runs out of semaphores this way")
+    } else if (command === undefined) {
+        listSemaphores(process.cwd())
+    } else if (
+        command === "clear" &&
+        creators.length > 0 &&
+        creators.every((creator) => Number.isInteger(creator) && creator > 0)
+    ) {
+        clearSemaphoresOf(process.cwd(), creators)
+    } else {
+        throw new Error(
+            "Usage: node source/database/local/server.ts semaphores [clear <process number>...]"
+        )
     }
 }
 
