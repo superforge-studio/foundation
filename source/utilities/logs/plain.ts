@@ -3,6 +3,7 @@ import {
     isFailedQuery,
     isPostgresError,
     mayHoldSecrets,
+    maySendSecrets,
     messageOf,
     nameOf,
     postgresFields,
@@ -309,7 +310,9 @@ function copiedError(error: Error, reading: Reading): unknown {
                 ? copiedFields(fieldsOf(postgresFields(said, secret)), reading)
                 : {}),
             query: error.query.slice(0, TEXT_AT_MOST),
-            params: secret ? SECRET : copied(error.params, reading),
+            params: maySendSecrets(error.query)
+                ? SECRET
+                : copied(error.params, reading),
             stack: stackOf(error, work)
         }
     }

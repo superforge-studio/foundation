@@ -69,7 +69,9 @@ describe("a text made to be slow takes no longer than any other", () => {
         "password is ",
         "-----BEGIN ",
         "Failed query: ",
-        "Failed query: \nparams: "
+        "Failed query: \nparams: ",
+        "Failed query: select a, ",
+        " returning a, "
     ])("%j", (part) => {
         const text = many(part)
         expect(milliseconds(() => scrub(text))).toBeLessThan(1000)

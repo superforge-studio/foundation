@@ -226,9 +226,14 @@ const SHAPES: readonly RegExp[] = [
     )
 ]
 
-// The ID the database gives a record, on its own or after its kind
-const RECORD_ID =
-    /(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])/gi
+// An ID that says which one something is, and opens nothing: the one the
+// database gives a record, on its own or after its kind, and the ones other
+// services give a text, a call or a recording (Twilio's), and an event
+// (Stripe's and Zernio's, and Standard Webhooks' for each delivery). A
+// workflow's run is named for one (backend/workflows/queue.ts). An ID that
+// does open something, like a booking's that cancels it, is never here
+const PLAIN_ID =
+    /(?<![0-9a-fA-F])[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}(?![0-9a-fA-F])|(?<![A-Za-z0-9])(?:(?:SM|MM|CA|RE)[0-9a-f]{32}|(?:evt|msg)_[A-Za-z0-9]{8,32})(?![A-Za-z0-9])/g
 
 // A long run with no spaces, as a token is, but not an email's Message-ID,
 // which has an @ after it
@@ -239,9 +244,9 @@ function withoutShapes(text: string) {
         (kept, shape) => kept.replace(shape, SECRET),
         text
     ).replace(RANDOM_RUN, (run) => {
-        // A record's ID, or a workflow's run's, which ends with one, is how
-        // it's followed from line to line
-        const besides = run.replaceAll(RECORD_ID, "")
+        // A record's ID, or a workflow's run's, which is named for one, is
+        // how it's followed from line to line
+        const besides = run.replaceAll(PLAIN_ID, "")
         return besides.length >= 40 && looksRandom(besides) ? SECRET : run
     })
 }
@@ -274,12 +279,12 @@ function kindOf(character: string) {
     }
 }
 
-// Cards and bank accounts, but for in a record's ID, whose digits are one's
-// now and then
+// Cards and bank accounts, but for in an ID, whose digits are one's now and
+// then
 function withoutAccounts(text: string) {
     let kept = ""
     let from = 0
-    for (const { 0: id, index } of text.matchAll(RECORD_ID)) {
+    for (const { 0: id, index } of text.matchAll(PLAIN_ID)) {
         kept += `${withoutIbans(withoutCards(text.slice(from, index)))}${id}`
         from = index + id.length
     }

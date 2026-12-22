@@ -291,6 +291,17 @@ describe("what moves money", () => {
     })
 })
 
+test.each([
+    // A token whose start or end is like an ID's, and one beside an ID
+    "SM8f3a1c9e7b5d2046a8c0e2f4b6d81357aB3dE5fG7hJ9kL1mN",
+    "msg_p5jXN8AQM9LWM0D4loKWxJek7ZkQ2eZvKYlo2C9aB3dE5fGh",
+    "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7d-SM8f3a1c9e7b5d2046a8c0e2f4b6d81357",
+    // A run named for what opens something
+    "cal-booking-created-9aLm3kPqRs7tUvWx2yZaB4"
+])("a token isn't taken for an ID: %s", (text) => {
+    expect(scrubText(text)).toBe(SECRET)
+})
+
 describe("what stays, being only about a person", () => {
     test.each([
         "Ada Lovelace <ada@example.com>, +1 (555) 123-4567, 555-123-4567",
@@ -318,6 +329,13 @@ describe("what stays, being only about a person", () => {
         "Next session: Tuesday at 3pm. Signature: Ada Lovelace",
         "To verify my number: 0482 913 123, 07700 900 123, +44 7700 900 123",
         "SM0123456789abcdef0123456789abcdef",
+        // Runs named for another service's ID of a text, a recording or an
+        // event, which open nothing
+        "keep-twilio-text-SM8f3a1c9e7b5d2046a8c0e2f4b6d81357",
+        "mark-twilio-text-status-MM8f3a1c9e7b5d2046a8c0e2f4b6d81357-delivered",
+        "keep-call-recording-RE8f3a1c9e7b5d2046a8c0e2f4b6d81357",
+        "record-complaint-resend-complaints-msg_p5jXN8AQM9LWM0D4loKWxJek-0",
+        "take-zernio-event-zernio-evt_1Qx7Zk2eZvKYlo2C9aB3dE5f",
         "2026-12-22T09:30:00.000Z, 1766395800000",
         "<CAF8x7Jq2Lk9PzVnQw3RtYbHsD5mGcXe0uAiTf4oNvKjWlEr1B@mail.example>",
         "Screenshot_2026-12-22_front_door_before_Repainting_1.png",

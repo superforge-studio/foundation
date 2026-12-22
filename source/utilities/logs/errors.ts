@@ -30,13 +30,17 @@ const SECRET_SCHEMAS = new Set(["auth", "internal"])
 // Columns whose name alone wouldn't say they hold a secret
 const SECRET_COLUMNS = new Set(["headers", "endpoint"])
 
+// How a column's name starts when it says whether, so it holds a yes or a
+// no, whatever it's about: `via_token`, `has_password`
+const YES_OR_NO = /^(?:has|is|via)_/
+
 // The longest a statement is read, which one that writes many rows passes
 const STATEMENT_AT_MOST = 16 * 1024
 
 /**
- * Whether a statement could be sent a secret: it names a schema, a table or
- * a column that keeps one, or it's too long to be read. Its values can't be
- * told apart by the column each is for, so none of them is logged.
+ * Whether what a statement is about could be a secret: it names a schema, a
+ * table or a column that keeps one, or it's too long to be read. Postgres
+ * can quote any of the row then.
  */
 export function mayHoldSecrets(statement: string) {
     return (
@@ -45,9 +49,41 @@ export function mayHoldSecrets(statement: string) {
             (word) =>
                 SECRET_SCHEMAS.has(word) ||
                 SECRET_COLUMNS.has(word) ||
-                isSecretName(word)
+                (isSecretName(word) && !YES_OR_NO.test(word))
         )
     )
+}
+
+/**
+ * Whether a statement could have been sent a secret among its values. They
+ * can't be told apart by the column each is for, since the message has them
+ * with a comma between and any of them can hold one, so it's all of them or
+ * none. A column it only reads was sent nothing, so it isn't counted.
+ */
+export function maySendSecrets(statement: string) {
+    return (
+        statement.length > STATEMENT_AT_MOST ||
+        mayHoldSecrets(withoutReadColumns(statement))
+    )
+}
+
+// The columns a query reads, up to its table's name, and a list of columns
+// to its end. Only their names, quoted or not, since an expression can be
+// sent a value
+const READ = /^(?:Failed query: )?select [\w"\\., ]+? from /
+const COLUMNS = /^[\w"\\., ]*$/
+const RETURNING = " returning "
+
+// A statement without the columns it only reads, a query's and what a write
+// answers with: a list with anything but names in it stays
+function withoutReadColumns(statement: string) {
+    const returning = statement.lastIndexOf(RETURNING)
+    const written =
+        returning !== -1 &&
+        COLUMNS.test(statement.slice(returning + RETURNING.length))
+            ? statement.slice(0, returning)
+            : statement
+    return written.replace(READ, "")
 }
 
 // A failed query in a text, as its message says it: the statement, then
@@ -67,7 +103,7 @@ export function scrub(text: string) {
         const values = VALUES.exec(text)
         if (values === null) {
             break
-        } else if (mayHoldSecrets(text.slice(statement, values.index))) {
+        } else if (maySendSecrets(text.slice(statement, values.index))) {
             return `${scrubText(text.slice(0, VALUES.lastIndex))}${SECRET}`
         }
         statement = text.indexOf(FAILED_QUERY, VALUES.lastIndex)
