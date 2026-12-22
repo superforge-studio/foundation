@@ -9,7 +9,7 @@ import { describe, expect, test } from "vitest"
 // whose route.tsx wraps its pages in `data-private`, as the admin's does,
 // carries a `data-track`, `<screen>-<action>` in kebab case, like
 // `settings-add-person`. The pages' script counts a click by that name
-// (frontend/visitors/), so Usage can tell one button from another, where
+// (frontend/visitors/), so a report can tell one button from another, where
 // without it every one is only `button`. A component that draws a button
 // from its props takes a required `track` and passes it on as
 // `data-track={track}`, which TypeScript holds its every use to.
