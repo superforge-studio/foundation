@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router"
 import { cn } from "cn"
 import { useId, useState } from "react"
 import { Input } from "@/frontend/components/primitives/input"
@@ -22,10 +23,11 @@ type Suggestion = {
     name: string
     what: string
     prompt: string
-    // Where it would show: a section for an area, or the Overview itself.
-    // Once a section in the sidebar shows the area, or the Overview shows
-    // anything, or there's no Overview, the suggestion goes
-    where: { area: Area } | "overview"
+    // Where it would show: a page for an area, at the address one would
+    // have, or the Overview itself. Once a section in the sidebar shows the
+    // area, or there's a page at the address, in the sidebar or not, or the
+    // Overview shows anything, or there's no Overview, the suggestion goes
+    where: { area: Area; page: string } | "overview"
 }
 
 const SUGGESTIONS: readonly Suggestion[] = [
@@ -33,13 +35,13 @@ const SUGGESTIONS: readonly Suggestion[] = [
         name: "Files",
         what: "The team's files already have routes in the API: folders, uploads straight to the bucket, links to send and a Trash. A section gives them a screen.",
         prompt: "Add a Files section to the admin, on the routes in source/backend/files/",
-        where: { area: "files" }
+        where: { area: "files", page: "/admin/files" }
     },
     {
         name: "Workflows",
         what: "The background work already runs in the server, and keeps every run in the database. A section shows each run as it goes, its steps, and what went wrong where one failed.",
         prompt: "Add a Workflows section to the admin that shows the runs from /api/workflows as they run, with a way to run a failed one again",
-        where: { area: "workflows" }
+        where: { area: "workflows", page: "/admin/workflows" }
     },
     {
         name: "This week's visits",
@@ -49,20 +51,30 @@ const SUGGESTIONS: readonly Suggestion[] = [
     }
 ]
 
-// Whether there's still a place for it, with nothing there yet
-function wanted({ where }: Suggestion) {
-    if (where === "overview") {
-        return ADMIN_HOME === undefined && isEmpty(APP_OVERVIEW)
-    } else {
-        return !ADMIN_NAVIGATION.some(({ sections }) =>
-            sections.some((section) => section.area === where.area)
-        )
-    }
+/**
+ * The suggestions there's still a place for, with nothing there yet.
+ * `hasPage` says whether the app has a page at an address: one the sidebar
+ * leaves out is built all the same, so it's never suggested.
+ */
+export function suggestionsWith(hasPage: (address: string) => boolean) {
+    return SUGGESTIONS.filter(({ where }) => {
+        if (where === "overview") {
+            return ADMIN_HOME === undefined && isEmpty(APP_OVERVIEW)
+        } else {
+            return (
+                !hasPage(where.page) &&
+                !ADMIN_NAVIGATION.some(({ sections }) =>
+                    sections.some((section) => section.area === where.area)
+                )
+            )
+        }
+    })
 }
 
 /** How the dashboard grows: the prompts that have Claude Code build it. */
 export function BuildYourDashboard() {
-    const suggestions = SUGGESTIONS.filter(wanted)
+    const { routesByPath } = useRouter()
+    const suggestions = suggestionsWith((address) => address in routesByPath)
     return (
         <>
             <Section
