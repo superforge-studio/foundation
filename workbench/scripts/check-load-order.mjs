@@ -16,13 +16,15 @@
 // So this makes a copy of the build that has `let` where Vite wrote `var`,
 // and loads it as the server does, then each part the server only loads
 // later (`import()`). Node throws at a value read too early, and says where.
-// Nothing's started: the build loads the server the same way to prerender
-// its pages, and the copy gets none of the shell's variables, so no key.
+// Nothing's started: loading the server's files is all the build does to
+// prerender its pages, and the copy gets none of the shell's variables, so
+// no key.
 //
 // It sees what happens as the files load, and nothing after. Node stops at
-// the first in each part, so once that's fixed, the next can show. What it
-// can miss is a TypeScript `namespace`, or the whole of a file in another
-// part (`import * as`), handed on too early.
+// the first in each part, so once that's fixed, the next can show. It can
+// miss a TypeScript `namespace`, a `let` given its value on a later line,
+// or the whole of a file in another part (`import * as`), handed on too
+// early. A part that doesn't load by itself isn't checked, and it says so.
 //
 // workbench/commit-and-deploy.md, "When the build reads a value too early",
 // has what to do about one.
@@ -49,20 +51,25 @@ const LOADS_WITHIN = 60_000
 const LOAD = `
     import { writeSync } from "node:fs"
     import { pathToFileURL } from "node:url"
+    import { setTimeout as sleep } from "node:timers/promises"
     Error.stackTraceLimit = 100
-    process.on("unhandledRejection", () => {})
     const failed = []
+    const keep = (file, error) =>
+        failed.push({
+            file,
+            message: String(error?.message ?? error),
+            stack: String(error?.stack ?? "")
+        })
+    // An async function called as a file loads throws here instead
+    process.on("unhandledRejection", (error) => keep(null, error))
     for (const file of process.argv.slice(1)) {
         try {
             await import(pathToFileURL(file).href)
         } catch (error) {
-            failed.push({
-                file,
-                message: String(error?.message ?? error),
-                stack: String(error?.stack ?? "")
-            })
+            keep(file, error)
         }
     }
+    await sleep(10)
     writeSync(3, JSON.stringify(failed))
     process.exit(0)
 `
@@ -100,10 +107,14 @@ export function earlyReads(directory) {
             if (early !== null) {
                 found.add(early)
             } else if (failed.file === entry) {
-                throw new Error(
-                    `The built server doesn't load, so what it reads too early can't be checked: ${failed.stack || failed.message}`
+                const why = (failed.stack || failed.message).replaceAll(
+                    copy,
+                    root
                 )
-            } else {
+                throw new Error(
+                    `The built server doesn't load with none of the shell's variables, so what it reads too early can't be checked (workbench/commit-and-deploy.md, "When the build reads a value too early"): ${why}`
+                )
+            } else if (failed.file !== null) {
                 console.warn(
                     `  - ${path.relative(copy, failed.file)} doesn't load by itself, so it isn't checked for what it reads too early: ${failed.message}`
                 )
@@ -118,13 +129,24 @@ export function earlyReads(directory) {
 // A chunk's code with `let` for the `var` of each value its top level sets,
 // which is as long, so every line and column stays where it was
 function throwingWhenEarly(code) {
-    const starts = parseAst(code)
-        .body.map((statement) => statement.declaration ?? statement)
+    const statements = parseAst(code).body.map(
+        (statement) => statement.declaration ?? statement
+    )
+    const names = statements.flatMap((each) =>
+        (each.declarations ?? [each]).map((declared) => declared.id?.name)
+    )
+    const starts = statements
         .filter(
             (each) =>
                 each.type === "VariableDeclaration" &&
                 each.kind === "var" &&
-                each.declarations.every((declared) => setsOnce(declared, code))
+                each.declarations.every(
+                    ({ id, init }) =>
+                        setsOnce(id.name, init, code) &&
+                        (id.name === undefined ||
+                            names.indexOf(id.name) ===
+                                names.lastIndexOf(id.name))
+                )
         )
         .map((each) => each.start)
     let changed = ""
@@ -137,12 +159,12 @@ function throwingWhenEarly(code) {
 }
 
 // Whether a `var` is there only once it's set where it's written. One with
-// no value can be set before that, and an enum, or a namespace, reads
-// itself as it's made, to add to what's there: `(Level || {})`
-function setsOnce({ id, init }, code) {
+// no value can be set before that, and an enum reads itself as it's made,
+// to add to what's there: `(Level || {})`
+function setsOnce(name, init, code) {
     return (
         init !== null &&
-        !code.slice(init.start, init.end).includes(`(${id.name} || {})`)
+        !code.slice(init.start, init.end).includes(`${name} || {}`)
     )
 }
 
@@ -173,7 +195,8 @@ function loadEach(files) {
             stdio: ["ignore", "ignore", "pipe", "pipe"],
             encoding: "utf8",
             maxBuffer: 64 * 1024 * 1024,
-            timeout: LOADS_WITHIN
+            timeout: LOADS_WITHIN,
+            killSignal: "SIGKILL"
         }
     )
     const answered = run.output?.[3]
@@ -223,7 +246,7 @@ function earlyRead({ message, stack }, chunks, copy, root) {
 // the one other chunk that has it
 function setterOf(name, reading, chunks) {
     const sets = new RegExp(
-        `^(?:let|const|class) ${name.replaceAll("$", "\\$")}\\b`,
+        `^(?:let|const|class) ${name.replaceAll("$", "\\$")}(?![\\w$])`,
         "m"
     )
     const lineIn = (file) => {

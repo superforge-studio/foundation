@@ -350,6 +350,14 @@ loads a copy of the build in which reading a value too early throws. It
 names the first in each part of the server, so once that's fixed, another
 can show.
 
+**"The built server doesn't load with none of the shell's variables"** is
+the other way it fails. The copy gets no variable, so nothing it loads can
+use a key. Most likely a file reads a variable as it loads and throws
+without it, like `const client = new Client(process.env.CLIENT_KEY)`: read
+it where it's used instead. The error under it says which file. A part of
+the server that only it needs, loaded later, is named in the log as not
+checked, and doesn't fail anything.
+
 ## Setting up Railway
 
 Once per copy of this codebase, before its first deploy, in this order.

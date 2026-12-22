@@ -1,4 +1,4 @@
-import type { LiveSettings } from "."
+import type { LiveSettings } from "./define"
 
 // Relative, like the rest of utilities/settings/
 
@@ -11,7 +11,7 @@ import type { LiveSettings } from "."
  * Mostly the choices around a model that change on the fly, like:
  *
  *   import { z } from "zod"
- *   import { liveSetting } from "."
+ *   import { liveSetting } from "./define"
  *
  *   export const APP_LIVE_SETTINGS = {
  *       // A model's name, a string

@@ -3,6 +3,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readdirSync,
+    readFileSync,
     rmSync,
     writeFileSync
 } from "node:fs"
@@ -54,6 +55,14 @@ function listFirst(notices, more = {}) {
     }
 }
 
+// Every file in a folder, with what it holds
+function filesIn(folder) {
+    return readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((each) => each.isFile())
+        .map((each) => path.join(each.parentPath, each.name))
+        .map((file) => [file, readFileSync(file, "utf8")])
+}
+
 // What the check finds in a server built from source files by the Vite that
 // builds the app, in a folder of its own
 async function foundIn(source) {
@@ -71,9 +80,13 @@ async function foundIn(source) {
             logLevel: "silent",
             build: { ssr: "source/server.ts", outDir: "output/server" }
         })
+        const built = filesIn(path.join(root, "output"))
         const early = earlyReads(path.join(root, "output/server"))
-        // Only the build is left, as it was
-        assert.deepEqual(readdirSync(path.join(root, "output")), ["server"])
+        assert.deepEqual(
+            filesIn(path.join(root, "output")),
+            built,
+            "the build is left as it was"
+        )
         return early
     } finally {
         rmSync(root, { recursive: true, force: true })
@@ -125,6 +138,8 @@ const COPIES = {
     "a class's constructor": `
         class Telling { access = ACCESS }
         const LIVE = new Telling()`,
+    "an async function": `
+        const LIVE = (async () => ({ access: ACCESS }))()`,
     "a getter that's spread": `
         const ASKED = { get access() { return ACCESS } }
         const LIVE = { ...ASKED }`
@@ -165,6 +180,49 @@ test("a copy in a part the server only loads later is found", async () => {
     })
     assert.equal(early.length, 1)
     assert.match(early[0], /notices\.ts reads ACCESS .* sets it/)
+})
+
+test("a part that can't load by itself hides nothing in the others", async (context) => {
+    const warned = context.mock.method(console, "warn", () => {})
+    const early = await foundIn({
+        ...listFirst(COPIED),
+        "server.ts": `
+            export default {
+                fetch: () => [import("./browser"), import("./later")]
+            }
+        `,
+        "browser.ts": "export const width = window.innerWidth",
+        "later.ts": LIST_FIRST
+    })
+    assert.equal(early.length, 1)
+    assert.match(early[0], /notices\.ts reads ACCESS .* sets it/)
+    assert.equal(warned.mock.callCount(), 1)
+    assert.match(
+        warned.mock.calls[0].arguments[0],
+        /browser-\S+\.js doesn't load by itself.*window is not defined/
+    )
+})
+
+test("the file named is the one that sets that value, not one numbered like it", async () => {
+    // The bundler numbers the second ACCESS it meets: ACCESS$1
+    const early = await foundIn({
+        ...listFirst(COPIED),
+        "server.ts": `
+            import { other } from "./other"
+            import { ACCESS, LOGINS } from "./list"
+            import { tell } from "./notices"
+            export default { fetch: () => [other, ACCESS, LOGINS, tell()] }
+        `,
+        "other.ts": `
+            const ACCESS = { team: ["grace"] }
+            export const other = () => ACCESS
+        `
+    })
+    assert.equal(early.length, 1)
+    assert.match(
+        early[0],
+        /notices\.ts reads ACCESS .*source\/list\.ts sets it/
+    )
 })
 
 test("what isn't read as the files load is left alone", async () => {
@@ -218,6 +276,19 @@ test("an enum, a namespace and a name another file has too are left alone", asyn
             }
         )
     )
+    assert.deepEqual(early, [])
+})
+
+test("a var that adds to itself, or is set twice, is left alone", async () => {
+    const early = await foundIn({
+        "server.ts": `import { all } from "./old.js"\nexport default { fetch: () => all() }`,
+        "old.js": `
+            var Kinds = Kinds || {}
+            var first = "a"
+            var first = "b"
+            export function all() { return [Kinds, first] }
+        `
+    })
     assert.deepEqual(early, [])
 })
 
