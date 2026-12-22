@@ -4,8 +4,8 @@ import type { Navigation } from "../../shell"
 import { matchItems } from "../match"
 import { screensIn } from "../template"
 
-// The sections as the palette finds them: by name, by their short one on a
-// phone's tabs, by the other words a section gives, and by their group's
+// The sections as the palette finds them: by name, by the other words a
+// section gives, by its group's, and by its short one on a phone's tabs
 
 const NAVIGATION: Navigation = [
     {
@@ -28,7 +28,7 @@ const NAVIGATION: Navigation = [
     }
 ]
 
-test("a section is found by its name, its phone tab's, its keywords and its group's name", () => {
+test("a section is found by its name, its keywords, its group's name and its phone tab's", () => {
     const screens = screensIn(NAVIGATION, "/admin/account")
     const found = (typed: string) =>
         matchItems(screens, typed).map(({ title }) => title)
@@ -40,4 +40,26 @@ test("a section is found by its name, its phone tab's, its keywords and its grou
     expect(found("money")).toEqual(["Payments", "Invoices"])
     expect(found("home")).toEqual(["Home"])
     expect(screens.map(({ current }) => current)).toEqual([false, true, false])
+})
+
+test("a section with a short name for its tab keeps its place among its group's", () => {
+    const navigation: Navigation = [
+        {
+            group: "Customers",
+            sections: [
+                {
+                    to: "/admin/account",
+                    name: "Conversations",
+                    tab_name: "Chats",
+                    icon: ReceiptText
+                },
+                { to: "/admin/settings", name: "Contacts", icon: CreditCard }
+            ]
+        }
+    ]
+    const found = matchItems(screensIn(navigation, "/admin"), "customers")
+    expect(found.map(({ title }) => title)).toEqual([
+        "Conversations",
+        "Contacts"
+    ])
 })

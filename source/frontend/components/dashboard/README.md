@@ -144,8 +144,8 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 
 - **What it lists**, in this order: the app's own groups (`palette/app.ts`),
   then the template's **Go to**, the sections someone's role may read,
-  each found by its name, its `tab_name`, its `keywords` and its group's
-  name, and Settings, then **Results**, what the app's search finds, then what the
+  each found by its name, its `keywords`, its group's name and its
+  `tab_name`, and Settings, then **Results**, what the app's search finds, then what the
   app's own **searches** find on the server, then **You**, their account
   and Log out (`palette/template.ts`). A screen
   has no keys of its own: the palette is the one shortcut, and its name is
