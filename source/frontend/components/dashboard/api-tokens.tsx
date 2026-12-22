@@ -416,7 +416,7 @@ function Choice<Key extends string | number | null>({
                         type="button"
                         aria-pressed={option.key === chosen}
                         onClick={() => onChoose(option.key)}
-                        className="rounded-md px-2.5 py-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
+                        className="rounded-md px-2.5 py-1 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                     >
                         {option.name}
                     </button>
