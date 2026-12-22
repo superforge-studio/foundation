@@ -133,14 +133,20 @@ describe("this checkout's Postgres", () => {
         const dev_server = spawn(
             process.execPath,
             ["--disable-warning=ExperimentalWarning", DEV_SERVER],
-            { cwd: checkout, stdio: ["pipe", "pipe", "ignore"] }
+            { cwd: checkout }
         )
         const ended = new Promise<number | null>((resolve) => {
             dev_server.once("exit", resolve)
         })
+        // Its URL, and then what it says of its Postgres
+        let said = ""
+        dev_server.stderr.on("data", (chunk) => {
+            said += String(chunk)
+        })
         const lines = createInterface({ input: dev_server.stdout })
-        const url = await new Promise<string>((resolve) => {
+        const url = await new Promise<string>((resolve, reject) => {
             lines.once("line", resolve)
+            lines.once("close", () => reject(new Error(said)))
         })
         const held = async () => {
             const holding = await query(
@@ -150,15 +156,22 @@ describe("this checkout's Postgres", () => {
         }
         await vi.waitFor(held, 10_000)
 
+        // A request that comes once it knows waits until it's back. Nothing
+        // here starts it: `query` would.
+        expect(await (await fetch(url)).text()).toBe("up")
         kill()
-        expect(await (await fetch(url)).text()).toBe("answered")
-        await vi.waitFor(() => expect(processId()).not.toBeNull(), 15_000)
+        await vi.waitFor(() => expect(said).toContain("is starting it"), {
+            timeout: 10_000,
+            interval: 5
+        })
+        expect(await (await fetch(url)).text()).toBe("up")
+        expect(processId()).not.toBeNull()
         await vi.waitFor(held, 10_000)
 
         await server("stop")
         await sleep(2000)
         expect(processId()).toBeNull()
-        expect(await (await fetch(url)).text()).toBe("answered")
+        expect(await (await fetch(url)).text()).toBe("down")
 
         // It closes with nothing left to wait for
         dev_server.stdin.end()

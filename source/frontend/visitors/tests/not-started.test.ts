@@ -20,8 +20,9 @@ class Element {
     setAttribute(name: string, value: string) {
         this.attributes.set(name, value)
     }
+    // Nothing on a page that can't be pressed takes the focus
     focus() {
-        this.focused = true
+        this.focused = !page.documentElement.inert
     }
     contains(other: Element): boolean {
         return this === other || this.children.some((it) => it.contains(other))
@@ -61,8 +62,13 @@ beforeEach(() => {
     vi.stubGlobal("Node", Element)
     vi.stubGlobal("window", {
         location: { reload },
-        addEventListener: (type: string, listener: Listener) => {
-            click = type === "click" ? listener : click
+        // React stops every other click on a page it hasn't started
+        addEventListener: (
+            type: string,
+            listener: Listener,
+            options?: { capture?: boolean }
+        ) => {
+            click = type === "click" && options?.capture ? listener : click
         }
     })
 })

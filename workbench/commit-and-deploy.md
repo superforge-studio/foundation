@@ -86,8 +86,9 @@ the ruleset: CI runs and Railway deploys the same without it.
   React boundary in a 200 page), a hashed asset, `/api`, the admin
   and a missing page, each with the status and cache header
   `source/node.ts` promises, a POST to a page refused 405, every answer's
-  security headers, and each page's credit to the template; then that the
-  server launched its workflows, that login answers 503 with no secret
+  security headers, each page's credit to the template, and the line that
+  closes it to a team's test link until its browser is marked; then that
+  the server launched its workflows, that login answers 503 with no secret
   key rather than showing a code, and last, that it stops as Railway stops
   it, SIGTERM to that one process, sending its traces to a collector and
   exiting 0. So a value the build leaves `undefined`, a start that
