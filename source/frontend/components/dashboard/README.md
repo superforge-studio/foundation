@@ -106,9 +106,9 @@ its `area`, and two marks: `phone: true` for one of a phone's tabs, and
 - **`phone: true`** marks the few sections this business's team opens
   most on a phone, four at most: past four, a marked section is only under
   More. Mark what's used standing up, between jobs, and leave what's read
-  at a desk to More. Keep a tab's name short: on the narrowest phones,
-  five tabs leave each about 70 pixels, and a name longer than
-  "Conversations" is cut short.
+  at a desk to More. Keep a tab's name short: five tabs leave each
+  72 pixels on a phone 360 wide, as long as "Conversations", and a longer
+  name is cut short.
 - **Choose a phone's tabs once you know the business.** Until then the
   Overview is the first (`phone: "if-room"`, its own mark). Then find out
   which pages the team opens first and most through the day, and mark
@@ -248,9 +248,9 @@ asks the API for what it shows and draws a `Section` (`layout.tsx`), as
 for a section of the business's own from what it keeps track of, and
 suggests sections for what the app already has with no screen yet, the
 team's files and the workflows' runs, each gone once a section in the
-sidebar shows its area, and the site's visits on the Overview itself. It's
-in Settings, for a role that may read `settings`, so it's still found once
-the Overview shows the business.
+sidebar shows its area, and the site's visits on the Overview, gone once
+the Overview shows anything. It's in Settings, for a role that may read
+`settings`, so it's still found once the Overview shows the business.
 
 ## The Overview
 
@@ -259,9 +259,10 @@ would ask for first thing, then what needs them today, each a link to the
 screen it's from. It's never a second copy of a screen, and nothing is
 edited there but what one press settles, like ticking a task.
 
-**Keep it up to date.** Whenever you add or change something the business
-runs on, a section, a kind of record, a number the owner watches, check
-the Overview in the same change:
+**Keep it up to date**, unless another page is marked `home`, which
+leaves this app no Overview ("The sections", above). Whenever you add or
+change something the business runs on, a section, a kind of record, a
+number the owner watches, check the Overview in the same change:
 
 - **Should it show this?** A number, if the team would want it without
   opening the page. A part, if some of it needs someone today. Most
@@ -269,9 +270,6 @@ the Overview in the same change:
 - **Does what's there still fit?** Change what a change made wrong, and
   take out what the business doesn't run on, or what the team never acts
   on. About five numbers and four parts is a page; more is a report.
-
-A business whose day starts on another page may have no Overview: mark
-that page `home` ("The sections", above).
 
 **What it shows is `APP_OVERVIEW`** (`overview/app.ts`), the app's own,
 which no update from the template changes: `numbers`, the strip across the
@@ -299,7 +297,8 @@ export const APP_OVERVIEW: Overview = {
   same number, counted the same way.
 - **A part** is a component that draws a `Section` (`layout.tsx`) whose
   title is a `PartTitle`, linking to its screen. Under it, a few rows on a
-  `card`, then a `MoreLink` when there are more ("3 more in Bookings"). It
+  `card`, clipped to its corners (`cn(card, "divide-y overflow-hidden")`),
+  then a `MoreLink` when there are more ("3 more in Bookings"). It
   draws its own loading, its own failure (`CouldNotLoad`), so one that
   can't load leaves the rest standing, and when there's nothing, an
   `EmptyCard` saying what comes next or what would show there.
@@ -370,8 +369,9 @@ them where they meant to go.
    a phone's tabs, four at most across the app; and with `home: true`,
    the admin opens on it, for a team whose day starts there. Say in the
    PR which tabs a phone has and why, when this changes them.
-7. **The Overview**: whether it should show a number or a part for this,
-   and whether what it shows still fits ("The Overview", above).
+7. **The Overview**, unless a section is marked `home`: whether it should
+   show a number or a part for this, and whether what it shows still fits
+   ("The Overview", above).
 8. **Look at it**: `pnpm dev`, with `pnpm database:seed` for rows to show,
    at a phone's width and a computer's, in light and dark
    (`workbench/designing.md`), logged in as the owner and as the member.
@@ -515,7 +515,7 @@ the right.
 | `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                                |
 | `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                                |
 | `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                                |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                                         |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `fullDay`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                              |
 | `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                                                          |
 
 - **`words.ts`** is where a screen gets its words, never a

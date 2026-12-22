@@ -53,6 +53,10 @@ these. The answers go into `PRODUCT.md` and
     address isn't kept. This is how the site behaves, not legal advice: an
     owner who needs to know what the law asks of them should ask someone
     qualified to say.
+12. **What its team checks first in the day**, on a phone and at a desk,
+    and which few numbers the owner would ask for before anything else. It
+    decides what the admin opens on, a phone's tabs and what its Overview
+    shows, as its first screens are built.
 
 ## The look
 
@@ -110,9 +114,9 @@ this business (`source/frontend/components/dashboard/README.md`, "The
 Overview" and "The sections"):
 
 - **The Overview** becomes the business at a glance: the few numbers the
-  owner would ask for first thing, and what needs someone today.
-- **A phone's tabs** become the few pages this team opens most, from the
-  interview. The Overview is the first until you choose. If the team
+  owner asked for in the interview, and what needs someone today.
+- **A phone's tabs** become the few pages this team opens most, as the
+  owner said in the interview. The Overview is the first until you choose. If the team
   starts its day on another page, have the admin open there instead.
 
 Then add the rest of the team to `ACCESS` in

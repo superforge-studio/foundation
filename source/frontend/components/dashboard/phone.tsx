@@ -190,7 +190,8 @@ export function PhoneTabs({
 
 // A tab, a link's or More's: as wide as its share of the bar, and at least
 // 44 pixels tall, as a finger needs. Its name has all of its width, so one
-// as long as "Conversations" fits beside three others on a narrow phone
+// as long as "Conversations" fits beside three others and More from 360
+// pixels wide
 const TAB =
     "flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 pt-1.5 pb-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
 

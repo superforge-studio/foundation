@@ -4,9 +4,11 @@ import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import type { Area } from "@/utilities/permissions"
 import { Card, card, Section } from "../layout"
-import { ADMIN_NAVIGATION } from "../navigation"
+import { ADMIN_HOME, ADMIN_NAVIGATION } from "../navigation"
 import { PromptChip } from "../prompt"
 import { trackName } from "../track"
+import { APP_OVERVIEW } from "./app"
+import { isEmpty } from "./parts"
 
 // How the dashboard is built: it comes with the team, in Settings, and
 // everyone's own account, and every other section is the business's own,
@@ -20,9 +22,10 @@ type Suggestion = {
     name: string
     what: string
     prompt: string
-    // The area a section built for it shows: once one in the sidebar does,
-    // it's built, and the suggestion goes
-    area?: Area
+    // Where it would show: a section for an area, or the Overview itself.
+    // Once a section in the sidebar shows the area, or the Overview shows
+    // anything, or there's no Overview, the suggestion goes
+    where: { area: Area } | "overview"
 }
 
 const SUGGESTIONS: readonly Suggestion[] = [
@@ -30,33 +33,36 @@ const SUGGESTIONS: readonly Suggestion[] = [
         name: "Files",
         what: "The team's files already have routes in the API: folders, uploads straight to the bucket, links to send and a Trash. A section gives them a screen.",
         prompt: "Add a Files section to the admin, on the routes in source/backend/files/",
-        area: "files"
+        where: { area: "files" }
     },
     {
         name: "Workflows",
         what: "The background work already runs in the server, and keeps every run in the database. A section shows each run as it goes, its steps, and what went wrong where one failed.",
         prompt: "Add a Workflows section to the admin that shows the runs from /api/workflows as they run, with a way to run a failed one again",
-        area: "workflows"
+        where: { area: "workflows" }
     },
     {
         name: "This week's visits",
         what: "Every page of the site already counts its visits, in the app's own database. The Overview could show how many came this week, and from where.",
-        prompt: "Show this week's visits on the admin's Overview: how many, and where they came from"
+        prompt: "Show this week's visits on the admin's Overview: how many, and where they came from",
+        where: "overview"
     }
 ]
 
-// Whether a section in the sidebar already shows this area
-function built(area: Area) {
-    return ADMIN_NAVIGATION.some(({ sections }) =>
-        sections.some((section) => section.area === area)
-    )
+// Whether there's still a place for it, with nothing there yet
+function wanted({ where }: Suggestion) {
+    if (where === "overview") {
+        return ADMIN_HOME === undefined && isEmpty(APP_OVERVIEW)
+    } else {
+        return !ADMIN_NAVIGATION.some(({ sections }) =>
+            sections.some((section) => section.area === where.area)
+        )
+    }
 }
 
 /** How the dashboard grows: the prompts that have Claude Code build it. */
 export function BuildYourDashboard() {
-    const suggestions = SUGGESTIONS.filter(
-        (suggestion) => suggestion.area === undefined || !built(suggestion.area)
-    )
+    const suggestions = SUGGESTIONS.filter(wanted)
     return (
         <>
             <Section
@@ -84,7 +90,7 @@ export function BuildYourDashboard() {
                                 </div>
                                 <PromptChip
                                     track={trackName(
-                                        "overview-suggestion",
+                                        "building-suggestion",
                                         suggestion.name
                                     )}
                                     prompt={suggestion.prompt}
@@ -129,7 +135,7 @@ function NewSection() {
                 <p className="text-muted-foreground text-sm">
                     Then give this to Claude Code:
                 </p>
-                <PromptChip track="overview-copy-section" prompt={prompt} />
+                <PromptChip track="building-copy-section" prompt={prompt} />
             </div>
         </Card>
     )

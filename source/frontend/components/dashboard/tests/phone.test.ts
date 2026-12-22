@@ -1,4 +1,5 @@
 import { expect, test } from "vitest"
+import { ADMIN_HOME, ADMIN_NAVIGATION } from "../navigation"
 import { isAt, phoneTabs } from "../phone"
 
 // Which sections a phone's tabs hold, and which address is whose
@@ -48,6 +49,18 @@ test("a phone holds four tabs at most, the first four marked", () => {
         "Three",
         "Four"
     ])
+})
+
+test("the admin's own Overview asks for a tab only while there's room, or isn't there at all", () => {
+    const overview = ADMIN_NAVIGATION.flatMap(({ sections }) => sections).find(
+        ({ to }) => to === "/admin"
+    )
+    if (ADMIN_HOME === undefined) {
+        // A copy may keep it a tab for good, with `true`
+        expect(overview?.phone).toBeDefined()
+    } else {
+        expect(overview).toBeUndefined()
+    }
 })
 
 // The Overview, which takes a place only while there's one

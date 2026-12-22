@@ -13,6 +13,7 @@ import {
     overviewFor
 } from "./overview/parts"
 import { settingsShownTo } from "./settings/screen"
+import { fullDay } from "./words"
 
 // The admin's Overview, where /admin opens: the business at a glance, for
 // everyone on the team. What it shows is this app's own to list
@@ -43,14 +44,7 @@ function Glance(overview: ReturnType<typeof overviewFor>) {
     const now = useNow()
     return (
         <Screen width="wide">
-            <ScreenHeader
-                title="Overview"
-                description={now.toLocaleDateString("en-US", {
-                    weekday: "long",
-                    month: "long",
-                    day: "numeric"
-                })}
-            />
+            <ScreenHeader title="Overview" description={fullDay(now)} />
             {isEmpty(overview) && (
                 <EmptyCard>
                     Your role doesn't open anything this page shows. What you
