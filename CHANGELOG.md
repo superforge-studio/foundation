@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.28.0](.superforge/releases/1.28.0.md) (2026-12-21): the optional Zernio client and webhooks use Zernio's API v2, and v1 is gone: `connect` answers the SDK's v2 client, and `/api/webhooks/zernio` takes only v2 webhooks, whose events may name no profile (`profile_id` can be null, with a new `account_id`). A minor; a copy that calls Zernio rewrites its calls; **Secret**, **Owner**: only where its webhook is on.
 - [1.27.1](.superforge/releases/1.27.1.md) (2026-12-21): Clarify the permissions for contact messaging.
 - [1.27.0](.superforge/releases/1.27.0.md) (2026-12-21): Test links exclude a browser from visitor counts without logging anyone in.
 - [1.26.0](.superforge/releases/1.26.0.md) (2026-12-20): Optional Zernio server client and signed webhook intake. Minor. Variable, Secret, Railway, Owner.

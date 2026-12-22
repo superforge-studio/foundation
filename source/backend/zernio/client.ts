@@ -1,22 +1,28 @@
-import Zernio from "@zernio/node"
+import Zernio, { ZernioV2Error } from "@zernio/node"
 import { z } from "zod"
 
 type Environment = Record<string, string | undefined>
 
+// Zernio's API v2 (README.md). The SDK carries v1 beside it, so only its
+// `v2` client leaves this file.
+
 const connection = z.object({
-    _id: z.string().min(1),
+    id: z.string().min(1),
     platform: z.string(),
-    profileId: z.union([
-        z.string(),
-        z.object({ _id: z.string() }).transform((value) => value._id)
-    ]),
+    profileId: z.string(),
+    // `parked` and `disconnected` accounts refuse calls that need the platform
+    status: z.string(),
     isActive: z.boolean(),
-    enabled: z.boolean(),
-    needsReconnection: z.boolean().optional()
+    isEnabled: z.boolean(),
+    needsReconnection: z.boolean()
 })
 const page = z.object({
-    accounts: z.array(connection),
-    pagination: z.object({ nextCursor: z.string().nullish() }).optional()
+    data: z.array(connection),
+    pagination: z
+        .object({ nextCursor: z.string().nullable(), hasMore: z.boolean() })
+        .refine((value) => !value.hasMore || value.nextCursor, {
+            error: "More accounts, with no cursor to read them"
+        })
 })
 
 /** Follow one provider cursor at a time. Fail closed on a loop or a partial read. */
@@ -48,26 +54,40 @@ export function zernioClient(
     const apiKey = environment.ZERNIO_API_KEY?.trim()
     const profileId = environment.ZERNIO_PROFILE_ID?.trim()
     if (!apiKey || !profileId) return null
-    const sdk = new Zernio({ apiKey, timeout: 15000, fetch: transport })
+    // An attempt has 15 seconds, and a call 30 with the SDK's own retries
+    const sdk = new Zernio({
+        apiKey,
+        fetch: transport,
+        v2: { timeout: 15000, deadline: 30000 }
+    }).v2
     return {
+        /** The v2 client, once `accountId` is a usable connection of this profile. */
         async connect(platform: string, accountId: string) {
             const accounts = await collectPages(async (cursor) => {
-                const response = await sdk.accounts.listAccounts({
-                    query: { profileId, platform, cursor, excludeHidden: true }
-                })
-                const parsed = page.parse(response.data)
+                const { data, pagination } = page.parse(
+                    await sdk.accounts.listAccounts({
+                        query: {
+                            profileId,
+                            platform,
+                            cursor,
+                            excludeHidden: true,
+                            limit: 100
+                        }
+                    })
+                )
                 return {
-                    items: parsed.accounts,
-                    next: parsed.pagination?.nextCursor
+                    items: data,
+                    next: pagination.hasMore ? pagination.nextCursor : null
                 }
             })
             const selected = accounts.find(
                 (account) =>
-                    account._id === accountId &&
+                    account.id === accountId &&
                     account.platform === platform &&
                     account.profileId === profileId &&
+                    account.status === "connected" &&
                     account.isActive &&
-                    account.enabled &&
+                    account.isEnabled &&
                     !account.needsReconnection
             )
             if (!selected)
@@ -75,6 +95,24 @@ export function zernioClient(
                     "Zernio connection unavailable for this profile"
                 )
             return { sdk, accountId, profileId }
+        },
+        /**
+         * Whether an account is this profile's, connected or not, for a
+         * webhook event that names its account but no profile (webhook.ts).
+         */
+        async ownsAccount(accountId: string) {
+            try {
+                const account = connection.parse(
+                    await sdk.accounts.getAccount({ path: { accountId } })
+                )
+                return (
+                    account.id === accountId && account.profileId === profileId
+                )
+            } catch (error) {
+                if (error instanceof ZernioV2Error && error.status === 404)
+                    return false
+                throw error
+            }
         }
     }
 }
