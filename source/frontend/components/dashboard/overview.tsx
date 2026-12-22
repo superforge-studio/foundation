@@ -78,7 +78,7 @@ function Columns({ children }: { children: ReactNode }) {
         <div
             className={cn(
                 "flex min-w-0 flex-col gap-10",
-                "@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
+                "@min-[52rem]:grid @min-[52rem]:grid-cols-[minmax(0,1fr)_20rem] @5xl:grid-cols-[minmax(0,1fr)_22rem]"
             )}
         >
             {children}

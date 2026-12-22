@@ -124,6 +124,7 @@ export function NumberTile({
     name: string
     /** The number as it reads, like "6" or "$8,200", once it's known */
     value: string | undefined
+    /** A few words on it, shown once the number is */
     note?: string
     /** Whether the number couldn't be loaded, and there's none to show */
     failed?: boolean
@@ -156,7 +157,11 @@ export function NumberTile({
                     </span>
                 )}
                 <span className="min-h-4 text-muted-foreground text-xs tabular-nums">
-                    {value === undefined && failed ? "Couldn't load" : note}
+                    {value !== undefined
+                        ? note
+                        : failed
+                          ? "Couldn't load"
+                          : null}
                 </span>
             </span>
         </Link>
