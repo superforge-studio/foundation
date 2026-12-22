@@ -168,7 +168,7 @@ matters:
   own Postgres ([Local development](#local-development)). Server-only: used
   by `backend/`, never by `frontend/`.
 - **`utilities/`** — what both sides share. Nothing here may import from
-  the other three. It has four folders, and a file that fits none of them
+  the other three. It has five folders, and a file that fits none of them
   sits at the top, named for what it's about, like `webhooks.ts`:
   - **`primitives/`**, what knows nothing of the app, and could be copied
     into another one unchanged: `durations.ts`'s `MINUTE` and `WEEK`. Nothing here imports even from the rest of `utilities/`.
@@ -187,6 +187,11 @@ matters:
     runs and the owner or Claude changes at once, with no deploy: a model's
     name, a voice agent's configuration. Never a secret, which stays a
     Railway variable (`source/backend/settings/README.md`).
+  - **`logs/`**, how the server writes its logs, and the secrets it keeps
+    out of them, this app's own in `app.ts`
+    ([Logging and tracing](#logging-and-tracing)). The server's alone, and
+    Node runs it from source for `source/tracing.ts`, so it imports only
+    packages and its own files, by their whole names (`./secrets.ts`).
 
 `source/server.ts` and `source/node.ts` sit above them all. TanStack's
 `router.tsx` and generated `routeTree.gen.ts` live in `frontend/`
@@ -229,6 +234,7 @@ once, and no update changes it:
 | What the admin's palette lists, what it searches on the server, and its kinds' icons                            | `source/frontend/components/dashboard/palette/app.ts` | `palette/template.ts`, `palette/results.tsx` |
 | What each kind of live change reads again                                                                       | `source/frontend/live/app.ts`                         | `live/queries.ts`                            |
 | Answers of its own, asked before the rest                                                                       | `source/app.ts`                                       | `source/server.ts`                           |
+| Secrets its logs never hold, by name or by shape                                                                | `source/utilities/logs/app.ts`                        | `logs/secrets.ts`                            |
 | Stand-ins a test gets for the app's own                                                                         | `source/backend/tests/support/app.ts`                 | `tests/support/api.ts`                       |
 | The upgrade test's samples of its columns                                                                       | `source/database/tests/support/app.ts`                | `tests/support/fill.ts`                      |
 
@@ -1134,7 +1140,84 @@ Two rules regardless of where logs go:
 - **Keep the message a static string** and put the variables in an object
   beside it: `console.error("Feed fetch failed", { url, error })`. An
   interpolated message can't be grepped back to its call site and splits one
-  failure into many signatures, on the log and on the trace (below).
+  failure into many signatures, on the log and on the trace (below). And
+  what a customer wrote is only ever a field's value, so it can't pass for
+  a line of the app's own.
+
+**People's details yes, secrets no.** Logs and traces carry the customer
+details that help debug: who it was about, what they searched for or
+submitted, the message or payload that failed, and what the other service
+answered. Only the people on the Railway project read them, who can read
+the database beside them too, so leaving someone's email out hides it from
+no one and costs whoever is finding out what went wrong.
+
+What lets someone in or moves money is not a customer's detail, and never
+goes in, whoever reads it: passwords and hashes, session cookies, API keys
+and tokens, OAuth's `code` and `state`, login links and codes, signed
+links' signatures, webhook secrets, authorization headers, and card and
+bank numbers. **Don't hand one to `console` or a span.** Leave the field
+out, or, for a route whose body has one, say so:
+`validated("json", schema, { holds_secret: true })`.
+
+Under that is a net, `source/utilities/logs/`, for what slips through, like
+an address with a key in it inside another package's error. On the server,
+every line and every span loses what has a secret's name or a secret's
+shape as it's written (`[secret]`), and a failed query is logged with its
+values unless its statement names a table or a column that keeps secrets.
+It can't tell a secret with neither. **An app's own go in
+`source/utilities/logs/app.ts`** the day they're added: the parameter of a
+link that opens someone's own page, a column, the path of a private feed.
+
+**Log what failed, was refused, was tried again or was skipped, in full,
+and what worked in a line**, with IDs. Long values are cut, at 2,000
+characters each and 16 KB a line. A lot is logged already:
+
+- **Every request that's refused** (`A request was refused`) or whose route
+  throws (`A route threw`), with the call, the IP address and browser, who
+  was logged in, the body they sent, and why (`backend/failures.ts`).
+  A route says who its request is about, as soon as it knows, and logs
+  nothing more: `about(context, { contact_id, email })`
+  (`backend/request-facts.ts`).
+- **Every try of a workflow's step that throws, and the run once it gives
+  up**, with the run's input (`backend/workflows/define.ts`).
+- **Every webhook turned away**, with its payload (`backend/webhooks/`).
+
+**Name a field as every other line does**, so one person or one run is
+followed through all of them by searching its value:
+
+| Field                                      | What it holds                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `contact_id`, `order_id`, …                | The record it's about, by the ID the database has                        |
+| `name`, `email`, `phone`                   | Whom it's about, or whom it was for                                      |
+| `user_id`, `user_email`                    | Who on the team was logged in, or did it                                 |
+| `ip`, `user_agent`                         | Where the request came from                                              |
+| `submitted`, `searched`, `payload`         | What someone sent, what they looked for, what a webhook said             |
+| `workflow`, `run_id`, `step`, `attempt`    | The run, and where it was                                                |
+| `job`, `event`, `input`                    | The job or the event, and what it was given                              |
+| `service`, `status`, `answer`              | The other service, the status it answered, and what it said              |
+| `reason`, `problem`                        | Why, as a word the code branches on, and in a sentence                   |
+| `error`                                    | What was thrown: the error itself, never its message put into a string   |
+
+On Railway each line is JSON (`source/tracing.ts` sets it up), so
+`railway logs --filter "@email:ada@example.com"` finds every line about
+someone, `@submitted.phone:…` one inside a field, and
+`@error.code:23505` an error by its code. In a dev server and the tests,
+`console` prints as it always does.
+
+- **In the server's logs only.** Never copy why something failed, and whom
+  it was about, from there into what a route answers, the browser's
+  console, or another service, analytics among them: people who can't read
+  the database read those. An app
+  that sends its logs or traces somewhere besides Railway sends these
+  details there too, so that's the owner's to decide first.
+- **They stay until the logs run out**, even once the person is deleted. A
+  log can't be cleaned one person at a time, so deleting someone takes
+  them out of the database at once and out of the logs and the traces only
+  as Railway drops them: after 7 days on its Hobby plan and 30 on Pro. An
+  app that tells people how long it keeps their details counts that.
+- **Not a copy of what's kept elsewhere**: a call to an AI model that
+  fails logs its own ID, what it was for and its error, where the app
+  keeps the whole of what was asked and answered.
 
 **Traces go to Railway's Traces page** while tracing is on for the service
 (`tracing` in `.railway/railway.ts`, a preview behind the account's Tracing
@@ -1161,30 +1244,29 @@ and most of a trace needs nothing from the code that runs in it:
   has that ID. A runner a minute or more apart traces each turn, as
   `runner <name>` (`backend/workflows/runners.ts`).
 - **What's logged while a span runs is kept on it**, as an event named for
-  the message with the rest beside it, and the log line ends with
-  `{ trace_id }`, so a log line leads to its trace and a trace has its own
+  the message with the rest beside it, and the log line has the trace's ID
+  as `trace_id`, so a log line leads to its trace and a trace has its own
   logs. An error logged marks the span `app.error_logged`.
+- **Who a request is about is on its span**: whoever's logged in, as
+  `app.user_id` and `app.user_email`, and what its route gives `about`, like
+  `app.contact_id` (`describeSpan`, `utilities/tracing.ts`).
 - **A route that throws** marks its span failed, with the error and its
   stack (`recordError`, which `backend/failures.ts` calls).
 
 For work worth a span of its own inside those, wrap it:
 `await traced("import contacts", () => importContacts(database))`
-(`utilities/tracing.ts`). Never put a secret, or a person's details, in a
-span's name or its attributes: a trace is kept as long as the logs, and
-everyone on the Railway project reads it. A query's span keeps its SQL,
-never its values, and so does a failed query that's logged or marked on
-a span: its statement and Postgres's own words, never what it was sent
-(`withoutValues`, `utilities/tracing.ts`). The query parameters that
-carry a credential or a person's details, like OAuth's `code`, are
-redacted from every URL a span keeps of a request the server answers
-(`REDACTED_QUERY`, `source/tracing.ts`): a new one goes on that list. A
-call out, through `fetch`, is redacted only of signatures, by undici's
-own list, so one that carries a credential in its query needs a
-`requestHook` there.
+(`utilities/tracing.ts`). A span's name is static, as a message is, and what
+varies is an attribute. A span carries people's details and no secrets, as
+a log does ("People's details yes, secrets no", above): the addresses a
+request came in on and called out to keep their queries, someone's email
+or what they searched for among them, less the secrets, which every span
+loses as it ends (`scrubSpan`, `utilities/logs/console.ts`). A query's span
+keeps its SQL, not its values, which would be a copy of the database; one
+that failed says them.
 
 **Reading production's**, as an agent: the Railway MCP's `list-traces`,
 which filters with Railway's log syntax (`@status:error`,
-`@http.route:/api/workflows/runs/:id`, `@duration:>500`, `@app.error_logged:true`,
+`@app.user_email:ada@example.com`, `@http.route:/api/workflows/runs/:id`, `@duration:>500`, `@app.error_logged:true`,
 `@dbos.operation.workflow_id:<id>`), then `get-trace` with a trace's ID, for
 its spans as a tree; `get-tracing-coverage` shows what the app's own spans
 cover; `railway trace list --json` does the same from a shell. A response
@@ -1195,10 +1277,9 @@ sends its spans to a collector of its own.
 
 **What's trying to reach the app and can't is in the logs**, so look there
 first when a webhook "never arrives", a link is said to be broken, or a
-page fails for someone (`source/backend/misses/`). Each is one line, its
-facts as JSON beside the message: method, host, path, user agent,
-referrer, body type and size, and the names of any signature headers,
-never a query string or a header's value.
+page fails for someone (`source/backend/misses/`). Each is one line: method,
+host, path, query, IP address, user agent, referrer, body type and size,
+and the names of any signature headers (`signed_with`), never their values.
 
 - **`A request missed that looks meant for the app`**, a warning: nothing
   answers it, and it carries a webhook's signature header, sends JSON, is

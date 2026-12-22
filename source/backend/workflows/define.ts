@@ -1,4 +1,4 @@
-import { DBOS, type StepConfig } from "@dbos-inc/dbos-sdk"
+import { DBOS, Error as DBOSErrors, type StepConfig } from "@dbos-inc/dbos-sdk"
 import { z } from "zod"
 import type { Database } from "@/database"
 import type { Storage } from "@/database/storage"
@@ -153,7 +153,8 @@ export function defineWorkflow<Input, Output>(definition: {
         if (!parsed.success) {
             console.error("A workflow's input doesn't fit it", {
                 workflow: name,
-                id: DBOS.workflowID,
+                run_id: DBOS.workflowID,
+                input: stored,
                 issues: parsed.error.issues
             })
             throw new Error(`The ${name} workflow's input doesn't fit it`)
@@ -214,7 +215,9 @@ export function register(workflow: Workflow) {
 }
 
 // A run of a workflow, as DBOS starts it, with what this process runs
-// workflows with
+// workflows with. One that throws is logged with what it was started with,
+// and so is each try of a step that does, so whoever a run was about can
+// be found by what's in its input
 async function runBody(workflow: Workflow, input: unknown) {
     const { bodies, dependencies } = workflowsProcess()
     const body = bodies.get(workflow.name)
@@ -223,10 +226,44 @@ async function runBody(workflow: Workflow, input: unknown) {
     } else if (dependencies === null) {
         throw new Error("A workflow ran before the workflows started")
     } else {
-        return await body(input, {
-            database: dependencies.database,
-            storage: dependencies.storage,
-            step: (name, callback) => DBOS.runStep(callback, { ...STEP, name })
+        const run = { workflow: workflow.name, run_id: DBOS.workflowID, input }
+        try {
+            return await body(input, {
+                database: dependencies.database,
+                storage: dependencies.storage,
+                step: (name, callback) =>
+                    DBOS.runStep(
+                        () => tried(callback, { ...run, step: name }),
+                        {
+                            ...STEP,
+                            name
+                        }
+                    )
+            })
+        } catch (error) {
+            // One someone canceled hasn't failed
+            if (!(error instanceof DBOSErrors.DBOSWorkflowCancelledError)) {
+                console.error("A workflow's run threw", { ...run, error })
+            }
+            throw error
+        }
+    }
+}
+
+// One try of a step, logged if it throws, with which try it was
+async function tried<Result>(
+    callback: () => Promise<Result>,
+    step: Record<string, unknown>
+) {
+    try {
+        return await callback()
+    } catch (error) {
+        console.warn("A workflow's step threw", {
+            ...step,
+            attempt: DBOS.stepStatus?.currentAttempt,
+            attempts: DBOS.stepStatus?.maxAttempts,
+            error
         })
+        throw error
     }
 }

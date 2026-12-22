@@ -60,7 +60,8 @@ export async function agentUser(
     // no one's rather than a reader's
     if (scopes.length === 0) {
         console.warn("Agent token with no scope the app knows", {
-            connection_id
+            connection_id,
+            user_id
         })
         return undefined
     }
@@ -76,7 +77,9 @@ export async function agentUser(
     const listed = row === undefined ? undefined : listedAs(access, row)
     if (listed === undefined || row === undefined) {
         console.warn("Agent token for someone not on the team", {
-            connection_id
+            connection_id,
+            user_id,
+            user_email: row?.email
         })
         return undefined
     } else {

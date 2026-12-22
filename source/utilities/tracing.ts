@@ -6,9 +6,9 @@ import {
     trace
 } from "@opentelemetry/api"
 import { ATTR_HTTP_ROUTE } from "@opentelemetry/semantic-conventions"
-import { DrizzleQueryError } from "drizzle-orm/errors"
 import type { Context, MiddlewareHandler } from "hono"
 import { routePath } from "hono/route"
+import { explained } from "./logs/errors"
 
 /**
  * What the server's traces can't know on their own, which the app tells
@@ -117,6 +117,28 @@ export const traceRoutes: MiddlewareHandler = async (hono, next) => {
     }
 }
 
+// The longest a value is on a span: one's searched by, not read
+const LONGEST_ATTRIBUTE = 200
+
+/**
+ * Puts what a request is about on the running span, each fact as
+ * `app.<name>`, so Railway's Traces page finds every request of someone's
+ * by their email or their ID: `@app.email`, `@app.user_id`. A fact that's
+ * long, or isn't one value, is only in the logs.
+ */
+export function describeSpan(facts: Record<string, unknown>) {
+    const span = trace.getActiveSpan()
+    for (const [name, value] of Object.entries(facts)) {
+        if (
+            typeof value === "number" ||
+            typeof value === "boolean" ||
+            (typeof value === "string" && value.length <= LONGEST_ATTRIBUTE)
+        ) {
+            span?.setAttribute(`app.${name}`, value)
+        }
+    }
+}
+
 /**
  * Marks the running span failed, with the error and its stack, which
  * Railway's Traces page finds with `@status:error`: for a route that threw
@@ -126,40 +148,16 @@ export const traceRoutes: MiddlewareHandler = async (hono, next) => {
 export function recordError(error: unknown) {
     const span = trace.getActiveSpan()
     if (span !== undefined) {
-        markFailed(span, withoutValues(error))
+        markFailed(span, error)
     }
 }
 
-/**
- * An error as it's safe to log or keep: a failed query (Drizzle's
- * `DrizzleQueryError`, whose message and `params` hold every value the
- * query was sent, like an email address or a webhook's body) becomes its
- * statement and what Postgres said, with its code; anything else is
- * itself.
- */
-export function withoutValues(error: unknown): unknown {
-    if (!(error instanceof DrizzleQueryError)) {
-        return error
-    }
-    const cause = error.cause
-    const said = cause instanceof Error ? cause.message : "The query failed"
-    const kept = new Error(`Failed query: ${error.query}\n${said}`)
-    kept.name = "DrizzleQueryError"
-    if (cause instanceof Error && "code" in cause) {
-        Object.assign(kept, { code: cause.code })
-    }
-    kept.stack = `${kept.name}: ${kept.message}`
-    return kept
-}
-
+// With what a failed query was sent, and Postgres's own words, and without
+// its secrets (./logs/errors.ts)
 function markFailed(span: Span, error: unknown) {
-    if (error instanceof Error) {
-        span.recordException(error)
-        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message })
-    } else {
-        span.recordException(String(error))
-        span.setStatus({ code: SpanStatusCode.ERROR, message: String(error) })
-    }
+    const kept = explained(error)
+    span.recordException(kept)
+    span.setStatus({ code: SpanStatusCode.ERROR, message: kept.message })
 }
 
 /**

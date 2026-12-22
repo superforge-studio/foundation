@@ -162,7 +162,9 @@ export async function apiTokenUser(
     const listed = listedAs(access, found.user)
     if (listed === undefined) {
         console.warn("API token for someone not on the team", {
-            api_token_id: found.id
+            api_token_id: found.id,
+            user_id: found.user.id,
+            user_email: found.user.email
         })
         return undefined
     } else {

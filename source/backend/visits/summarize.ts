@@ -127,7 +127,10 @@ export async function judgeVisitsAgain(database: Database, visitor_id: string) {
             )
         })
     } catch (error) {
-        console.error("A visitor's visits weren't judged again", { error })
+        console.error("A visitor's visits weren't judged again", {
+            visitor_id,
+            error
+        })
     }
 }
 

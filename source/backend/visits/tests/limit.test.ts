@@ -62,6 +62,7 @@ test("a batch counts as its events, or its kilobytes when that's more", () => {
 
 test("a network past what a day allows is refused with when to try again, nothing of it is kept, and it's logged once", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const refusals = vi.spyOn(console, "info").mockImplementation(() => {})
     const api = await testApi()
     await api.database.insert(rate_limits).values({
         bucket: "visits",
@@ -89,8 +90,9 @@ test("a network past what a day allows is refused with when to try again, nothin
     // Logged as it went past, not again with each batch after
     expect((await post(api, OFFICE)).status).toBe(429)
     expect(warn.mock.calls.filter(([message]) => message === WARNING)).toEqual([
-        [WARNING, { retry_after: expect.any(Number) }]
+        [WARNING, { ip: OFFICE, events: 1, retry_after: expect.any(Number) }]
     ])
+    expect(refusals).not.toHaveBeenCalled()
 
     // Another network counts on its own
     expect((await post(api, "198.51.100.7")).status).toBe(200)

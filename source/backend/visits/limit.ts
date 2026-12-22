@@ -29,7 +29,7 @@ export function batchCost(events: PageEvent[]) {
  * (`networkKey`, as login counts it: an IPv4 address, an IPv6 one's /64),
  * and refuses it past PAGE_EVENTS_A_DAY, with how many seconds until the
  * network's day ends. The batch that first takes a network past it is
- * logged, without who sent it.
+ * logged, with whose network it is, and the rest of its day's aren't.
  */
 export async function countPageEvents(
     database: Database,
@@ -49,7 +49,11 @@ export async function countPageEvents(
         // The batch that took it past: logged once for the network's day
         console.warn(
             "A network sent more page events than a day allows, so the rest of its day's are refused",
-            { retry_after: counted.error.retry_after }
+            {
+                ip,
+                events: events.length,
+                retry_after: counted.error.retry_after
+            }
         )
         return { ok: false, error: { retry_after: counted.error.retry_after } }
     } else {

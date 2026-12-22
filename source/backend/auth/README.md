@@ -78,8 +78,8 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    can't mark them is logged, never a login refused.
 7. **The cookie.** `setSessionCookie`, then `OTHERS.logOut` for the token
    the browser held before, in case it was someone else's. `Logged in` is
-   logged with the user's ID and how (`with`: `code` or `link`), and the
-   answer is the user, with the names and role the list gives them, and
+   logged with who they are, from where and how (`with`: `code` or `link`),
+   never with the code or the token, and the answer is the user, with the names and role the list gives them, and
    what that role may do in each area.
 
 ### What each refusal is

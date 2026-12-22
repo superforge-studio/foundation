@@ -78,8 +78,9 @@ What's kept of whoever sent a batch:
   them.
   That's this database. Railway's logs and traces are another place:
   each request's span carries the address it came from and its
-  `User-Agent`, a visit's among them, whatever the site remembers, for
-  as long as Railway keeps them (`source/tracing.ts`).
+  `User-Agent`, a visit's among them, whatever the site remembers, and so
+  does the log of a batch that's refused, with the batch, for as long as
+  Railway keeps them (workbench/writing-code.md, "Logging and tracing").
 - **Nothing of a bot**, by its `User-Agent` (`isbot`), or of a browser that
   sends none: the batch is answered and dropped.
 - **Whether it's the team's**: a visit is `team` when it's one of the
@@ -134,7 +135,7 @@ counts one: an IPv4 address, or an IPv6 address's /64.
 | Not counted            | The team, logged in, and a bot, whose batch is dropped anyway            |
 | Counted                | A team's browser logged out, whose cookie anyone could set               |
 | Past it                | 429 `too-many`, with `Retry-After` and `retry_after`; nothing of it kept |
-| Logged                 | Once, as a network goes past, with nothing of who it is                  |
+| Logged                 | Once, as a network goes past, with its IP address                        |
 
 A visit is a few dozen events, so a day is hundreds of visits from one
 address, a café's or an office's, and the team, who use the site most,

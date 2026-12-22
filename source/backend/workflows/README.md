@@ -357,6 +357,13 @@ started it, since a queue runs it later; that request's span has the log
 of the start, with the id (workbench/writing-code.md, "Logging and
 tracing").
 
+**What fails is logged with what the run was started with**: each try of a
+step that throws (`A workflow's step threw`, with `workflow`, `run_id`,
+`step`, `attempt` and `input`), and the run once it gives up (`A workflow's
+run threw`). So a run about someone is found by what's in its input, like
+`@input.contact_id:<id>`, and a feature's own steps log only what they skip
+or decide.
+
 ## The sample
 
 **`tell-team-of-new-member`** (`backend/users/workflows.ts`) is the

@@ -287,7 +287,8 @@ function describeError(error: unknown): string {
 }
 
 // A failed query's message without the values it was sent, which Drizzle
-// puts after `params:` (utilities/tracing.ts, `withoutValues`)
+// puts after `params:`. This is answered to people, whoever may read the
+// runs: the values are in the server's logs, with the run's ID
 function withoutParams(message: string) {
     return message.startsWith("Failed query:")
         ? message.replace(/\nparams: [\s\S]*$/, "")

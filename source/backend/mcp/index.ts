@@ -138,7 +138,8 @@ export function mcpWith(api: Api) {
                 base,
                 authorization ?? "",
                 answered.permissions,
-                answered.scopes
+                answered.scopes,
+                answered.user
             )
             const transport = new WebStandardStreamableHTTPServerTransport({
                 sessionIdGenerator: undefined,
@@ -159,7 +160,7 @@ export function mcpWith(api: Api) {
 // What /api/auth/session answers, of what the MCP needs: who's logged in,
 // and what they may do in each area
 const logged_in_session = z.object({
-    user: z.object({ id: z.string() }).nullable(),
+    user: z.object({ id: z.string(), email: z.string() }).nullable(),
     permissions: z.record(z.enum(AREA_NAMES), z.enum(LEVELS)).nullable(),
     scopes: z.array(z.enum(AGENT_SCOPES)).nullable()
 })
@@ -171,7 +172,8 @@ function registerTools(
     base: string,
     authorization: string,
     permissions: Permissions,
-    scopes: readonly AgentScope[]
+    scopes: readonly AgentScope[],
+    user: z.infer<typeof logged_in_session>["user"]
 ) {
     server.registerTool(
         "list_routes",
@@ -300,10 +302,16 @@ function registerTools(
                 body: body === undefined ? undefined : JSON.stringify(body)
             })
             const answered = await response.text()
+            // What it asked, and as whom. A call the API refuses is logged
+            // there, with why and the body it was sent, and what a call was
+            // answered never is: one answers a login link (users/routes.ts)
             console.info("Claude called the API", {
                 method,
                 path,
-                status: response.status
+                query,
+                status: response.status,
+                user_id: user?.id,
+                user_email: user?.email
             })
             return {
                 ...text(`${response.status}\n\n${answered}`),

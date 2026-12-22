@@ -91,10 +91,13 @@ export const sendWebPush: PushSender = async (target, message, keys) => {
             console.warn("A notification wasn't sent", {
                 push_service: pushService(endpoint),
                 status,
-                error:
+                // What the push service said, or why it wasn't reached:
+                // never the error's own `endpoint`
+                answer:
                     error instanceof webpush.WebPushError
                         ? error.body
-                        : String(error)
+                        : String(error),
+                ...message
             })
             return { ok: false, error: "failed" }
         }

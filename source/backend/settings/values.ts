@@ -117,6 +117,7 @@ export class LiveValues {
                     {
                         key: change.key,
                         change_id: change.id,
+                        value: change.value,
                         problem: read.error
                     }
                 )
