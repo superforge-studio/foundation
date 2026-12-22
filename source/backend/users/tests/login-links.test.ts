@@ -385,7 +385,7 @@ describe("made by Claude or an API token", () => {
             expect(api_failure.parse(await response.json()).error).toEqual({
                 reason: "email-login-needed",
                 message:
-                    "You're logged in with a link Claude or an API token made. Log out and log in with your email to do this."
+                    "You're logged in with a link a connected app or an API token made. Log out and log in with your email to do this."
             })
         }
 

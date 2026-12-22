@@ -197,8 +197,8 @@ item can navigate or run a mutation. It answers `groups` and `searches`
 - **Your account**, `/admin/account` (`routes/admin/account.tsx`,
   `account.tsx`), everyone's own: who they're listed as, what their role
   lets them do, the browsers they're logged in on, notifications in this
-  browser (`notifications.tsx`, `frontend/notifications/`), where they've
-  let Claude in (`connections.tsx`) and their API tokens (`api-tokens.tsx`).
+  browser (`notifications.tsx`, `frontend/notifications/`), the apps
+  they've let in (`connections.tsx`) and their API tokens (`api-tokens.tsx`).
   The admin asks once on each device to turn notifications on, when the
   app's settings say to (`notifications-prompt.tsx`).
 

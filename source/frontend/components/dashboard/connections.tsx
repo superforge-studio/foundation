@@ -11,10 +11,10 @@ import { useNow } from "./marks"
 import { textButton } from "./shell"
 import { moment, since } from "./words"
 
-// Where one of the business's own has let Claude in to the app's MCP, on
-// their account page, with disconnecting each (backend/agents/). Claude
-// connects from its own side, and they allow it on the app's Allow page,
-// so there's nothing to set up here.
+// The apps, like Claude, that one of the business's own has let in to the
+// app's MCP, on their account page, with disconnecting each
+// (backend/agents/). An app connects from its own side, and they allow it on
+// the Allow page, so there's nothing to set up here.
 
 export function Connections() {
     const now = useNow()
@@ -24,8 +24,8 @@ export function Connections() {
 
     return (
         <Section
-            title="Claude"
-            note="Where you've let Claude in to work here as you. Ask Claude to connect to this app, and it brings you here to allow it."
+            title="Connected apps"
+            note="The apps you've let in to work here as you, like Claude. Connect one from its own side, and it brings you here to allow it."
         >
             {connections.isPending ? (
                 <Skeleton className="h-16" />
@@ -34,7 +34,7 @@ export function Connections() {
                     Your connections didn't load. Try again in a moment.
                 </p>
             ) : list.length === 0 ? (
-                <EmptyCard>Claude isn't connected yet.</EmptyCard>
+                <EmptyCard>No app is connected yet.</EmptyCard>
             ) : (
                 <ul className={cn(card, "flex flex-col divide-y")}>
                     {list.map((connection) => (

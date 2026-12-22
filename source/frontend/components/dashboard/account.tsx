@@ -25,7 +25,7 @@ import { describeBrowser, isHandheld, moment, ROLE_NAMES, since } from "./words"
 // sidebar's foot opens: who they're listed as, with nothing to change
 // here, what their role lets them do, the browsers they're logged in on,
 // with logging out of the others, notifications in this browser
-// (notifications.tsx), where they've let Claude in (connections.tsx), and
+// (notifications.tsx), the apps they've let in (connections.tsx), and
 // their API tokens (api-tokens.tsx).
 
 export function AccountPanel({
@@ -162,7 +162,7 @@ function WhatYouCanDo({
     return (
         <Section
             title="What you can do"
-            note={`You're ${user.role === "owner" ? "an" : "a"} ${ROLE_NAMES[user.role].toLowerCase()}. Claude and your API tokens can do no more than this, and only as much as you let them.`}
+            note={`You're ${user.role === "owner" ? "an" : "a"} ${ROLE_NAMES[user.role].toLowerCase()}. The apps you connect and your API tokens can do no more than this, and only as much as you let them.`}
         >
             <AreaLevels permissions={permissions} />
         </Section>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import {
@@ -17,22 +17,23 @@ import { useSession } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
 import type { AgentScope } from "@/utilities/schemas/agents"
 
+// The tab's title until the page knows which app is asking
+const TITLE = "Connect an app"
+
 /**
- * The Allow page: where Claude, connecting to the app's MCP, sends someone
- * on the business's team to let it in (backend/agents/). It shows what
- * Claude asked for, and sends the browser back to Claude once they allow
- * or decline it. Drawn in the browser, never prerendered (vite.config.ts
- * leaves /connect out), since it's someone's own request. Logged out, it
- * logs them in here, by the code the email holds, so they never leave
- * the window Claude opened.
+ * The Allow page: where Claude, or another app connecting to the app's MCP,
+ * sends someone on the business's team to let it in (backend/agents/). It
+ * shows what the app asked for, and sends the browser back to it once they
+ * allow or decline it. It names the app once the API has said which it is,
+ * and until then, as before they're logged in, says only "the app". Drawn
+ * in the browser, never prerendered (vite.config.ts leaves /connect out),
+ * since it's someone's own request. Logged out, it logs them in here, by
+ * the code the email holds, so they never leave the window the app opened.
  */
 export const Route = createFileRoute("/connect/$request_id")({
     ssr: false,
     head: () => ({
-        meta: [
-            { title: "Connect Claude" },
-            { name: "robots", content: "noindex" }
-        ]
+        meta: [{ title: TITLE }, { name: "robots", content: "noindex" }]
     }),
     component: Connect
 })
@@ -46,8 +47,8 @@ function Connect() {
         return (
             <Frame>
                 <Heading
-                    title="Log in to connect Claude"
-                    lead="Enter your email, then type the code we send you here. Stay on this page: Claude is waiting on it."
+                    title="Log in to connect an app"
+                    lead="Enter your email, then type the code we send you here. Stay on this page: the app is waiting on it."
                 />
                 <LoginForm />
             </Frame>
@@ -68,6 +69,9 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
     const back = (redirect_to: string) => window.location.assign(redirect_to)
     const pending = allow.isPending || deny.isPending || allow.isSuccess
     const failed = allow.error ?? deny.error
+    // Kept when the request runs out while the page is open
+    const name = request.data?.client_name
+    useTitle(name === undefined ? TITLE : `Connect ${name}`)
 
     if (request.isPending) {
         return (
@@ -77,14 +81,14 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
             />
         )
     } else if (needsEmailLogin(request.error)) {
-        // Logged in with a link Claude or an API token made, which can't
-        // let Claude in: logging out brings the login back to this page
+        // Logged in with a link a connected app or an API token made, which
+        // can't let an app in: logging out brings the login back to this page
         return (
             <>
                 <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight">
                     Log in with your email first
                 </h1>
-                <EmailLoginNeeded to="let Claude in" />
+                <EmailLoginNeeded to="let the app in" />
             </>
         )
     } else if (request.isError) {
@@ -94,7 +98,7 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
                 title={gone ? "This request has run out" : "That didn't load"}
                 lead={
                     gone
-                        ? "It was answered already, or waited longer than ten minutes. Ask Claude to connect again."
+                        ? `It was answered already, or waited longer than ten minutes. Go back to ${name ?? "the app"} and connect again.`
                         : "Try again in a minute."
                 }
             />
@@ -150,6 +154,21 @@ function Request({ request_id, email }: { request_id: string; email: string }) {
             )}
         </>
     )
+}
+
+/**
+ * The tab's title while this is shown. It goes back to the page's own after,
+ * as when they log out here, unless another page has set its own by then.
+ */
+function useTitle(title: string) {
+    useEffect(() => {
+        document.title = title
+        return () => {
+            if (document.title === title) {
+                document.title = TITLE
+            }
+        }
+    }, [title])
 }
 
 function Heading({ title, lead }: { title: string; lead: string }) {
