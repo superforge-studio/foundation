@@ -103,7 +103,11 @@ const collector = createHttpServer((request, response) => {
 try {
     // Before anything runs, what the build reads too early as it loads
     const early = earlyReads(SERVER_BUILD)
-    problems.push(...early)
+    for (const each of early) {
+        problems.push(
+            `${each}: workbench/commit-and-deploy.md, "When the build reads a value too early"`
+        )
+    }
     if (early.length === 0) {
         console.info("  ✓ the build sets every value before it's read")
     }
