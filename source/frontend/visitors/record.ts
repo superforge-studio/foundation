@@ -1,4 +1,5 @@
 import { MINUTE, SECOND } from "@/utilities/primitives/durations"
+import { uuid } from "@/utilities/primitives/uuid"
 import {
     type EventProperties,
     event_name,
@@ -192,10 +193,17 @@ export function recorder({
     let answers_on_the_way = 0
     const listeners = new Set<() => void>()
 
-    // An event about the page now
+    // An event about the page now, with the ID it keeps however often it's
+    // sent, so the server keeps it once
     function add(name: string, properties: EventProperties) {
         queue = queued(queue, [
-            { name, at: now(), path: page?.path ?? "/", properties }
+            {
+                id: uuid(),
+                name,
+                at: now(),
+                path: page?.path ?? "/",
+                properties
+            }
         ])
         schedule(SEND_EVERY)
     }
@@ -396,7 +404,10 @@ export function recorder({
     // What a batch's answer means for it: sent, with whether to ask the
     // visitor unless they've answered since it went; refused and dropped
     // (a 4xx, which sending again won't change); or kept for another try
-    // (no answer, or a 5xx, while the app's server is down or deploying)
+    // (no answer, or a 5xx, while the app's server is down or deploying).
+    // The server may have kept a batch whose answer never came, like one
+    // sent as the visitor moved to another page: it knows each event by its
+    // ID
     function settle(batch: PageEvent[], sent: Sent, answers_then: number) {
         if (sent !== null && sent.status >= 200 && sent.status < 300) {
             failures = 0

@@ -99,6 +99,14 @@ them: what hasn't gone when the page closes is lost. The server keeps a
 batch whole or not at all, so one it couldn't keep, like while its
 database is down, comes back as a 5xx and is sent again.
 
+**Each event has an ID, and is kept once.** A batch whose answer never came
+may have been kept all the same: a visitor who moves to another page while
+one is on its way cancels it, and it goes again as the page hides. So each
+event gets a random UUID as it happens (`utilities/primitives/uuid.ts`), the
+same each time it's sent, and the server drops one it has
+(`backend/visits/README.md`, "Sent twice, kept once"). It's in the page's
+memory only, and says nothing of the browser.
+
 ### How long a page is read: `active_ms`
 
 `visible_ms` counts a tab left open in front of someone who's gone.

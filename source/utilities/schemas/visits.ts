@@ -17,9 +17,13 @@ const browser_time = z.number().int().nonnegative().max(8.64e15)
 
 /**
  * An event as a page sends it: `at` in milliseconds by the browser's
- * clock, and nothing of who the visitor is, which the server adds.
+ * clock, and nothing of who the visitor is, which the server adds. Its `id`
+ * is random, made as it happens and the same each time it's sent, so one
+ * sent twice is kept once: it says nothing of the browser. A page opened
+ * before events had one sends none.
  */
 export const page_event = z.object({
+    id: z.uuid().toLowerCase().optional(),
     name: event_name,
     at: browser_time,
     path: page_path,

@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { Button, buttonVariants } from "@/frontend/components/primitives/button"
@@ -8,9 +8,18 @@ import {
     TeamCause,
     whatWentWrong
 } from "@/frontend/components/site/login-form"
-import { logOut, useSession, verifyLogin } from "@/frontend/queries/auth"
+import {
+    logOut,
+    sessionQuery,
+    useSession,
+    verifyLogin
+} from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
-import { LOGIN_LANDING, ownPath } from "@/utilities/schemas/auth"
+import {
+    LOGIN_LANDING,
+    landingAfterFailedLink,
+    ownPath
+} from "@/utilities/schemas/auth"
 
 export const Route = createFileRoute("/login")({
     head: () => ({
@@ -40,12 +49,16 @@ function LoginPage() {
     const link = useMutation(verifyLogin)
     const leave = useMutation(logOut)
     const navigate = useNavigate()
+    const queries = useQueryClient()
     // A link's token, waiting for the visitor to finish logging in with
     // it, and the page of the app's own it says to land on, if it says one
     const [waiting, setWaiting] = useState<{
         token: string
         to: string | null
     } | null>(null)
+    // The page a link that failed says to land on, which the code lands on
+    // in its place
+    const [failed_to, setFailedTo] = useState<string | null>(null)
 
     // Takes the link's token, as the page loads and when a link is opened in
     // a tab that's already here
@@ -64,6 +77,7 @@ function LoginPage() {
             // bookmarked by mistake
             window.history.replaceState(null, "", window.location.pathname)
             link.reset()
+            setFailedTo(null)
             setWaiting({ token, to })
         }
         take()
@@ -87,10 +101,45 @@ function LoginPage() {
                         void navigate({ href: landing, replace: true })
                     }
                 },
-                onError: () => setWaiting(null)
+                onError: (error) => void linkFailed(error, to)
             }
         )
     }
+
+    // The link didn't log them in. Someone who's logged in here already and
+    // opened a used link goes where it goes, as who they are; anyone else
+    // is told what went wrong
+    async function linkFailed(error: Error, to: string | null) {
+        const { reason } = failureOf(error)
+        const session =
+            reason === "no-link"
+                ? await queries.fetchQuery(sessionQuery).catch(() => null)
+                : null
+        const landing = landingAfterFailedLink({
+            reason,
+            logged_in: session !== null && session.user !== null,
+            to,
+            home: LOGIN_LANDING
+        })
+        if (landing === null) {
+            setFailedTo(to)
+            setWaiting(null)
+        } else {
+            void navigate({ href: landing, replace: true })
+        }
+    }
+
+    // The code logged someone in: on to the page of the link that failed
+    // before it, if it named one, or here, drawn as logged in
+    function codeLoggedIn() {
+        if (failed_to !== null) {
+            void navigate({ href: failed_to, replace: true })
+        }
+    }
+
+    // From the press until the link has logged them in, or they're told why
+    // it didn't
+    const finishing = link.status !== "idle"
 
     const problem =
         link.error !== null
@@ -117,13 +166,11 @@ function LoginPage() {
                             </p>
                         </div>
                         <Button
-                            disabled={link.isPending || link.isSuccess}
+                            disabled={finishing}
                             onClick={() => finish(waiting)}
                             className="h-10 w-fit px-4"
                         >
-                            {link.isPending || link.isSuccess
-                                ? "Logging in…"
-                                : "Finish logging in"}
+                            {finishing ? "Logging in…" : "Finish logging in"}
                         </Button>
                     </>
                 ) : session.status === "logged-in" ? (
@@ -175,7 +222,7 @@ function LoginPage() {
                                 </>
                             )}
                         </div>
-                        <LoginForm />
+                        <LoginForm onLoggedIn={codeLoggedIn} />
                     </>
                 )}
             </section>

@@ -99,6 +99,26 @@ future. One more than a week old isn't kept.
 that's down fails it (500), and the page sends it again
 (`frontend/visitors/README.md`).
 
+### Sent twice, kept once
+
+A page sends a batch again when its answer never came, though it may have
+been kept: a visitor moving to another page mid-send is enough. Each event
+comes with an ID of its own (`id`), which its row is kept under, and one
+kept already is dropped before anything is worked out, so it never counts
+twice or starts a visit, however late it comes. An event with no ID, from a
+page opened before events had one, can't be told, and is kept.
+
+A browser on its first page has no `visitor` cookie until an answer sets
+it, so the two copies of a first batch come as two visitors. The second is
+kept under the first's, and its answer sets the cookie to that, or the
+visitor's landing page, and the ad they came from, would stay with someone
+who's never seen again (`firstCopysVisitor`, `record.ts`). That's by the
+batch's own events, kept in the last half hour, for a browser that sent no
+cookie, and only when the site remembers visitors.
+
+What was kept twice before events had IDs stays: nothing marks a repeated
+`view` or click as one.
+
 ## How much one network may send
 
 `/api/visits` is the one route anyone may write through, so each batch is

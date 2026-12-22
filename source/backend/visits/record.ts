@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Database } from "@/database"
 import { analytics_events, analytics_visits } from "@/database/schema"
@@ -48,6 +48,10 @@ export const OLDEST_PAGE_EVENT = 7 * DAY
 // (the workflows' gate is 1689, backend/workflows/engine.ts)
 const VISITOR_LOCK = 1690
 
+// The first key of the lock that keeps one batch sent twice in turn, with
+// its first event's ID as the second
+const BATCH_LOCK = 1691
+
 /**
  * One visitor's page events, as their page sent them to /api/visits, with
  * who the server says they are.
@@ -61,6 +65,11 @@ export type PageVisit = {
          * set: null when it never would, in `never` mode
          */
         id: string | null
+        /**
+         * Whether `id` is new, made for this batch, since the browser sent
+         * no `visitor` cookie
+         */
+        id_is_new?: boolean
         /** What they answered the banner */
         consent: Consent
         /**
@@ -107,6 +116,12 @@ export type PageVisit = {
  * starts. A bot's events are answered and dropped, and so are events more
  * than a week old, and a page's `leave` that comes long after the visit that
  * opened the page, when there's no such visit (late.ts).
+ *
+ * An event is kept once, by its ID, however often a page sends it: a page
+ * sends a batch again when its answer never came, though it may have been
+ * kept. `visitor_id` in the answer is the remembered visitor's, which their
+ * cookie holds: the ID given, or, for a first batch sent again before any
+ * answer set the cookie, the one its first copy was kept under.
  */
 export async function recordVisit(
     {
@@ -121,7 +136,13 @@ export async function recordVisit(
         visitor
     })
     if (browser === null) {
-        return { kept: 0, remembered: false, ask: false, team: false }
+        return {
+            kept: 0,
+            remembered: false,
+            visitor_id: null,
+            ask: false,
+            team: false
+        }
     }
     // Whether one of the team sent it, logged in now or on this browser
     // before, remembered or not: it says only that, never who, so it's
@@ -151,10 +172,15 @@ export async function recordVisit(
                 one.occurred_at.getTime() - other.occurred_at.getTime()
         )
     if (timed.length === 0) {
-        return { kept: 0, ...answer, team: team_now }
+        return {
+            kept: 0,
+            ...answer,
+            visitor_id: remembered_id,
+            team: team_now
+        }
     }
 
-    const visitor_id =
+    const given_id =
         remembered_id ??
         (await anonymousVisitor(storage, {
             ip: visitor.ip,
@@ -165,7 +191,13 @@ export async function recordVisit(
     const user_id = remembered_id === null ? null : visitor.user_id
     const ip_address = remembered_id === null ? null : addressToKeep(visitor.ip)
 
-    const { team, kept } = await database.transaction(async (transaction) => {
+    const kept_as = await database.transaction(async (transaction) => {
+        // A browser with no cookie yet that sends its first batch twice is
+        // one visitor, though each copy came with an ID of its own
+        const visitor_id =
+            remembered_id !== null && visitor.id_is_new === true
+                ? await firstCopysVisitor(transaction, events, given_id)
+                : given_id
         // One visitor's batches in turn, so two that arrive together, like
         // two tabs', join one visit rather than each starting its own
         await lockVisitor(transaction, visitor_id)
@@ -173,6 +205,10 @@ export async function recordVisit(
         // this ID, like a browser that logged in before its cookie was
         // set: the visitor is one of the team's browsers
         const team = team_now || (await wasTeams(transaction, visitor_id))
+
+        // What's kept already is dropped here, before anything is worked out
+        // from it, so a batch sent again an hour later never starts a visit
+        const fresh = await notKept(transaction, timed)
 
         // Their latest visit, which the first of these events joins when
         // the two are 30 minutes apart or less, and it holds fewer events
@@ -207,7 +243,7 @@ export async function recordVisit(
             visits.set(latest.id, { ended, held })
             current = { id: latest.id, at: ended }
         }
-        for (const event of timed) {
+        for (const event of fresh) {
             const at = event.occurred_at.getTime()
             const visit = current === null ? undefined : visits.get(current.id)
             let visit_id: string
@@ -252,6 +288,7 @@ export async function recordVisit(
                 started.push({ id: visit_id, at: event.occurred_at })
             }
             rows.push({
+                id: event.id ?? randomUUID(),
                 source: "browser",
                 name: event.name,
                 visit_id,
@@ -307,15 +344,117 @@ export async function recordVisit(
         if (team) {
             await markTeamVisits(transaction, visitor_id)
         }
-        if (rows.length > 0) {
-            await transaction.insert(analytics_events).values(rows)
-            await summarizeVisits(transaction, [
-                ...new Set(rows.flatMap((row) => row.visit_id ?? []))
-            ])
+        const inserted = await insertOnce(transaction, rows)
+        const joined = new Set(inserted.flatMap((row) => row.visit_id ?? []))
+        // A visit none of whose events were kept, since another visitor sent
+        // them a moment before, never happened
+        const empty = started.filter(({ id }) => !joined.has(id))
+        if (empty.length > 0) {
+            await transaction.delete(analytics_visits).where(
+                inArray(
+                    analytics_visits.id,
+                    empty.map(({ id }) => id)
+                )
+            )
         }
-        return { team, kept: rows.length }
+        if (joined.size > 0) {
+            await summarizeVisits(transaction, [...joined])
+        }
+        return { visitor_id, team, kept: inserted.length }
     })
-    return { kept, ...answer, team }
+    return {
+        kept: kept_as.kept,
+        ...answer,
+        visitor_id: remembered_id === null ? null : kept_as.visitor_id,
+        team: kept_as.team
+    }
+}
+
+// The visitor a first batch belongs to, sent by a browser with no cookie:
+// whoever its first copy was kept under, or `given_id`. A page that's left
+// while its first batch is on its way sends it again, at once, before the
+// first answer could set the cookie, so the two take turns on the batch's
+// first event. Only a remembered visitor's, from the last half hour, and
+// only for the very events the browser itself made.
+async function firstCopysVisitor(
+    database: Database,
+    events: PageEvent[],
+    given_id: string
+) {
+    const ids = events.flatMap((event) => event.id ?? [])
+    const [first] = ids
+    if (first === undefined) {
+        return given_id
+    }
+    await database.execute(
+        sql`select pg_advisory_xact_lock(${BATCH_LOCK}, hashtext(${first}))`
+    )
+    const [copy] = await database
+        .select({ visitor_id: analytics_visits.visitor_id })
+        .from(analytics_events)
+        .innerJoin(
+            analytics_visits,
+            eq(analytics_visits.id, analytics_events.visit_id)
+        )
+        .where(
+            and(
+                inArray(analytics_events.id, ids),
+                eq(analytics_visits.anonymous, false),
+                gte(
+                    analytics_events.occurred_at,
+                    new Date(Date.now() - VISIT_GAP)
+                )
+            )
+        )
+        .limit(1)
+    return copy?.visitor_id ?? given_id
+}
+
+// `events` without those kept already, by their IDs, whoever they were kept
+// under, and without a second of the same ID. One with no ID, from a page
+// opened before events had one, can't be told, so it stays.
+async function notKept<Event extends { id?: string | undefined }>(
+    database: Database,
+    events: Event[]
+) {
+    const ids = events.flatMap((event) => event.id ?? [])
+    if (ids.length === 0) {
+        return events
+    }
+    const kept = await database
+        .select({ id: analytics_events.id })
+        .from(analytics_events)
+        .where(inArray(analytics_events.id, ids))
+    const seen = new Set(kept.map((event) => event.id))
+    return events.filter((event) => {
+        if (event.id === undefined) {
+            return true
+        } else if (seen.has(event.id)) {
+            return false
+        } else {
+            seen.add(event.id)
+            return true
+        }
+    })
+}
+
+// Inserts the events, and answers those it kept: all of them, unless
+// another visitor's batch with the same IDs was kept since `notKept` looked
+async function insertOnce(
+    database: Database,
+    rows: (typeof analytics_events.$inferInsert)[]
+) {
+    if (rows.length === 0) {
+        return []
+    }
+    return await database
+        .insert(analytics_events)
+        .values(rows)
+        .onConflictDoNothing({ target: analytics_events.id })
+        .returning({
+            id: analytics_events.id,
+            visit_id: analytics_events.visit_id
+        })
 }
 
 // The visit that opened the page `event` closes: the one with the latest
