@@ -4,6 +4,7 @@ import type { PageBatch, VisitorConsent } from "@/utilities/schemas/visits"
 import {
     ACTIVE_FOR,
     BURST_GAP,
+    RETURN_AFTER,
     recorder,
     SEND_EVERY,
     type Sent
@@ -600,5 +601,109 @@ test("a page opened from a notification is a view of its own, even of the page a
         title: "Pricing",
         viewport: "390x844",
         opened_from: "push"
+    })
+})
+
+// The names of what was sent, with `returned` where a view says so
+function names(sent: PageBatch["events"]) {
+    return sent.map(({ name, properties }) =>
+        properties.returned === true ? `${name} returned` : name
+    )
+}
+
+test("a page come back to after half an hour is viewed again once the visitor does something", () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    tick(10 * SECOND)
+    visitors.hidden()
+    tick(RETURN_AFTER + MINUTE)
+    visitors.shown()
+    tick(SECOND)
+    // The pointer crossing the page, or the page scrolling itself, isn't it
+    visitors.moved()
+    tick(SECOND)
+    visitors.active()
+    visitors.active()
+    visitors.clicked(BUTTON, LANDING.url)
+    tick(8 * SECOND)
+    visitors.hidden()
+
+    expect(names(sent())).toEqual([
+        "view",
+        "leave",
+        "view returned",
+        "click",
+        "leave"
+    ])
+    // What's of the page, and nothing of where they came from the first time
+    expect(sent()[2]).toMatchObject({
+        path: "/pricing",
+        properties: {
+            title: "Pricing",
+            viewport: "1280x720",
+            returned: true
+        }
+    })
+    expect(sent()[2]?.properties).not.toHaveProperty("referrer")
+    expect(sent()[2]?.properties).not.toHaveProperty("utm_source")
+    // Each leave says only its own stretch
+    expect(sent()[4]?.properties.visible_ms).toBe(10 * SECOND)
+})
+
+test("a page only passed through after half an hour isn't viewed again, however often", () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    visitors.hidden()
+    tick(RETURN_AFTER + MINUTE)
+    visitors.shown()
+    visitors.moved()
+    tick(SECOND)
+    visitors.hidden()
+    expect(names(sent())).toEqual(["view", "leave", "leave"])
+
+    // Passing through didn't bring them back, so doing something soon
+    // after still does
+    tick(10 * MINUTE)
+    visitors.shown()
+    visitors.active()
+    visitors.hidden()
+    expect(names(sent()).slice(3)).toEqual(["view returned", "leave"])
+})
+
+test("a page back within half an hour, or read all along, isn't viewed again", () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    // Read for an hour, with the pointer alone for part of it
+    for (let minute = 0; minute < 60; minute += 10) {
+        tick(10 * MINUTE)
+        if (minute % 20 === 0) {
+            visitors.moved()
+        } else {
+            visitors.active()
+        }
+    }
+    visitors.hidden()
+    tick(RETURN_AFTER)
+    visitors.shown()
+    visitors.active()
+    visitors.hidden()
+    expect(names(sent())).toEqual(["view", "leave", "leave"])
+})
+
+test("a page left showing for an hour with nobody there is left, then viewed again, as they return", () => {
+    const { visitors, sent, tick } = setup()
+    visitors.begin(LANDING)
+    tick(MINUTE)
+    visitors.active()
+    tick(60 * MINUTE)
+    visitors.active()
+    tick(5 * SECOND)
+    visitors.hidden()
+    expect(names(sent())).toEqual(["view", "leave", "view returned", "leave"])
+    // What was read before stays with the leave of before
+    expect(sent()[1]?.properties.active_ms).toBe(2 * ACTIVE_FOR)
+    expect(sent()[3]?.properties).toMatchObject({
+        visible_ms: 5 * SECOND,
+        active_ms: 5 * SECOND
     })
 })

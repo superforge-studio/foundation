@@ -141,7 +141,7 @@ export function listen(visitors: Recorder, router: VisitorsRouter) {
         const at = Date.now()
         if (at - pointer_moved >= POINTER_EVERY) {
             pointer_moved = at
-            visitors.active()
+            visitors.moved()
         }
     }
 
@@ -171,11 +171,24 @@ export function listen(visitors: Recorder, router: VisitorsRouter) {
     const stopSections = sectionsInView(visitors)
     const stopVitals = measureVitals(visitors)
     const active = () => visitors.active()
+    // A key with Ctrl, Command or Alt is often the one that leaves the tab
+    const typed = (event: Event) => {
+        if (
+            event instanceof KeyboardEvent &&
+            (event.ctrlKey || event.metaKey || event.altKey)
+        ) {
+            visitors.moved()
+        } else {
+            visitors.active()
+        }
+    }
 
     const listeners: [EventTarget, string, (event: Event) => void][] = [
         [window, "scroll", measure],
-        [window, "scroll", active],
-        [window, "keydown", active],
+        // Which a page can do by itself: a person's own scroll comes with a
+        // wheel, a touch, a press or a key
+        [window, "scroll", () => visitors.moved()],
+        [window, "keydown", typed],
         [window, "pointerdown", active],
         [window, "wheel", active],
         [window, "touchstart", active],

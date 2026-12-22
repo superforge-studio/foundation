@@ -197,6 +197,25 @@ export function viewProperties(
     return properties
 }
 
+// What a view says of its page itself, whoever came to it and from where
+const OF_THE_PAGE = ["title", "viewport"]
+
+/**
+ * What the view of a page someone came back to says, by what its first
+ * view said: what's of the page itself, never where they came from then,
+ * and `returned`, so a report can tell it from a page just opened.
+ */
+export function returnProperties(viewed: EventProperties): EventProperties {
+    return {
+        ...Object.fromEntries(
+            Object.entries(viewed).filter(([name]) =>
+                OF_THE_PAGE.includes(name)
+            )
+        ),
+        returned: true
+    }
+}
+
 /** What the script reads off the page a visitor landed on (browser.ts). */
 export type Landing = {
     // The address the page landed on

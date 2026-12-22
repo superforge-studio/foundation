@@ -1,6 +1,7 @@
 import { type SQL, sql } from "drizzle-orm"
 import { analytics_events, analytics_visits } from "@/database/schema"
 import { APP_UNPROMPTED_EVENTS } from "./app"
+import { LAST_EVENT_AT } from "./late"
 
 // Which visits are a robot's: a headless browser that loads a page, runs
 // its script and is gone, which `isbot` can't tell by its User-Agent
@@ -47,12 +48,13 @@ end`
 /**
  * Whether a visit is a robot's, worked out from its events, grouped by
  * visit (summarize.ts): it lasted under a second, from its first event to
- * its last, and none of them was a person's. A visit still open on its
- * first page, whose `leave` hasn't come, reads as a robot's until it does,
- * and is worked out again as it comes.
+ * its last but a tab closed late (late.ts), and none of them was a
+ * person's. A visit still open on its first page, whose `leave` hasn't
+ * come, reads as a robot's until it does, and is worked out again as it
+ * comes.
  */
 export const robotOfEvents: SQL<boolean> = sql<boolean>`(
-    max(${events.occurred_at}) - min(${events.occurred_at}) < make_interval(secs => ${ROBOT_VISIT_UNDER_MS / 1000})
+    ${LAST_EVENT_AT} - min(${events.occurred_at}) < make_interval(secs => ${ROBOT_VISIT_UNDER_MS / 1000})
     and not bool_or(${byPerson})
 )`
 

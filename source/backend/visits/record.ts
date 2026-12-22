@@ -13,6 +13,7 @@ import {
 } from "@/utilities/schemas/events"
 import type { PageEvent } from "@/utilities/schemas/visits"
 import type { VisitorMode } from "@/utilities/visitors"
+import { isClosing, visitThatOpened } from "./late"
 import type { Locate } from "./location"
 import { summarizeVisits } from "./summarize"
 import { markTeamVisits, wasTeams } from "./team"
@@ -104,7 +105,8 @@ export type PageVisit = {
  * cookie. Nobody's User-Agent
  * is kept: their country, and what they're on, are read as the visit
  * starts. A bot's events are answered and dropped, and so are events more
- * than a week old.
+ * than a week old, and a page's `leave` that comes long after the visit that
+ * opened the page, when there's no such visit (late.ts).
  */
 export async function recordVisit(
     {
@@ -134,6 +136,10 @@ export async function recordVisit(
     const timed = events
         .map((event) => ({
             ...event,
+            // `late` on a closing event is the server's to say, below
+            properties: isClosing(event.name)
+                ? withoutLate(event.properties)
+                : event.properties,
             occurred_at: new Date(Math.min(event.at - skew, received))
         }))
         .filter(
@@ -159,12 +165,10 @@ export async function recordVisit(
     const user_id = remembered_id === null ? null : visitor.user_id
     const ip_address = remembered_id === null ? null : addressToKeep(visitor.ip)
 
-    const team = await database.transaction(async (transaction) => {
+    const { team, kept } = await database.transaction(async (transaction) => {
         // One visitor's batches in turn, so two that arrive together, like
         // two tabs', join one visit rather than each starting its own
-        await transaction.execute(
-            sql`select pg_advisory_xact_lock(${VISITOR_LOCK}, hashtext(${visitor_id}))`
-        )
+        await lockVisitor(transaction, visitor_id)
         // The team's too when one of them was ever on a visit kept under
         // this ID, like a browser that logged in before its cookie was
         // set: the visitor is one of the team's browsers
@@ -185,39 +189,78 @@ export async function recordVisit(
 
         // Each event's visit: the one of the event before it, theirs
         // already kept or one of these, or a new one after a gap, or once
-        // that one holds the most a visit may
+        // that one holds the most a visit may. What only closes a page
+        // never starts one: past the gap it joins the visit that opened
+        // the page, marked `late` when that had ended, or is dropped when
+        // there's none, and the next event is as far from the one before
+        // it as if it hadn't come (late.ts).
         const started: { id: string; at: Date }[] = []
         const rows: (typeof analytics_events.$inferInsert)[] = []
+        // Every visit these join or start: when it ended, late events
+        // aside, and how many events it holds
+        const visits = new Map<string, { ended: number; held: number }>()
         let joins_latest = false
-        let current =
-            latest === undefined
-                ? null
-                : {
-                      id: latest.id,
-                      at: latest.ended_at.getTime(),
-                      held: await eventsHeld(transaction, latest.id)
-                  }
+        let current: { id: string; at: number } | null = null
+        if (latest !== undefined) {
+            const ended = latest.ended_at.getTime()
+            const held = await eventsHeld(transaction, latest.id)
+            visits.set(latest.id, { ended, held })
+            current = { id: latest.id, at: ended }
+        }
         for (const event of timed) {
             const at = event.occurred_at.getTime()
+            const visit = current === null ? undefined : visits.get(current.id)
+            let visit_id: string
+            let late = false
             if (
                 current !== null &&
+                visit !== undefined &&
                 Math.abs(at - current.at) <= VISIT_GAP &&
-                current.held < EVENTS_A_VISIT
+                visit.held < EVENTS_A_VISIT
             ) {
-                current = { id: current.id, at, held: current.held + 1 }
-                joins_latest ||= current.id === latest?.id
+                visit_id = current.id
+                visit.ended = Math.max(visit.ended, at)
+                visit.held += 1
+                current = { id: visit_id, at }
+                joins_latest ||= visit_id === latest?.id
+            } else if (isClosing(event.name)) {
+                const opened = await openedIn(transaction, {
+                    visitor_id,
+                    event,
+                    rows
+                })
+                if (opened === null) {
+                    continue
+                }
+                const joined = visits.get(opened.id) ?? {
+                    ended: opened.ended_at.getTime(),
+                    held: await eventsHeld(transaction, opened.id)
+                }
+                if (joined.held >= EVENTS_A_VISIT) {
+                    continue
+                }
+                visit_id = opened.id
+                late = at - joined.ended > VISIT_GAP
+                visits.set(visit_id, {
+                    ended: late ? joined.ended : Math.max(joined.ended, at),
+                    held: joined.held + 1
+                })
             } else {
-                current = { id: randomUUID(), at, held: 1 }
-                started.push({ id: current.id, at: event.occurred_at })
+                visit_id = randomUUID()
+                visits.set(visit_id, { ended: at, held: 1 })
+                current = { id: visit_id, at }
+                started.push({ id: visit_id, at: event.occurred_at })
             }
             rows.push({
                 source: "browser",
                 name: event.name,
-                visit_id: current.id,
+                visit_id,
                 visitor_id,
                 user_id,
                 path: event.path,
-                properties: event.properties,
+                properties: late
+                    ? { ...event.properties, late: true }
+                    : event.properties,
                 occurred_at: event.occurred_at
             })
         }
@@ -264,14 +307,63 @@ export async function recordVisit(
         if (team) {
             await markTeamVisits(transaction, visitor_id)
         }
-        await transaction.insert(analytics_events).values(rows)
-        await summarizeVisits(transaction, [
-            ...(latest !== undefined && joins_latest ? [latest.id] : []),
-            ...started.map((visit) => visit.id)
-        ])
-        return team
+        if (rows.length > 0) {
+            await transaction.insert(analytics_events).values(rows)
+            await summarizeVisits(transaction, [
+                ...new Set(rows.flatMap((row) => row.visit_id ?? []))
+            ])
+        }
+        return { team, kept: rows.length }
     })
-    return { kept: timed.length, ...answer, team }
+    return { kept, ...answer, team }
+}
+
+// The visit that opened the page `event` closes: the one with the latest
+// view of its path before it, in `rows`, this batch's so far, or kept
+// already. One of this batch's own has no end to read yet: `visits` has it.
+async function openedIn(
+    database: Database,
+    {
+        visitor_id,
+        event,
+        rows
+    }: {
+        visitor_id: string
+        event: { path: string; occurred_at: Date }
+        rows: (typeof analytics_events.$inferInsert)[]
+    }
+): Promise<{ id: string; ended_at: Date } | null> {
+    const viewed = rows
+        .filter((row) => row.name === "view" && row.path === event.path)
+        .at(-1)
+    const kept = await visitThatOpened(database, {
+        visitor_id,
+        path: event.path,
+        at: event.occurred_at
+    })
+    if (
+        viewed?.visit_id != null &&
+        (kept === null || viewed.occurred_at >= kept.viewed_at)
+    ) {
+        return { id: viewed.visit_id, ended_at: viewed.occurred_at }
+    } else {
+        return kept
+    }
+}
+
+// An event's properties without `late`, which only the server says
+function withoutLate({ late: _, ...properties }: PageEvent["properties"]) {
+    return properties
+}
+
+/**
+ * Holds `visitor_id`'s visits until the transaction ends, so nothing else
+ * that takes the same lock changes them meanwhile.
+ */
+export async function lockVisitor(database: Database, visitor_id: string) {
+    await database.execute(
+        sql`select pg_advisory_xact_lock(${VISITOR_LOCK}, hashtext(${visitor_id}))`
+    )
 }
 
 // How many events `visit_id` holds, counted no further than the most a

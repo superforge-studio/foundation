@@ -145,7 +145,7 @@ whatever order they arrived in:
 
 | Column                                                                | What it says                                                                                                       |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `started_at`, `ended_at`                                              | Its first event and its last. How long it lasted is `ended_at - started_at`                                        |
+| `started_at`, `ended_at`                                              | Its first event and its last, late ones aside. How long it lasted is `ended_at - started_at`                       |
 | `views`, `clicks`                                                     | How many pages it viewed, and links and buttons it clicked                                                         |
 | `bounced`                                                             | One page viewed at most, and nothing clicked                                                                       |
 | `robot`                                                               | A robot's, by what it did, which every report leaves out ("Robots", below)                                         |
@@ -167,6 +167,51 @@ click ID. Meta's (`fbclid`) rides on every tap out of Facebook and
 Instagram, a post's as much as an ad's, so `meta` says only that the
 visit came from one of them. A Meta ad is told apart by the `utm_` tags
 on its link, as any tagged link is.
+
+### A tab closed late
+
+**What only closes a page never starts a visit** (`late.ts`). A tab left
+open sends its `leave` when it's closed, which can be an hour after anyone
+last touched it. Kept as any event is, that would be a second visit, with
+no pages, that never happened. So a closing event more than 30 minutes
+from the event before it is handled apart:
+
+- **It joins the visit that opened its page**: the visitor's latest view
+  of the same path, at or before it, up to a week before (`CLOSES_WITHIN`).
+  With none, it's dropped.
+- **It's marked `late: true`** in its properties when that visit had ended
+  by more than 30 minutes, which only the server says: one a page sends on
+  a closing event is taken off.
+- **It doesn't make the visit longer.** `ended_at` leaves late events out
+  (`LAST_EVENT_AT`), and the next event starts a visit of its own as if the
+  late one hadn't come, so it keeps its own source. A report that works out
+  when a visit ended from its events leaves them out too.
+- **Its reading time counts**, as any `leave`'s does: its `active_ms` is
+  time someone read that page. So a page read for long with nothing else
+  sent can have been read for longer than its visit lasted.
+
+The closing events are `leave` and the app's own that `app.ts`'s
+`APP_CLOSING_EVENTS` lists, like a form's `form-left`, sent as the page
+hides.
+
+Someone who comes back to an open tab after 30 minutes and does something
+is on a new visit, which the page sends a `view` for, with `returned: true`
+(`frontend/visitors/README.md`). A report that counts pages opened, not
+returned to, leaves those out by it.
+
+**Visits kept before this** are repaired by the `repair-late-visits` job
+(`jobs.ts`, `backend/jobs/`), whose dry run says what it would do and
+changes nothing: `POST /api/jobs/repair-late-visits` with `{"input": {}}`.
+It:
+
+- removes a closing event kept twice: the same visit, path and properties
+  within 2 seconds, the first kept;
+- joins each visit made only of closing events to the visits that opened
+  their pages, by the rule above, and deletes the empty one, or deletes it
+  with its events when no visit did;
+- leaves alone a visit with anything a person did, one whose events are
+  gone, and one that a row of the app's own names, in a column
+  `APP_VISIT_REFERENCES` lists (`app.ts`), which the dry run counts.
 
 ## Robots
 
@@ -375,12 +420,16 @@ goes null).
 - `summarize.ts`: a visit worked out from its events.
 - `robots.ts`: which visits are a robot's, and what a report counts:
   `BY_PEOPLE`, `BY_ROBOTS` and `byPeopleOrOpen`.
+- `late.ts`: what only closes a page, and the visit it belongs to when it
+  comes late.
 - `app.ts`: this app's own events a page sends by itself, which don't
-  make a visit a person's.
+  make a visit a person's, those that only close a page, and its columns
+  that hold a visit's ID.
 - `team.ts`: the team's browsers' visits, marked theirs.
 - `jobs.ts`: `find-robot-visits`, which marks the robots' visits kept
-  before the rule, and `find-team-visits`, the team's browsers' visits
-  kept before they stayed theirs.
+  before the rule, `find-team-visits`, the team's browsers' visits kept
+  before they stayed theirs, and `repair-late-visits`, the visits a tab
+  closed late made.
 - `browsers.ts`: a bot, or what a visitor is on, from their `User-Agent`.
 - `location.ts`: a visitor's country from their address, and where GDPR
   applies.
