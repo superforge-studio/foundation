@@ -129,6 +129,25 @@ test("another visitor's event is never kept again under this one's, and leaves n
     expect(visits).toHaveLength(1)
 })
 
+test("a batch two visitors send at the same moment is kept under one, and leaves the other no visit", async () => {
+    const other = "9d0c2c1e-55a1-4c1a-8f0e-0a7d5f1b2c3d"
+    for (let round = 0; round < 5; round += 1) {
+        const api = await testApi({ visitor_mode: "remember" })
+        const batch = [event("view", 5 * SECOND), event("click", SECOND)]
+        await Promise.all([
+            send(api, batch),
+            send(api, batch, `visitor=${other}`)
+        ])
+        const { visits, names, events } = await kept(api)
+        expect(names).toEqual(["view", "click"])
+        expect(visits).toHaveLength(1)
+        expect(visits[0]).toMatchObject({ views: 1, clicks: 1 })
+        expect(new Set(events.map((each) => each.visitor_id))).toEqual(
+            new Set([visits[0]?.visitor_id])
+        )
+    }
+})
+
 test("a first batch sent again before the browser had its cookie is one visitor, who keeps where they landed", async () => {
     for (const together of [true, false]) {
         const api = await testApi({ visitor_mode: "remember" })

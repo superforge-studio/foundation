@@ -467,6 +467,22 @@ test("a batch sent as the page hides goes once, though the page is then left bef
     }
 })
 
+test("a batch that failed as the page hid goes with the next, though they come back only for a moment", async () => {
+    const { visitors, calls, tick } = setup({ answers: [null] })
+    visitors.begin(LANDING)
+    visitors.hidden()
+    await vi.advanceTimersByTimeAsync(0)
+    visitors.shown()
+    tick(SECOND)
+    visitors.hidden()
+    expect(
+        calls.map((call) => call.batch.events.map((event) => event.name))
+    ).toEqual([
+        ["view", "leave"],
+        ["view", "leave", "leave"]
+    ])
+})
+
 test("a batch that leaving the page canceled goes again as it's left", async () => {
     const { visitors, calls } = setup({ answers: [null] })
     visitors.begin(LANDING)

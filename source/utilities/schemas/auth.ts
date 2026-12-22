@@ -91,6 +91,11 @@ export function ownPath(value: string | null | undefined): string | null {
     if (url === null || url.origin !== NOWHERE) {
         return null
     }
+    // `/.//elsewhere.com` is a path here, but its dots gone, it reads as
+    // another site's address
+    if (url.pathname.startsWith("//")) {
+        return null
+    }
     return `${url.pathname}${url.search}`
 }
 

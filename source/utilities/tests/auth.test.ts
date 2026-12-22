@@ -18,6 +18,8 @@ test("anything a browser would take off the site isn't the app's own", () => {
         "//elsewhere.com",
         "//elsewhere.com/admin",
         "/\\elsewhere.com",
+        "/.//elsewhere.com",
+        "/admin/..//elsewhere.com",
         "/\t/elsewhere.com",
         "https://elsewhere.com/admin",
         "javascript:alert(1)",

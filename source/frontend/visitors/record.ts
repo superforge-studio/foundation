@@ -697,6 +697,10 @@ export function recorder({
                 return
             }
             visible = true
+            // What it heard no answer to goes with whatever's sent next,
+            // though they leave again before the wait is over
+            queue = queued(outliving, queue)
+            outliving = []
             if (page !== null) {
                 reopen(page, now())
             }

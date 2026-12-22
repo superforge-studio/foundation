@@ -101,7 +101,7 @@ function LoginPage() {
                         void navigate({ href: landing, replace: true })
                     }
                 },
-                onError: (error) => void linkFailed(error, to)
+                onError: (error) => void linkFailed(error, { token, to })
             }
         )
     }
@@ -109,7 +109,10 @@ function LoginPage() {
     // The link didn't log them in. Someone who's logged in here already and
     // opened a used link goes where it goes, as who they are; anyone else
     // is told what went wrong
-    async function linkFailed(error: Error, to: string | null) {
+    async function linkFailed(
+        error: Error,
+        { token, to }: { token: string; to: string | null }
+    ) {
         const { reason } = failureOf(error)
         const session =
             reason === "no-link"
@@ -123,7 +126,8 @@ function LoginPage() {
         })
         if (landing === null) {
             setFailedTo(to)
-            setWaiting(null)
+            // Unless they've opened another link here meanwhile
+            setWaiting((now) => (now?.token === token ? null : now))
         } else {
             void navigate({ href: landing, replace: true })
         }
