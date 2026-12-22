@@ -8,7 +8,9 @@ import { homeOf, type Navigation } from "./shell"
 // with, so a screen or a part of Settings that imports the frame never
 // imports this app's own sections back through it (./app.ts).
 
-// The template's one section, in a group of its own with no name
+// The template's one section, in a group of its own with no name. On a
+// phone it's the first tab until the app has marked four sections of its
+// own, which take the bar whole
 const OVERVIEW: Navigation = [
     {
         sections: [
@@ -16,7 +18,8 @@ const OVERVIEW: Navigation = [
                 to: "/admin",
                 name: "Overview",
                 icon: LayoutDashboard,
-                exact: true
+                exact: true,
+                phone: "if-room"
             }
         ]
     }

@@ -3,6 +3,7 @@ import type { TeamRole } from "@/backend/auth/access"
 import {
     AREA_NAMES,
     AREAS,
+    type Area,
     type Level,
     type Permissions
 } from "@/utilities/permissions"
@@ -30,7 +31,7 @@ export function AreaLevels({ permissions }: { permissions: Permissions }) {
                     className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3"
                 >
                     <dt className="flex min-w-0 flex-col">
-                        <span className="font-medium capitalize">{area}</span>
+                        <span className="font-medium">{areaTitle(area)}</span>
                         <span className="text-pretty text-muted-foreground text-xs">
                             {AREAS[area]}
                         </span>
@@ -85,8 +86,8 @@ export function RoleLevels({
                                 scope="row"
                                 className="px-4 py-3 text-left align-top font-normal"
                             >
-                                <span className="block font-medium capitalize">
-                                    {area}
+                                <span className="block font-medium">
+                                    {areaTitle(area)}
                                 </span>
                                 <span className="block text-pretty text-muted-foreground text-xs">
                                     {AREAS[area]}
@@ -110,4 +111,11 @@ export function RoleLevels({
             </table>
         </div>
     )
+}
+
+// An area's name as a row's title: "Files", and "Overview money" for one of
+// two words, "overview-money"
+function areaTitle(area: Area) {
+    const words = area.replaceAll("-", " ")
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
 }
