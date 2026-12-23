@@ -463,6 +463,22 @@ the screen in `notifications-prompt.tsx`:
 // layout-exception: a group's name in the sidebar, not a part of a screen
 ```
 
+## The words are for whoever runs the business
+
+A screen says what it is, what they can do there and what to do next,
+short and plain, and nothing only a developer could use: no file, no folder,
+no name from the code. If a sentence makes sense only to a developer, it
+goes, rather than being put more simply. What only the code can change is a
+prompt to copy (`prompt.tsx`), and a file's name belongs in the prompt, if
+one is needed at all.
+
+**`tests/plain-words.test.ts` holds every screen to the last part.** Every
+`.tsx` file the naming test reads (below) fails it when its words have a
+path or a file's name in them, like `auth/app.ts` or `components/forms/`.
+Comments, imports and anything named a prompt aren't read, and neither is
+`settings/` for now. Words that need one say why, on their line or in the
+three above it: `plain-words-exception: <why>`.
+
 ## A list beside the one chosen
 
 Most sections are this: a list on the left, and the one chosen from it on

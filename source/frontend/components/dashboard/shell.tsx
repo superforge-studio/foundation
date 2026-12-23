@@ -629,7 +629,7 @@ export function NotPermitted({ name }: { name: string }) {
         <Screen>
             <ScreenHeader
                 title={`Your role can't see ${name}`}
-                description="Each role on the team sees what the app's code gives it, in backend/auth/app.ts. Ask the owner if you need this."
+                description="If you need it, ask the owner to change what your role can see."
             />
             <Link
                 data-track="not-permitted-role"

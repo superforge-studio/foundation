@@ -8,6 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
+- [1.46.0](.superforge/releases/1.46.0.md) (2026-12-22): Your account, API tokens and the page a role can't see say what someone can do there, with no file of the code named, and a test (`tests/plain-words.test.ts`) keeps file names off every screen of the admin, a copy's own too. A minor.
 - [1.45.2](.superforge/releases/1.45.2.md) (2026-12-22): the test that lists failed runs in a large table no longer fails when DBOS asks a queue for work at the same moment, and takes its 60,000 runs out however it ends, so the prune test after it doesn't fail too. A patch: a test alone.
 - [1.45.1](.superforge/releases/1.45.1.md) (2026-12-22): a field named with nothing but brackets, `[][][]…`, no longer slows the server as its log line is written. A patch, best taken with 1.45.0.
 - [1.45.0](.superforge/releases/1.45.0.md) (2026-12-22): the server's logs and traces carry people's details, whom something was about, what they sent and what refused it, and never what lets someone in or moves money, which is taken out as each line is written (`utilities/logs/`); each log is one line of JSON, searched by its fields, and every refusal, thrown route and failed step is logged with them. A minor.

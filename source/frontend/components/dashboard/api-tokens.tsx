@@ -63,15 +63,7 @@ export function ApiTokens() {
     return (
         <Section
             title="API tokens"
-            note={
-                <>
-                    For a script, a scheduled job or another app to call this
-                    app's API as you. It sends the token in an{" "}
-                    <code className="font-mono text-xs">Authorization</code>{" "}
-                    header, and can do what you can, or only read. It can't make
-                    tokens, or log anyone in or out.
-                </>
-            }
+            note="A token lets a script or another app work here as you, like an export that runs each night. Each one can see and change what you can, or only look, and none can make another token. If nothing you use asks for one, you don't need one."
         >
             {made !== null && (
                 <NewToken
@@ -247,7 +239,7 @@ function TokenRow({ token }: { token: AccountApiToken }) {
             {asking && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-7 text-sm">
                     <span className="text-pretty">
-                        Revoke {token.name}? Whatever holds it stops working.
+                        Revoke {token.name}? Anything using it stops working.
                     </span>
                     <Button
                         data-track="account-token-revoke-confirm"
@@ -320,7 +312,7 @@ function MakeTokenForm({
     }
 
     const problem = invalid
-        ? "Give it a name, at most 80 characters, to know what holds it."
+        ? "Give it a name, at most 80 characters, so you know what uses it."
         : make.error !== null && !needsEmailLogin(make.error)
           ? `That didn't make a token: ${failureOf(make.error).message}.`
           : null
