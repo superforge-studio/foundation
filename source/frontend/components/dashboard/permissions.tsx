@@ -8,7 +8,7 @@ import {
     type Permissions
 } from "@/utilities/permissions"
 import { card } from "./layout"
-import { roleName } from "./words"
+import { nameOfKey, roleName } from "./words"
 
 // What a role lets someone do, as the admin shows it: on their account,
 // and each role on the team in Settings. The levels are the API's, which
@@ -30,19 +30,10 @@ export function AreaLevels({ permissions }: { permissions: Permissions }) {
                     key={area}
                     className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3"
                 >
-                    <dt className="flex min-w-0 flex-col">
-                        <span className="font-medium">{areaTitle(area)}</span>
-                        <span className="text-pretty text-muted-foreground text-xs">
-                            {AREAS[area]}
-                        </span>
+                    <dt className="min-w-0">
+                        <AreaName area={area} />
                     </dt>
-                    <dd
-                        className={
-                            permissions[area] === "none"
-                                ? "text-muted-foreground"
-                                : "text-foreground"
-                        }
-                    >
+                    <dd className={levelLook(permissions[area])}>
                         {LEVEL_WORDS[permissions[area]]}
                     </dd>
                 </div>
@@ -52,17 +43,48 @@ export function AreaLevels({ permissions }: { permissions: Permissions }) {
 }
 
 /**
- * Each area of the app, and how much each of these roles may do in it, a
- * column a role.
+ * Each area of the app, and how much each of these roles may do in it: a
+ * table with a column a role, where there's the room, and otherwise, as on
+ * a phone, each area with the roles under it, so a business with several
+ * never has a table to scroll sideways.
  */
-export function RoleLevels({
-    roles
-}: {
-    roles: readonly { role: TeamRole; permissions: Permissions }[]
-}) {
+export function RoleLevels({ roles }: { roles: readonly RoleGiven[] }) {
     return (
-        <div className={cn(card, "overflow-x-auto")}>
-            <table className="w-full min-w-[20rem] text-sm">
+        <>
+            <RoleTable roles={roles} />
+            <dl className={cn(card, "divide-y text-sm @lg:hidden")}>
+                {AREA_NAMES.map((area) => (
+                    <div key={area} className="flex flex-col gap-2 px-4 py-3">
+                        <dt>
+                            <AreaName area={area} />
+                        </dt>
+                        {roles.map(({ role, permissions }) => (
+                            <dd
+                                key={role}
+                                className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3"
+                            >
+                                <span className="text-muted-foreground">
+                                    {roleName(role)}
+                                </span>
+                                <span className={levelLook(permissions[area])}>
+                                    {LEVEL_WORDS[permissions[area]]}
+                                </span>
+                            </dd>
+                        ))}
+                    </div>
+                ))}
+            </dl>
+        </>
+    )
+}
+
+type RoleGiven = { role: TeamRole; permissions: Permissions }
+
+// The table, in a box of its own that scrolls sideways if it must
+function RoleTable({ roles }: { roles: readonly RoleGiven[] }) {
+    return (
+        <div className={cn(card, "hidden overflow-x-auto @lg:block")}>
+            <table className="w-full text-sm">
                 <thead>
                     <tr className="border-b text-left text-muted-foreground text-xs">
                         <th scope="col" className="px-4 py-2.5 font-medium">
@@ -86,21 +108,15 @@ export function RoleLevels({
                                 scope="row"
                                 className="px-4 py-3 text-left align-top font-normal"
                             >
-                                <span className="block font-medium">
-                                    {areaTitle(area)}
-                                </span>
-                                <span className="block text-pretty text-muted-foreground text-xs">
-                                    {AREAS[area]}
-                                </span>
+                                <AreaName area={area} />
                             </th>
                             {roles.map(({ role, permissions }) => (
                                 <td
                                     key={role}
-                                    className={
-                                        permissions[area] === "none"
-                                            ? "px-4 py-3 align-top text-muted-foreground"
-                                            : "px-4 py-3 align-top"
-                                    }
+                                    className={cn(
+                                        "px-4 py-3 align-top",
+                                        levelLook(permissions[area])
+                                    )}
                                 >
                                     {LEVEL_WORDS[permissions[area]]}
                                 </td>
@@ -113,9 +129,19 @@ export function RoleLevels({
     )
 }
 
-// An area's name as a row's title: "Files", and "Overview money" for one of
-// two words, "overview-money"
-function areaTitle(area: Area) {
-    const words = area.replaceAll("-", " ")
-    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+// An area, and what it covers under it
+function AreaName({ area }: { area: Area }) {
+    return (
+        <>
+            <span className="block font-medium">{nameOfKey(area)}</span>
+            <span className="block text-pretty text-muted-foreground text-xs">
+                {AREAS[area]}
+            </span>
+        </>
+    )
+}
+
+// What a role can't see is said quieter
+function levelLook(level: Level) {
+    return level === "none" ? "text-muted-foreground" : "text-foreground"
 }

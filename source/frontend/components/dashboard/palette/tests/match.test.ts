@@ -125,6 +125,25 @@ describe("listFor", () => {
         ])
     })
 
+    test("a group listed only once something's typed waits for it", () => {
+        const parts: PaletteGroup = {
+            key: "settings",
+            heading: "Settings",
+            onceTyped: true,
+            items: [item("Team", ["Settings"])]
+        }
+        const headings = (typed: string) =>
+            listFor({
+                typed,
+                groups: [recent, screens, parts, you],
+                found: [],
+                searching: false
+            }).map(({ heading }) => heading)
+        expect(headings("")).toEqual(["Recent", "Go to", "You"])
+        expect(headings("sett")).toEqual(["Go to", "Settings"])
+        expect(headings("team")).toEqual(["Settings"])
+    })
+
     test("typed, the groups before, then the results as found, then the groups after", () => {
         const list = listFor({
             typed: "s",

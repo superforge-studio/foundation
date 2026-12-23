@@ -2,10 +2,11 @@ import { CreditCard, ReceiptText } from "lucide-react"
 import { expect, test } from "vitest"
 import type { Navigation } from "../../shell"
 import { matchItems } from "../match"
-import { screensIn } from "../template"
+import { screensIn, settingsPartsIn } from "../template"
 
 // The sections as the palette finds them: by name, by the other words a
-// section gives, by its group's, and by its short one on a phone's tabs
+// section gives, by its group's, and by its short one on a phone's tabs;
+// and the parts of Settings
 
 const NAVIGATION: Navigation = [
     {
@@ -61,5 +62,30 @@ test("a section with a short name for its tab keeps its place among its group's"
     expect(found.map(({ title }) => title)).toEqual([
         "Conversations",
         "Contacts"
+    ])
+})
+
+test("a part of Settings is found by its name, by what it was called and by Settings, and opens at its address", () => {
+    const parts = settingsPartsIn(
+        [
+            { key: "team", name: "Team", also_called: ["Login link"] },
+            {
+                key: "preferences",
+                name: "Preferences",
+                also_called: ["Live settings"]
+            }
+        ],
+        "team"
+    )
+    const found = (typed: string) =>
+        matchItems(parts, typed).map(({ title }) => title)
+    expect(found("pref")).toEqual(["Preferences"])
+    expect(found("live sett")).toEqual(["Preferences"])
+    expect(found("login")).toEqual(["Team"])
+    expect(found("settings")).toEqual(["Team", "Preferences"])
+    expect(found("settings team")).toEqual(["Team"])
+    expect(parts).toMatchObject([
+        { href: "/admin/settings?part=team", current: true },
+        { href: "/admin/settings?part=preferences", current: false }
     ])
 })

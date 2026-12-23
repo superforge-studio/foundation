@@ -36,6 +36,11 @@ export async function getRouter() {
         // provides it to components.
         context: { queryClient: new QueryClient() },
         scrollRestoration: true,
+        // A box that scrolls inside the page keeps its place from one
+        // address to the next, unless it's marked: one that holds a page of
+        // its own at each, like a part of Settings (`Panes`' `slim`), opens
+        // at its top, and going back finds it where it was
+        scrollToTopSelectors: ["[data-opens-at-top]"],
         defaultPreload: "intent",
         defaultNotFoundComponent: NotFound
     })
