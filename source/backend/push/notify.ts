@@ -7,6 +7,7 @@ import {
     type PushSender,
     type PushTarget,
     pushService,
+    saidIn,
     sendWebPush
 } from "./send"
 import { forgetGone } from "./subscriptions"
@@ -83,7 +84,7 @@ export async function notify(
     } catch (error) {
         console.error("Notifications weren't sent", {
             user_ids,
-            ...message,
+            ...saidIn(message),
             error
         })
     }
@@ -115,7 +116,7 @@ export async function sendOne(
     } catch (error) {
         console.error("A notification wasn't sent", {
             push_service: pushService(target.endpoint),
-            ...message,
+            ...saidIn(message),
             error
         })
         return "failed"

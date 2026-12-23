@@ -1,4 +1,5 @@
 import webpush from "web-push"
+import { withoutLinks } from "@/utilities/logs/links"
 import { DAY } from "@/utilities/primitives/durations"
 import { type VapidKeys, vapidSubject } from "./keys"
 
@@ -97,10 +98,23 @@ export const sendWebPush: PushSender = async (target, message, keys) => {
                     error instanceof webpush.WebPushError
                         ? error.body
                         : String(error),
-                ...message
+                ...saidIn(message)
             })
             return { ok: false, error: "failed" }
         }
+    }
+}
+
+/**
+ * What a notification said, as the logs say it: each link in its words is
+ * cut to its site, since what someone wrote the business can have one that
+ * lets in whoever has it.
+ */
+export function saidIn(message: PushMessage): PushMessage {
+    return {
+        ...message,
+        title: withoutLinks(message.title),
+        body: withoutLinks(message.body)
     }
 }
 

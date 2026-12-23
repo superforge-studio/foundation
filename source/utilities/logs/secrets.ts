@@ -204,7 +204,7 @@ const SHAPES: readonly RegExp[] = [
     /(?<=\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?|smtps?):\/\/[^\s:/@]{0,100}:)[^\s"'<>]{1,500}(?=@)/gi,
     /(?<=\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:/@]{0,100}:)[^\s/@]{1,500}(?=@)/gi,
     // A login link's token, which is what follows its `#`
-    /(?<=\/login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
+    /(?<=(?:\/|\\u002f)login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
     // What a name of two words, or a sentence, says is one
     /(?<=\b(?:api|access|private|secret|signing|encryption|webhook) key\s{0,20}[:=]\s{0,20})[^\s"'&,;]{4,}/gi,
     /(?<=\b(?:password|passphrase|passcode|pin(?: code| number)?) is:?\s{1,4})(?=[^\s\d]{0,40}\d)[^\s"'&,;]{3,}/gi,
@@ -219,6 +219,9 @@ const SHAPES: readonly RegExp[] = [
     /(?<=^|[^\w-]|\\[nrtbf])eyJ[\w-]+\.[\w-]+\.[\w-]*/g,
     // A SHA-256, as a token's hash is kept
     /(?<=^|[^\w-]|\\[nrtbf])[0-9a-f]{64}(?![\w-])/gi,
+    // A Twilio account's ID, which makes a recording's address, open to
+    // whoever has it, out of the recording's own ID, which stays
+    /(?<=^|[^A-Za-z0-9]|\\[nrtbf])AC[0-9a-f]{32}(?![0-9a-f])/g,
     // Base64 with its padding, as long as a key's
     /(?<![\w+/])[\w+/]{40,}={1,2}(?![\w=])/g,
     ...APP_SECRET_SHAPES.map(
@@ -226,9 +229,14 @@ const SHAPES: readonly RegExp[] = [
     )
 ]
 
-// The ID the database gives a record, on its own or after its kind
-const RECORD_ID =
-    /(?<![0-9a-f])[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?![0-9a-f])/gi
+// An ID that says which one something is, and opens nothing by itself: the
+// one the database gives a record, on its own or after its kind, and the
+// ones other services give a text, a call or a recording (Twilio's), and an
+// event (Stripe's and Zernio's, and Standard Webhooks' for each delivery). A
+// workflow's run is named for one (backend/workflows/queue.ts). An ID that
+// does open something, like a booking's that cancels it, is never here
+const PLAIN_ID =
+    /(?<![0-9a-fA-F])[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}(?![0-9a-fA-F])|(?<![A-Za-z0-9])(?:(?:SM|MM|CA|RE)[0-9a-f]{32}|(?:evt|msg)_[A-Za-z0-9]{8,32})(?![A-Za-z0-9])/g
 
 // A long run with no spaces, as a token is, but not an email's Message-ID,
 // which has an @ after it
@@ -238,12 +246,31 @@ function withoutShapes(text: string) {
     return SHAPES.reduce(
         (kept, shape) => kept.replace(shape, SECRET),
         text
-    ).replace(RANDOM_RUN, (run) => {
-        // A record's ID, or a workflow's run's, which ends with one, is how
-        // it's followed from line to line
-        const besides = run.replaceAll(RECORD_ID, "")
-        return besides.length >= 40 && looksRandom(besides) ? SECRET : run
-    })
+    ).replace(RANDOM_RUN, (run) => (holdsToken(run) ? SECRET : run))
+}
+
+// Whether a long run has a token in it, besides the IDs: a record's ID, or
+// a workflow's run's, which is named for one, is how it's followed from line
+// to line. Beside an ID, a shorter one counts too
+function holdsToken(run: string) {
+    const besides = run.split(PLAIN_ID)
+    const joined = besides.join("")
+    return (
+        (joined.length >= 40 && looksRandom(joined)) ||
+        (besides.length > 1 && besides.some(isShortToken))
+    )
+}
+
+// The words, the numbers and the dates that a run, or a file, is named
+// with, like `KitchenQuote2024`, `DSC04021` or `20261222T143055Z`
+const WORDS =
+    /(?<![A-Za-z0-9])(?:(?:[A-Za-z][a-z]{2,}(?:[A-Z][a-z]{2,}){0,8}|[A-Z]{3,})\d{0,5}|\d+(?:T\d+Z?)?)(?![A-Za-z0-9])|[_-]/g
+
+// Whether what's beside an ID is a token: what's left without its words is
+// as long as the shortest there is, and has a digit or looks drawn at random
+function isShortToken(part: string) {
+    const left = part.replace(WORDS, "")
+    return left.length >= 17 && (/\d/.test(left) || looksRandom(left))
 }
 
 // Whether a run of letters, digits, `-` and `_` looks drawn at random, as
@@ -274,12 +301,12 @@ function kindOf(character: string) {
     }
 }
 
-// Cards and bank accounts, but for in a record's ID, whose digits are one's
-// now and then
+// Cards and bank accounts, but for in an ID, whose digits are one's now and
+// then
 function withoutAccounts(text: string) {
     let kept = ""
     let from = 0
-    for (const { 0: id, index } of text.matchAll(RECORD_ID)) {
+    for (const { 0: id, index } of text.matchAll(PLAIN_ID)) {
         kept += `${withoutIbans(withoutCards(text.slice(from, index)))}${id}`
         from = index + id.length
     }

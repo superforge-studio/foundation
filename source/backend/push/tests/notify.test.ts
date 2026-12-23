@@ -183,6 +183,28 @@ test("never throws: a push service that throws is one that failed", async () => 
     expect(JSON.stringify(error.mock.calls)).not.toContain("ada-phone")
 })
 
+test("one that fails says what it said, each link in it cut to its site", async () => {
+    const database = await testDatabase()
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const ada = await personWith(database, "ada", ["ada-phone"])
+    const throwing: PushSender = async () => {
+        throw new Error("The connection was reset")
+    }
+    const message: PushMessage = {
+        ...MESSAGE,
+        title: "Maria sent meet.google.com/abc-defg-hij",
+        body: "Is this mine? https://files.example.com/s/k3y9 Thanks"
+    }
+    await notify(database, [ada], message, throwing)
+    expect(error).toHaveBeenCalledWith("A notification wasn't sent", {
+        push_service: "fcm.googleapis.com",
+        ...MESSAGE,
+        title: "Maria sent meet.google.com/[link]",
+        body: "Is this mine? https://files.example.com/[link] Thanks",
+        error: expect.any(Error)
+    })
+})
+
 test("never throws: a database it can't reach sends nothing, and says so", async () => {
     const database = await testDatabase()
     const error = vi.spyOn(console, "error").mockImplementation(() => {})

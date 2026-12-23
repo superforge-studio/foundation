@@ -32,6 +32,7 @@ import {
 import { createAddHookMessageChannel } from "import-in-the-middle"
 import { z } from "zod"
 import { scrubSpan, writeLogsAsJson } from "./utilities/logs/console.ts"
+import { exitOnCrash } from "./utilities/logs/crash.ts"
 
 /**
  * The server's traces, for Railway's Traces page: OpenTelemetry, set up
@@ -60,12 +61,13 @@ import { scrubSpan, writeLogsAsJson } from "./utilities/logs/console.ts"
  *
  * The server's logs start here too, tracing or not, since this is what
  * runs first: each a line of JSON, with its secrets taken out
- * (`writeLogsAsJson`, utilities/logs/). Like node.ts, Node runs this from
- * source, so it imports only packages and utilities/logs/, which does the
- * same.
+ * (`writeLogsAsJson`, utilities/logs/), an error that nothing handled among
+ * them (`exitOnCrash`). Like node.ts, Node runs this from source, so it
+ * imports only packages and utilities/logs/, which does the same.
  */
 
 writeLogsAsJson()
+exitOnCrash()
 
 // The scope of the span DBOS starts and ends as it launches, to check that
 // spans nest (its `isTraceContextWorking`), which belongs to nothing
