@@ -26,7 +26,11 @@ export function PartSection({
     const alone = useContext(PartAlone)
     const id = useId()
     return (
-        <section aria-labelledby={id} className="flex min-w-0 flex-col gap-6">
+        <section
+            data-part-section
+            aria-labelledby={id}
+            className="flex min-w-0 flex-col gap-6"
+        >
             <ScreenHeader
                 level={alone ? 1 : 2}
                 title={<span id={id}>{title}</span>}

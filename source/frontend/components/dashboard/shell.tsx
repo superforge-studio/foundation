@@ -537,6 +537,8 @@ export function BackToList({
         <Link
             data-track="nav-back"
             to={to}
+            // The list's own address, without what's chosen from it
+            activeOptions={{ exact: true }}
             className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring split:hidden"
         >
             <ArrowLeft aria-hidden className="size-4" />

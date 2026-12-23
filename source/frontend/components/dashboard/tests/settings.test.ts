@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest"
 import { every, type Permissions } from "@/utilities/permissions"
+import { matchItems } from "../palette/match"
+import { settingsPartsIn } from "../palette/template"
 import { bringBackPrompt } from "../settings/bring-back"
 import {
     groupsOf,
     openedBy,
     partsShownTo,
-    SETTINGS_GROUPS,
     type SettingsPart
 } from "../settings/parts"
 import { settingsShownTo } from "../settings/screen"
@@ -129,11 +130,13 @@ describe("this app's parts", () => {
         }
     })
 
-    test("are all listed, each in a group there is", () => {
-        for (const part of parts) {
-            expect(SETTINGS_GROUPS).toContain(part.group)
-        }
-        expect(groupsOf(parts).flatMap((group) => group.parts)).toEqual(parts)
+    test("are found in the palette by what they were called", () => {
+        const found = (typed: string) =>
+            matchItems(settingsPartsIn(parts, undefined), typed).map(
+                ({ title }) => title
+            )
+        expect(found("live settings")).toEqual(["Preferences"])
+        expect(found("build your dashboard")).toEqual(["Build a new page"])
     })
 
     test("are the team first, and the preferences for a role that reads settings", () => {

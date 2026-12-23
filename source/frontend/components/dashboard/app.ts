@@ -3,7 +3,7 @@ import type { Navigation } from "./shell"
 
 // This app's own part of the admin, beside the template's: its sections,
 // in the sidebar after the Overview (./navigation.ts), and its parts of
-// Settings, among the template's (./settings/parts.ts). They're here so an
+// Settings, among the template's (./settings/screen.tsx). They're here so an
 // update from the template never meets them. README.md, beside this file,
 // has the steps that build a section.
 

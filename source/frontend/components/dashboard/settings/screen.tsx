@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router"
 import { cn } from "cn"
 import { ChevronRight } from "lucide-react"
+import { useEffect, useRef } from "react"
 import { useSession } from "@/frontend/queries/auth"
 import type { Permissions } from "@/utilities/permissions"
 import { APP_SETTINGS_PARTS } from "../app"
@@ -112,18 +113,21 @@ export function SettingsScreen({ part: asked }: { part: string | undefined }) {
         return <OnlyPart part={first} refused={refusalOf(opened, 1)} />
     }
     // Beside the list, the first is open until the address names one. Alone,
-    // as on a phone, the list is the screen until it does
+    // as on a phone, the list is the screen until it does, and `Panes` hides
+    // the first: it stays drawn, so what's half typed in it is still there
+    // when a tablet is turned and turned back
     const shown =
         opened.kind === "part"
             ? opened.part
-            : opened.kind === "none" && split
+            : opened.kind === "none"
               ? first
               : undefined
+    const marked = opened.kind === "part" || split ? shown?.key : undefined
     return (
         <Panes
             slim
             chosen={opened.kind !== "none"}
-            list={<PartsList parts={parts} shown={shown?.key} slim={split} />}
+            list={<PartsList parts={parts} shown={marked} slim={split} />}
             detail={
                 <ScreenColumn key={shown?.key ?? asked}>
                     <div className="flex min-w-0 flex-col gap-5">
@@ -142,7 +146,10 @@ export function SettingsScreen({ part: asked }: { part: string | undefined }) {
     )
 }
 
-// The one part a role reads: a list of one is no list, so it's the screen
+// The one part a role reads: a list of one is no list, so it's the screen,
+// and its name the screen's title. A part that draws no `PartSection`, like
+// one written before there were any, gets the title and a phone's Search
+// from Settings, above it
 function OnlyPart({
     part,
     refused
@@ -153,9 +160,16 @@ function OnlyPart({
     return (
         <Screen>
             {refused ?? (
-                <PartAlone.Provider value={true}>
-                    <part.Part />
-                </PartAlone.Provider>
+                <>
+                    <div className="has-[~*_[data-part-section]]:hidden">
+                        <ScreenHeader title="Settings" />
+                    </div>
+                    <Parts>
+                        <PartAlone.Provider value={true}>
+                            <part.Part />
+                        </PartAlone.Provider>
+                    </Parts>
+                </>
             )}
         </Screen>
     )
@@ -177,6 +191,7 @@ function refusalOf(opened: ReturnType<typeof openedBy>, level: 1 | 2) {
                 <Link
                     data-track="settings-missing-back"
                     to="/admin/settings"
+                    activeOptions={{ exact: true }}
                     className={cn(textButton, "w-fit")}
                 >
                     Open Settings
@@ -200,6 +215,7 @@ function PartsList({
     shown: string | undefined
     slim: boolean
 }) {
+    const list = useFocusOnReturn(shown, slim)
     return (
         <>
             {slim ? (
@@ -212,7 +228,11 @@ function PartsList({
             ) : (
                 <ListHeader title="Settings" />
             )}
-            <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col">
+            <nav
+                ref={list}
+                aria-label="Settings"
+                className="flex min-h-0 flex-1 flex-col"
+            >
                 <SectionsBox current={shown} className="p-2 pt-4">
                     <div className="flex flex-col gap-5">
                         {groupsOf(parts).map(({ group, parts: inside }) => (
@@ -241,6 +261,23 @@ function PartsList({
     )
 }
 
+// Going back to the list puts the focus on the part it came from, since the
+// way back that was pressed is gone, so a keyboard goes on from there.
+// Beside the open one (`slim`), the list never went away
+function useFocusOnReturn(shown: string | undefined, slim: boolean) {
+    const list = useRef<HTMLElement>(null)
+    const alone = useRef<string>(undefined)
+    useEffect(() => {
+        if (!slim && shown === undefined && alone.current !== undefined) {
+            list.current
+                ?.querySelector<HTMLElement>(`[data-part="${alone.current}"]`)
+                ?.focus({ preventScroll: true })
+        }
+        alone.current = slim ? undefined : shown
+    }, [shown, slim])
+    return list
+}
+
 function PartLink({
     part,
     shown,
@@ -253,6 +290,7 @@ function PartLink({
     return (
         <Link
             data-track={trackName("settings-open", part.key)}
+            data-part={part.key}
             to="/admin/settings"
             search={{ part: part.key }}
             aria-current={shown ? "page" : undefined}

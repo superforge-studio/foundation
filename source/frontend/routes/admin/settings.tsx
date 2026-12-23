@@ -13,7 +13,11 @@ import { SettingsScreen } from "@/frontend/components/dashboard/settings/screen"
  */
 export const Route = createFileRoute("/admin/settings")({
     validateSearch: z.object({
-        part: z.string().optional().catch(undefined)
+        // `?part=2` is read as a number, and is a part there isn't, not none
+        part: z
+            .string()
+            .optional()
+            .catch(({ value }) => String(value))
     }),
     head: () => ({ meta: [{ title: "Settings · Admin" }] }),
     component: Settings

@@ -9,7 +9,7 @@ import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
 import { type Person, usersQuery } from "@/frontend/queries/users"
 import { allows, covers } from "@/utilities/permissions"
-import { card, Skeleton, sectionHeading } from "../layout"
+import { card, Section, Skeleton, sectionHeading } from "../layout"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
 import { CopyPrompt, Step } from "../prompt"
@@ -80,74 +80,74 @@ export function Team() {
     })
 
     return (
-        <PartSection
-            title="Team"
-            note={
-                may_add
-                    ? "Who can log in to the admin. Ask Claude Code to add someone or take them off, and approve the change it makes."
-                    : "Who can log in to the admin, and what each role can do."
-            }
-            actions={
-                may_add &&
-                !adding && (
-                    <Button
-                        data-track="settings-team-add"
-                        size="sm"
-                        onClick={() => setAdding(true)}
-                    >
-                        <Plus aria-hidden />
-                        Add someone
-                    </Button>
-                )
-            }
-        >
-            {users.isPending ? (
-                <Skeleton className="h-40" />
-            ) : users.isError ? (
-                <CouldNotLoad what="The team" onRetry={() => users.refetch()} />
-            ) : (
-                <ul className={cn(card, "flex flex-col divide-y")}>
-                    {people.map((person) => (
-                        <TeamRow
-                            key={person.id}
-                            person={person}
-                            you={person.id === session.user.id}
-                            now={now}
-                            offer={
-                                person.role === null && may_add
-                                    ? "bring-back"
-                                    : mayLink(person)
-                                      ? "login-link"
-                                      : null
-                            }
-                            open={open === person.id}
-                            onOpen={(opening) =>
-                                setOpen(opening ? person.id : null)
-                            }
-                        />
-                    ))}
-                </ul>
-            )}
-            {adding && (
-                <AddSomeone
-                    taken={people.map((person) => person.slug)}
-                    onClose={() => setAdding(false)}
-                />
-            )}
+        <>
+            <PartSection
+                title="Team"
+                note={
+                    may_add
+                        ? "Who can log in to the admin. Ask Claude Code to add someone or take them off, and approve the change it makes."
+                        : "Who can log in to the admin, and what each role can do."
+                }
+                actions={
+                    may_add &&
+                    !adding && (
+                        <Button
+                            data-track="settings-team-add"
+                            size="sm"
+                            onClick={() => setAdding(true)}
+                        >
+                            <Plus aria-hidden />
+                            Add someone
+                        </Button>
+                    )
+                }
+            >
+                {users.isPending ? (
+                    <Skeleton className="h-40" />
+                ) : users.isError ? (
+                    <CouldNotLoad
+                        what="The team"
+                        onRetry={() => users.refetch()}
+                    />
+                ) : (
+                    <ul className={cn(card, "flex flex-col divide-y")}>
+                        {people.map((person) => (
+                            <TeamRow
+                                key={person.id}
+                                person={person}
+                                you={person.id === session.user.id}
+                                now={now}
+                                offer={
+                                    person.role === null && may_add
+                                        ? "bring-back"
+                                        : mayLink(person)
+                                          ? "login-link"
+                                          : null
+                                }
+                                open={open === person.id}
+                                onOpen={(opening) =>
+                                    setOpen(opening ? person.id : null)
+                                }
+                            />
+                        ))}
+                    </ul>
+                )}
+                {adding && (
+                    <AddSomeone
+                        taken={people.map((person) => person.slug)}
+                        onClose={() => setAdding(false)}
+                    />
+                )}
+            </PartSection>
             {roles.length > 0 && (
-                <div className="flex flex-col gap-3 pt-6">
-                    <div className="flex flex-col gap-1">
-                        <h3 className={sectionHeading}>
-                            What each role can do
-                        </h3>
-                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                            It holds for the apps they connect too, like Claude.
-                        </p>
-                    </div>
+                <Section
+                    title="What each role can do"
+                    note="It holds for the apps they connect too, like Claude."
+                >
                     <RoleLevels roles={roles} />
-                </div>
+                </Section>
             )}
-        </PartSection>
+        </>
     )
 }
 

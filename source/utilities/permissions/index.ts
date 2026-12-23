@@ -18,7 +18,7 @@ const FOUNDATION_AREAS = {
     workflows: "Workflows and their runs",
     jobs: "Changes to many records at once",
     files: "Your files, and the ones the app keeps",
-    settings: "Everything in Settings but the team"
+    settings: "Preferences, and how to build a new page"
 } as const
 
 /**

@@ -25,12 +25,11 @@ import { moment, since } from "../words"
 import { PartSection } from "./part"
 
 // Settings' Preferences: the live settings, what the app reads while it
-// runs, each as the
-// code lists it (utilities/settings/live/), with its value next to its
-// default, an edit, and its history, with Restore on any earlier value. A
-// change takes effect in every server process at once, with no deploy
-// (backend/settings/). Shown to a role that reads the `settings` area, and
-// changed by one that writes it.
+// runs, each as the code lists it (utilities/settings/live/), with its value
+// next to its default, an edit, and its history, with Restore on any earlier
+// value. A change takes effect in every server process at once, with no
+// deploy (backend/settings/). Shown to a role that reads the `settings`
+// area, and changed by one that writes it.
 
 // The prompt that has Claude Code list a live setting, for an app with none
 const FIRST_SETTING_PROMPT =
@@ -67,7 +66,7 @@ export function LiveSettings() {
             note={
                 may_change
                     ? "What you can change here yourself. A change takes effect at once, and an app you've connected, like Claude, can make one too, as you."
-                    : "How the app is set to work. Your role can see these, and an owner can change them."
+                    : "How the app is set to work. Your role can see these, and not change them."
             }
         >
             {settings.isPending ? (
@@ -81,14 +80,17 @@ export function LiveSettings() {
                 <div className="flex flex-col gap-3">
                     <EmptyCard>
                         None yet. A preference is something the app looks up as
-                        it works, like which AI model a feature asks. Claude
-                        Code adds one, and then you change it here.
+                        it works, like which AI model a feature asks.
+                        {may_change &&
+                            " Claude Code adds one, and then you change it here."}
                     </EmptyCard>
-                    <CopyPrompt
-                        track="settings-live-first"
-                        prompt={FIRST_SETTING_PROMPT}
-                        look="text"
-                    />
+                    {may_change && (
+                        <CopyPrompt
+                            track="settings-live-first"
+                            prompt={FIRST_SETTING_PROMPT}
+                            look="text"
+                        />
+                    )}
                 </div>
             ) : (
                 <ul className={cn(card, "flex flex-col divide-y")}>

@@ -288,7 +288,8 @@ export const APP_SETTINGS_PARTS: readonly SettingsPart[] = [
   (`actions`), and it. What follows in the same part is a `Section`
   (`layout.tsx`), as Team's roles are. Both lay out by the detail's width
   (`@md:`), never the window's. A part that draws a `Section` alone still
-  works, its title only smaller.
+  works: its title is smaller, and for a role that reads no other part it's
+  under "Settings".
 - **`Line`** says how the part stands in a few words, "3 people", for the
   list where it's the screen. It may ask the API, and answers `null` until
   it knows. It never says a key, a token or anything a role that reads the
@@ -297,7 +298,8 @@ export const APP_SETTINGS_PARTS: readonly SettingsPart[] = [
   called before.
 - **`rows`** is for a part whose rows are linked to, by their ids: with
   `rows: "page-"`, an address that ends in `#page-orders` and names no part
-  opens this one, at that row.
+  opens this one. The browser goes to the row if it's drawn as the part
+  opens; one that waits for the API scrolls to it itself, once it has it.
 
 **The team is listed in code, so Settings changes no one.** It lists
 everyone `auth/app.ts` has listed, owners first, and those taken off last,
