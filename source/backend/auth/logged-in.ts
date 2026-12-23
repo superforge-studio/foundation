@@ -14,7 +14,13 @@ import { AGENT_SCOPES, type AgentScope } from "@/utilities/schemas/agents"
 import { describeSpan } from "@/utilities/tracing"
 import type { ApiEnvironment } from "../context"
 import { failure } from "../failures"
-import { type Access, listedAs, listing, permissionsOf } from "./access"
+import {
+    type Access,
+    listedAs,
+    listing,
+    permissionsOf,
+    type TeamRole
+} from "./access"
 import { agentUser, bearerToken } from "./agents"
 import { apiTokenUser, isApiToken } from "./api-tokens"
 import {
@@ -178,24 +184,21 @@ export function permitted(area: Area, level?: Exclude<Level, "none">) {
                 return uncheckable(context)
             } else if (asking === undefined) {
                 return failure(context, 401, "logged-out", "Log in first")
-            } else if (
-                !allows(
-                    permissionsOf(context.var.access, asking.user.role),
-                    area,
-                    needed
-                )
-            ) {
+            }
+            const refused = whyNotPermitted(
+                {
+                    access: context.var.access,
+                    user: asking.user,
+                    logged_in_with: asking.by,
+                    permissions: permissionsFor(context, asking)
+                },
+                area,
+                needed
+            )
+            if (refused !== null) {
                 // So the refusal is logged with whose it was
                 context.set("user", asking.user)
-                return failure(
-                    context,
-                    403,
-                    "not-permitted",
-                    `As ${article(asking.user.role)} ${asking.user.role}, you can't ${needed === "read" ? "see" : "change"} ${area} here`,
-                    { area, level: needed }
-                )
-            } else if (!allows(permissionsFor(context, asking), area, needed)) {
-                return readOnly(context, asking)
+                return refuseNotPermitted(context, refused)
             } else {
                 return await letThrough(context, asking, next)
             }
@@ -203,6 +206,73 @@ export function permitted(area: Area, level?: Exclude<Level, "none">) {
     )
     REQUIREMENTS.set(middleware, { area, level })
     return middleware
+}
+
+/**
+ * Why whoever's asking may not do something in an area: their role doesn't
+ * reach it, or it does and the token they sent wasn't given it.
+ * `refuseNotPermitted` answers either.
+ */
+export type NotPermitted =
+    | {
+          reason: "not-permitted"
+          role: TeamRole
+          area: Area
+          level: Exclude<Level, "none">
+      }
+    | { reason: "read-only"; logged_in_with: LoggedInWith }
+
+/** What `whyNotPermitted` reads of a request's `context.var`. */
+export type PermissionVariables = Pick<
+    LoggedIn["Variables"],
+    "access" | "logged_in_with" | "permissions"
+> & { user: Pick<TeamMember, "role"> }
+
+/**
+ * Why whoever's asking may not do what needs `level` in `area`, or null
+ * when they may: `permitted`'s own check, for an operation that finds out
+ * only once it's running which area it needs, like running a stopped run
+ * again, which needs `jobs` when it's a job's (jobs/retry.ts).
+ */
+export function whyNotPermitted(
+    { access, user, logged_in_with, permissions }: PermissionVariables,
+    area: Area,
+    level: Exclude<Level, "none">
+): NotPermitted | null {
+    if (!allows(permissionsOf(access, user.role), area, level)) {
+        return { reason: "not-permitted", role: user.role, area, level }
+    } else if (!allows(permissions, area, level)) {
+        return { reason: "read-only", logged_in_with }
+    } else {
+        return null
+    }
+}
+
+/**
+ * Answers what `whyNotPermitted` found, as `permitted` does: 403
+ * `not-permitted`, saying which area and level it needed, or 403
+ * `read-only`.
+ */
+export function refuseNotPermitted(context: Context, refused: NotPermitted) {
+    if (refused.reason === "not-permitted") {
+        const { role, area, level } = refused
+        return failure(
+            context,
+            403,
+            "not-permitted",
+            `As ${article(role)} ${role}, you can't ${level === "read" ? "see" : "change"} ${area} here`,
+            { area, level }
+        )
+    } else {
+        return failure(
+            context,
+            403,
+            "read-only",
+            refused.logged_in_with === "token"
+                ? "This API token may read here, not change anything"
+                : "This connection was allowed to read here, not to change anything"
+        )
+    }
 }
 
 /**
@@ -470,14 +540,10 @@ function uncheckable(context: Context) {
 function readOnly(context: Context, asking: Asking) {
     // So the refusal is logged with whose token it was
     context.set("user", asking.user)
-    return failure(
-        context,
-        403,
-        "read-only",
-        asking.by === "token"
-            ? "This API token may read here, not change anything"
-            : "This connection was allowed to read here, not to change anything"
-    )
+    return refuseNotPermitted(context, {
+        reason: "read-only",
+        logged_in_with: asking.by
+    })
 }
 
 // Puts who's asking on `context` and runs the route, renewing a browser's

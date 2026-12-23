@@ -1,6 +1,10 @@
+import { Hono } from "hono"
 import { onTestFinished } from "vitest"
 import { z } from "zod"
-import { standInAgentToken } from "@/backend/infra"
+import { withVariables } from "@/backend"
+import { permitted } from "@/backend/auth/logged-in"
+import type { ApiEnvironment } from "@/backend/context"
+import { requestOrigin, standInAgentToken } from "@/backend/infra"
 import type { testApi } from "@/backend/tests/support/api"
 import { logInAs, sessionCookie } from "@/backend/tests/support/login"
 import { WORKFLOWS } from "@/backend/workflows"
@@ -8,6 +12,7 @@ import type { AgentScope } from "@/utilities/schemas/agents"
 import { api_failure } from "@/utilities/schemas/failures"
 import { defineJob, type Job, type JobOutside } from "../../define"
 import { JOBS } from "../../index"
+import { notStarted, startJob } from "../../start"
 
 // Jobs only the tests have, since none of the template's reaches people or
 // costs anything, and what it takes to ask for one as a person in a
@@ -210,6 +215,31 @@ export async function start(
         input,
         dry_run: false
     })
+}
+
+/**
+ * Starts `job` through a route of an app's own, in another area than
+ * `jobs`, `workflows`: what's answered sends that route a request as
+ * whoever `as` says.
+ */
+export function fromAnotherArea(setup: Setup, job: Job, input: unknown) {
+    const app = new Hono<ApiEnvironment>()
+        .use(withVariables(() => setup.variables))
+        .post("/start", permitted("workflows"), async (context) => {
+            const started = await startJob(context.var, {
+                job,
+                input,
+                origin: requestOrigin(context.req.url)
+            })
+            return started.ok
+                ? context.json({ run_id: started.data }, 202)
+                : notStarted(context, started.error)
+        })
+    return async (as: As) =>
+        await app.request("http://localhost/start", {
+            method: "POST",
+            headers: as
+        })
 }
 
 /**

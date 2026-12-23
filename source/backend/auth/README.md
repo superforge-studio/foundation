@@ -420,7 +420,10 @@ who a request is from.
   A token whose person's role does, but which wasn't given enough, is
   `read-only`. `permissions` is the role's for a browser, and for a token
   the lower of the role's and what it was given, area by area
-  (`permissionsFor`).
+  (`permissionsFor`). An operation that learns which area it needs only as
+  it runs, like running a stopped job again (`backend/jobs/retry.ts`), makes
+  the same check with `whyNotPermitted`, and its route answers it with
+  `refuseNotPermitted`.
 - **`loggedIn` holds a token to its scopes by the method alone**: with
   only `read`, a token makes `GET` and `HEAD` requests (`mayDo`). A token
   that names neither `read` nor `act` may do nothing: Claude's is refused

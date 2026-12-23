@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { JobApproval } from "@/frontend/components/dashboard/approve"
 import { useSession } from "@/frontend/queries/auth"
+import { allows } from "@/utilities/permissions"
 
 /**
  * Where a person approves one job someone asked for that needs it
@@ -25,6 +26,7 @@ function Approve() {
             key={request_id}
             request_id={request_id}
             user_id={session.user.id}
+            may_approve={allows(session.permissions, "jobs", "write")}
         />
     )
 }

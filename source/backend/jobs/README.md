@@ -82,8 +82,11 @@ exactly that:
   it. Asking for it again under a limit that would now let it through
   answers its link still.
 - **Running a stopped run again** (`POST /api/workflows/runs/:id/retry`)
-  needs approval as starting it does, since it goes on reaching people or
-  spending from where it stopped.
+  needs what starting it does, since it goes on reaching people or spending
+  from where it stopped: approval, when the job needs it, and a role that
+  may change `jobs`, beside the route's own `workflows`. Anyone else is
+  refused as starting it refuses them, 403 `not-permitted` or `read-only`,
+  and no request is saved.
 
 | Route                                 | Who                                                  | What it does                                                                        |
 | ------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -116,10 +119,26 @@ return started.ok
     : notStarted(context, started.error)
 ```
 
-`retryRun` (`retry.ts`) is the same for running a stopped run again. There's
-no other way: `workflows.start`, `queueWorkflow` and a script's
-`enqueueFromScript` throw for a job's workflow, and `workflows.retry`
-answers `a-job`.
+**`startJob` doesn't check who's asking.** The route does, by its own area,
+so whoever may call it may start its job, or ask for it, with no need of
+`jobs`. Whoever approves it always needs `jobs`.
+
+`retryRun` (`retry.ts`) runs a stopped run again, and **does check**: it's
+handed any run, so a job's runs again only for someone who may change
+`jobs`, whatever area the route is in. `notRetried`
+(`backend/workflows/routes.ts`) answers whatever it refuses. That one refusal
+is under `refused` rather than a `reason`, so a route that reads the reasons
+itself doesn't typecheck until it handles it:
+
+```typescript
+if ("refused" in retried.error) {
+    return refuseNotPermitted(context, retried.error.refused)
+}
+```
+
+There's no other way to start a job or run one again: `workflows.start`,
+`queueWorkflow` and a script's `enqueueFromScript` throw for a job's
+workflow, and `workflows.retry` answers `a-job`.
 
 **Only a job can be held.** A route that sends or spends by itself, or
 starts a workflow that isn't a job's, isn't covered, and can't be: what

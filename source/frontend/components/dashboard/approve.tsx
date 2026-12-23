@@ -28,13 +28,18 @@ import { moment, since } from "./words"
 // whatever this shows, and starts a job only on the numbers the person
 // pressing Approve was looking at.
 
-/** One request, for `user_id`, whoever's looking. */
+/**
+ * One request, for `user_id`, whoever's looking, and whether their role may
+ * approve it (`may_approve`).
+ */
 export function JobApproval({
     request_id,
-    user_id
+    user_id,
+    may_approve
 }: {
     request_id: string
     user_id: string
+    may_approve: boolean
 }) {
     const request = useQuery(jobRequestQuery(request_id))
     const now = useNow()
@@ -69,7 +74,7 @@ export function JobApproval({
         <Screen>
             <ScreenHeader
                 title={asked.title}
-                description={`${askedBy(asked, user_id)}, ${since(asked.asked_at, now)}.${asked.state === "waiting" ? " It starts only if you approve it." : ""}`}
+                description={`${askedBy(asked, user_id)}, ${since(asked.asked_at, now)}.${asked.state === "waiting" ? ` ${whenItStarts(may_approve)}` : ""}`}
             />
             {asked.state === "waiting" ? (
                 <Waiting request={asked} />
@@ -327,6 +332,13 @@ const RUN_WORDS: Record<
     failed: "It started, then stopped on an error.",
     canceled: "It started, then was stopped.",
     gone: "It ran."
+}
+
+// What has to happen before one that waits starts, for whoever's looking
+function whenItStarts(may_approve: boolean) {
+    return may_approve
+        ? "It starts only if you approve it."
+        : "It starts only once someone who can approve it does."
 }
 
 // Who asked, and with what
