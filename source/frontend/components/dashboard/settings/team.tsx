@@ -12,7 +12,7 @@ import { allows, covers } from "@/utilities/permissions"
 import { card, Section, Skeleton, sectionHeading } from "../layout"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
-import { CopyPrompt, Step } from "../prompt"
+import { CopyPrompt } from "../prompt"
 import { CouldNotLoad, initials, textButton } from "../shell"
 import { ROLE_NAMES, since } from "../words"
 import { BringBack } from "./bring-back"
@@ -85,7 +85,7 @@ export function Team() {
                 title="Team"
                 note={
                     may_add
-                        ? "Who can log in to the admin. Ask Claude Code to add someone or take them off, and approve the change it makes."
+                        ? "Who can log in to the admin. To add someone or take them off, ask Claude Code: it makes the change and puts it live."
                         : "Who can log in to the admin, and what each role can do."
                 }
                 actions={
@@ -296,7 +296,7 @@ const CHOICES = [
 ]
 
 // Adding someone, which only the code can do: the prompt that has Claude
-// Code list them in auth/app.ts, then merging its pull request
+// Code list them in auth/app.ts and ship it (workbench/commit-and-deploy.md)
 function AddSomeone({
     taken,
     onClose
@@ -389,29 +389,19 @@ function AddSomeone({
                     </div>
                 </fieldset>
             </div>
-            <ol className="flex flex-col gap-5">
-                <Step number={1}>
-                    <p className="text-pretty text-sm">
-                        Give this to Claude Code. It adds them to the team and
-                        shows you the change.
-                    </p>
-                    <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
-                        {prompt}
-                    </pre>
-                    <CopyPrompt
-                        track="settings-team-copy-add"
-                        prompt={prompt}
-                    />
-                </Step>
-                <Step number={2}>
-                    <p className="text-pretty text-sm">
-                        Approve the change, by merging its pull request. They
-                        can log in a few minutes later, and show up above.
-                        Taking someone off works the same way: they're logged
-                        out, and what they did stays under their name.
-                    </p>
-                </Step>
-            </ol>
+            <p className="max-w-prose text-pretty text-sm">
+                Give this to Claude Code. It adds them to the team, and puts
+                that live once its checks pass. A few minutes later they show up
+                above and can log in.
+            </p>
+            <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
+                {prompt}
+            </pre>
+            <CopyPrompt track="settings-team-copy-add" prompt={prompt} />
+            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                To take someone off, ask Claude Code the same way. They're
+                logged out, and what they did stays under their name.
+            </p>
         </section>
     )
 }

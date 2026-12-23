@@ -41,8 +41,7 @@ const OUTCOMES: Record<Outcome, string> = {
         "This browser's notifications aren't on for you. Turn them off and on again.",
     "test-gone":
         "This browser's notifications ran out. Turn them on again to get them back.",
-    "test-failed":
-        "The browser's push service didn't take it. Try again in a moment.",
+    "test-failed": "The test didn't go through. Try again in a moment.",
     declined:
         "Notifications are still off: the browser asks once you turn them on.",
     blocked:

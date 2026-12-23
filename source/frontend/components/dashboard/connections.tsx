@@ -27,13 +27,13 @@ export function Connections() {
     return (
         <Section
             title="Connected apps"
-            note="The apps you've let in to work here as you, like Claude. Connect one from its own side, and it brings you here to allow it."
+            note="The apps you've let in to work here as you, like Claude. To connect one, start in that app, and a page opens that asks whether to let it in."
         >
             {connections.isPending ? (
                 <Skeleton className="h-16" />
             ) : connections.isError ? (
                 <p role="alert" className="text-destructive text-sm">
-                    Your connections didn't load. Try again in a moment.
+                    Your connected apps didn't load. Try again in a moment.
                 </p>
             ) : list.length === 0 ? (
                 <EmptyCard>No app is connected yet.</EmptyCard>

@@ -6,8 +6,9 @@ import { textButton } from "./shell"
 
 // A change only the app's code can make, like a section of the dashboard
 // or someone on the team, handed to Claude Code as a prompt: the owner
-// copies it, Claude Code makes the change and opens a pull request, and
-// merging it puts the change live (workbench/commit-and-deploy.md).
+// copies it, and Claude Code makes the change and ships it: its own pull
+// request, merged once its checks pass (workbench/commit-and-deploy.md). So
+// nothing here says the owner approves it, since nothing waits for them to.
 
 // Copying a prompt, and whether it copied: null until it's tried, and
 // again once the prompt has changed since

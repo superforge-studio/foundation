@@ -60,7 +60,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
         {
             term: "Handle",
             value: <span className="font-mono">{user.slug}</span>,
-            note: "What the app's code calls you. It never changes, so what you've done stays yours."
+            note: "The short name the app knows you by. It never changes, so what you've done stays under your name."
         },
         {
             term: "Login email",
@@ -75,7 +75,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
                           None
                       </span>
                   ),
-                  note: "Listing your cell lets anything in the app that calls or texts the team reach you."
+                  note: "With your cell listed, anything in the app that calls or texts the team can reach you."
               }
             : {
                   term: "Phone",
@@ -87,8 +87,8 @@ function ListedDetails({ user }: { user: SessionUser }) {
             value: <RoleMark role={user.role} />,
             note:
                 user.role === "owner"
-                    ? "You may do everything there is, in every area of the app."
-                    : "What it lets you do is below, as the app's code gives it."
+                    ? "You have full access to every part of the app."
+                    : "What it lets you do is listed below."
         }
     ]
     return (
@@ -97,7 +97,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
             actions={
                 <span className="inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-muted-foreground text-xs">
                     <Lock aria-hidden className="size-3" />
-                    Set in the app's code
+                    Can't be edited here
                 </span>
             }
         >
@@ -124,11 +124,10 @@ function ListedDetails({ user }: { user: SessionUser }) {
             {user.role === "owner" ? (
                 <div className="flex flex-col gap-2">
                     <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                        You're listed in{" "}
-                        <span className="font-mono text-foreground">
-                            backend/auth/app.ts
-                        </span>
-                        , so these change there, with a pull request.
+                        To change your name, login email or phone, press the
+                        button and paste what it copies into Claude Code. It
+                        asks what to change, then changes it. A new login email
+                        logs you out everywhere and ends your API tokens.
                     </p>
                     <CopyPrompt
                         track="account-copy-change"
@@ -139,8 +138,8 @@ function ListedDetails({ user }: { user: SessionUser }) {
                 </div>
             ) : (
                 <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                    You're listed in the app's code, so these change there: ask
-                    the owner.
+                    To change your name, login email, phone or role, ask the
+                    owner.
                 </p>
             )}
         </Section>
@@ -202,7 +201,7 @@ function Sessions() {
                 <Skeleton className="h-32" />
             ) : sessions.isError ? (
                 <p role="alert" className="text-destructive text-sm">
-                    Your sessions didn't load. Try again in a moment.
+                    This list didn't load. Try again in a moment.
                 </p>
             ) : (
                 <ul className={cn(card, "flex flex-col divide-y")}>
