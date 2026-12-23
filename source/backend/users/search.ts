@@ -5,8 +5,8 @@ import { defineSearchKind } from "../search/define"
 
 /**
  * Someone on the team, found by their name or their email address, or a
- * piece of it, for a role that may read the team, and opening Settings,
- * where the team is. Someone taken off the list is found too, and says so.
+ * piece of it, for a role that may read the team, and opening Settings'
+ * Team. Someone taken off the list is found too, and says so.
  */
 export const teamMemberSearch = defineSearchKind({
     kind: "team_member",
@@ -34,7 +34,7 @@ export const teamMemberSearch = defineSearchKind({
                     : "Team member, taken off the list",
             title: user.name ?? user.email,
             snippet: user.email,
-            path: "/admin/settings",
+            path: "/admin/settings?part=team",
             about: null
         }))
     }

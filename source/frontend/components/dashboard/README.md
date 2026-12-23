@@ -145,7 +145,9 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 - **What it lists**, in this order: the app's own groups (`palette/app.ts`),
   then the template's **Go to**, the sections someone's role may read,
   each found by its name, its `keywords`, its group's name and its
-  `tab_name`, and Settings, then **Results**, what the app's search finds, then what the
+  `tab_name`, and Settings, then, once something's typed, **Settings**, each
+  part of it someone's role may read, by its name and its `also_called`,
+  then **Results**, what the app's search finds, then what the
   app's own **searches** find on the server, then **You**, their account
   and Log out (`palette/template.ts`). A screen
   has no keys of its own: the palette is the one shortcut, and its name is
@@ -194,7 +196,9 @@ item can navigate or run a mutation. It answers `groups` and `searches`
 - **A group** is a `key`, a `heading` and its `items`, listed before the
   results unless it says `place: "after"` (for what changes something),
   and while nothing is typed only, with `untilTyped: true` (like what was
-  opened lately, which the searches find themselves once something is).
+  opened lately, which the searches find themselves once something is), or
+  only once something is, with `onceTyped: true` (like Settings' parts,
+  which would crowd the list before).
 - **An item** is an `id`, a `title`, `keywords` it's found by too, an
   `icon` or a `picture` (like someone's initials), a `detail` line under
   it (like a result's matching words), a `meta` at its end (like a date),
@@ -217,14 +221,12 @@ item can navigate or run a mutation. It answers `groups` and `searches`
   where the admin opens unless a section is marked `home`, for everyone
   on the team: the business at a glance, as this app lists it
   (`APP_OVERVIEW`, `overview/app.ts`; "The Overview", below). While it
-  lists nothing, as the template ships, it says how to build the dashboard
-  instead (`BuildYourDashboard`, `overview/building.tsx`).
+  lists nothing, as the template ships, it says how to build a page
+  instead (`BuildOnOverview`, `overview/building.tsx`).
 - **Settings**, `/admin/settings` (`routes/admin/settings.tsx`,
-  `settings/`): what the app runs on, a part each (`SettingsPart`), each
-  shown to a role that may read its area. The template's parts are the team
-  (`settings/team.tsx`), the live settings (`settings/live.tsx`) and how to
-  build the dashboard, then this app's own, `APP_SETTINGS_PARTS` (`app.ts`).
-  A role that reads none has no gear, and Settings draws `NotPermitted`.
+  `settings/`): what the app runs on, one part open at a time ("Settings",
+  below). A role that reads none of it has no gear, and Settings draws
+  `NotPermitted`.
 - **Your account**, `/admin/account` (`routes/admin/account.tsx`,
   `account.tsx`), everyone's own: who they're listed as, what their role
   lets them do, the browsers they're logged in on, notifications in this
@@ -233,23 +235,87 @@ item can navigate or run a mutation. It answers `groups` and `searches`
   The admin asks once on each device to turn notifications on, when the
   app's settings say to (`notifications-prompt.tsx`).
 
+## Settings
+
+**One part is open at a time, each at an address of its own**:
+`/admin/settings?part=<key>`, so Back, a refresh and a link someone sends
+all find it. On a computer the parts are a slim list in their groups,
+beside the one that's open, the first until one's chosen, and the one open
+is a white box in the list, like a row open in any other. In a narrow
+window or on a phone, the list is the screen, each part with how it stands
+under its name, then the part is, with the way back (`Panes`' `slim`).
+
+| Group         | The template's parts                                                                 |
+| ------------- | ------------------------------------------------------------------------------------ |
+| People        | **Team** (`team`): who logs in and what each role can do (`settings/team.tsx`)       |
+| Your business | None: this app's own go here unless they say                                         |
+| This app      | **Preferences** (`preferences`): the live settings (`settings/live.tsx`)             |
+| Add pages     | **Build a new page** (`build`): the prompts that build one (`overview/building.tsx`) |
+
+- **A role sees only the parts whose area it may read**, and a group with
+  none left isn't drawn. With one part to read, there's no list: it's the
+  screen (`PartAlone`). Leaving a part out of the list protects nothing:
+  its routes name the same area, and refuse
+  (`backend/tests/settings-parts.test.ts`).
+- **An address never opens another part in its place** (`openedBy`,
+  `settings/parts.ts`). For a part the role can't read, it says so by the
+  part's name (`CannotSee`), and for one there isn't, that nothing is
+  there. The list stays beside it.
+- **The palette finds each part** by its name and by `also_called`, once
+  something's typed.
+
+**This app's own parts go in `APP_SETTINGS_PARTS`** (`app.ts`):
+
+```tsx
+export const APP_SETTINGS_PARTS: readonly SettingsPart[] = [
+    {
+        key: "booking-hours",
+        area: "bookings",
+        Line: BookingHoursLine,
+        Part: BookingHours
+    }
+]
+```
+
+- **`key`, `area` and `Part` are all it needs.** `key` is lowercase words
+  joined by hyphens, which nothing else in Settings has. It's the address,
+  and its words are the name, "Booking hours", unless `name` says another.
+  `area` is the one its routes name. It's listed under "Your business"
+  unless `group` says another of `SETTINGS_GROUPS`.
+- **`Part`** is a component with no props, which asks the API for what it
+  shows and draws a `PartSection` (`settings/part.tsx`): its `title`, the
+  name it's listed by, a `note` on what it's for, what acts on it
+  (`actions`), and it. What follows in the same part is a `Section`
+  (`layout.tsx`), as Team's roles are. Both lay out by the detail's width
+  (`@md:`), never the window's. A part that draws a `Section` alone still
+  works: its title is smaller, and for a role that reads no other part it's
+  under "Settings".
+- **`Line`** says how the part stands in a few words, "3 people", for the
+  list where it's the screen. It may ask the API, and answers `null` until
+  it knows. It never says a key, a token or anything a role that reads the
+  part couldn't.
+- **`also_called`** is what else the palette finds it by, like what it was
+  called before.
+- **`rows`** is for a part whose rows are linked to, by their ids: with
+  `rows: "page-"`, an address that ends in `#page-orders` and names no part
+  opens this one. The browser goes to the row if it's drawn as the part
+  opens; one that waits for the API scrolls to it itself, once it has it.
+
 **The team is listed in code, so Settings changes no one.** It lists
 everyone `auth/app.ts` has listed, owners first, and those taken off last,
-with how to bring them back, and what each role may do in each area
-(`RoleLevels`, `permissions.tsx`). Add someone, for a role that may write
+and what each role may do in each area (`RoleLevels`, `permissions.tsx`).
+Add someone, for a role that may write
 the `team` area, the owner's as the template ships, writes the prompt
 that has Claude Code list them, in a pull request (`prompt.tsx`). The same
 role has "Login link" beside each person whose role does no more than its
 own (`settings/login-link.tsx`): a link to text them, which logs them in
 with one press and lands on the section of the admin it was made for,
-shown once (`backend/auth/README.md`, "A login link for someone").
+shown once (`backend/auth/README.md`, "A login link for someone"). Beside
+someone taken off, it has "Bring back" (`settings/bring-back.tsx`): the
+prompt that lists them again as git's history has them, with the slug they
+had, so they come back as the same person (`backend/users/sync.ts`).
 
-**A part of Settings** is a component of its own, with no props, which
-asks the API for what it shows and draws a `Section` (`layout.tsx`), as
-`Team` does. It goes in `APP_SETTINGS_PARTS` with its
-`key` and the `area` its routes name.
-
-**How to build the dashboard** (`BuildYourDashboard`) writes the prompt
+**Build a new page** (`BuildNewPage`) writes the prompt
 for a section of the business's own from what it keeps track of, and
 suggests sections for what the app already has with no screen yet, the
 team's files and the workflows' runs, each gone once a section in the
@@ -475,9 +541,9 @@ one is needed at all.
 **`tests/plain-words.test.ts` holds every screen to the last part.** Every
 `.tsx` file the naming test reads (below) fails it when its words have a
 path or a file's name in them, like `auth/app.ts` or `components/forms/`.
-Comments, imports and anything named a prompt aren't read, and neither is
-`settings/` for now. Words that need one say why, on their line or in the
-three above it: `plain-words-exception: <why>`.
+Comments, imports and anything named a prompt aren't read. Words that need
+one say why, on their line or in the three above it:
+`plain-words-exception: <why>`.
 
 ## A list beside the one chosen
 
@@ -497,6 +563,12 @@ the right.
   bottom (`useHidePhoneTabs`). That's a phone, an iPad mini upright, which
   has the tabs however wide it is, and a phone held sideways or an upright
   iPad, which have the sidebar and too little room beside it.
+- **`slim`** is for a list that's only names, a handful that seldom change,
+  like Settings' parts: the list is 13rem wide, and the detail, a page of
+  its own at each address, opens at its top. Without it, the detail keeps
+  how far down it was scrolled from one row to the next, as the router
+  does for a box inside the page (`scrollToTopSelectors`, `router.tsx`).
+  Going back finds either where it was.
 - **`split:` is where it splits**, a variant in `styles.css`: `md` and
   `<main>`'s width, which the frame measures against `SPLIT_REM` and marks
   on `<main>` as `data-split`. A detail lays itself out by its own width,
@@ -524,21 +596,22 @@ the right.
 
 ## The shared pieces
 
-| File              | What it's for                                                                                                                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                                                          |
-| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted`, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws          |
-| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                                        |
-| `palette/`        | The palette (above): `PaletteProvider`, `PaletteBox` and `PaletteButton` (`palette.tsx`), what it lists (`items.ts`, `template.ts`, and the app's own, `app.ts`), how it matches (`match.ts`), its searches (`searches.ts`), its keys (`keys.ts`) and a phone's keyboard (`keyboard.ts`) |
-| `overview/`       | The Overview (`overview.tsx` draws it): this app's own numbers and parts (`app.ts`), what they're drawn with (`parts.tsx`: `NumberTile`, `PartTitle`, `MoreLink`) and how to build the dashboard (`building.tsx`)                                                                        |
-| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                           |
-| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                                       |
-| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                                       |
-| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                                |
-| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                                |
-| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                                |
-| `words.ts`        | How the dashboard says a time (`since`, `day`, `fullDay`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`)                                                                                                              |
-| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for each role side by side                                                                                                                                                                                          |
+| File              | What it's for                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout.tsx`      | How a screen is laid out: `Screen`, `ScreenColumn`, `ScreenHeader`, `Section`, `Parts`, `Card` and `card`, `EmptyCard`, `Skeleton`, and the class `sectionHeading` ("A screen's layout", above)                                                                                                                                  |
+| `shell.tsx`       | The frame, `Navigation`, `shownTo`, `homeOf`, `Panes`, `BackToList`, `usePanesSplit` and `SPLIT_REM`, `NotPermitted` and `CannotSee`, the same for a part of a screen, `AdminNotFound`, `ListLoading`, `CouldNotLoad`, the class `textButton`, and `SinglePane`, a screen written before `layout.tsx`'s `Screen`, which it draws |
+| `new-version.tsx` | `NewVersion`, the strip the frame draws over the screen once a newer build of the app is out ("The frame", above)                                                                                                                                                                                                                |
+| `palette/`        | The palette (above): `PaletteProvider`, `PaletteBox` and `PaletteButton` (`palette.tsx`), what it lists (`items.ts`, `template.ts`, and the app's own, `app.ts`), how it matches (`match.ts`), its searches (`searches.ts`), its keys (`keys.ts`) and a phone's keyboard (`keyboard.ts`)                                         |
+| `overview/`       | The Overview (`overview.tsx` draws it): this app's own numbers and parts (`app.ts`), what they're drawn with (`parts.tsx`: `NumberTile`, `PartTitle`, `MoreLink`) and how to build a page (`building.tsx`)                                                                                                                       |
+| `phone.tsx`       | The frame on a phone: `PhoneTabs`, the tabs and More, `phoneTabs`, which sections are tabs, and `useHidePhoneTabs`, for a screen with a bottom edge of its own                                                                                                                                                                   |
+| `navigation.ts`   | The admin's sections, `ADMIN_NAVIGATION`, the Overview's and then this app's own, `ADMIN_HOME`, where it opens, and `adminSectionAt`, the section an address is in                                                                                                                                                               |
+| `settings/`       | Settings (above): the screen and the template's parts (`screen.tsx`), what a part is and which an address opens (`parts.ts`), what a part draws itself with (`part.tsx`: `PartSection`), and each of the template's, `team.tsx` with `login-link.tsx` and `bring-back.tsx`, and `live.tsx`                                       |
+| `app.ts`          | This app's own sections (`APP_NAVIGATION`) and parts of Settings (`APP_SETTINGS_PARTS`), which no update from the template changes                                                                                                                                                                                               |
+| `gate.tsx`        | What stands in front of the frame (above)                                                                                                                                                                                                                                                                                        |
+| `prompt.tsx`      | A change only the code can make, for Claude Code: `CopyPrompt`, a button that copies one, `PromptChip`, a prompt in quotes that copies itself, and `Step`                                                                                                                                                                        |
+| `marks.tsx`       | `RoleMark`, a role as a small mark, and `useNow()`, which draws a screen again every 15 seconds so "4 min ago" stays true                                                                                                                                                                                                        |
+| `words.ts`        | How the dashboard says a time (`since`, `day`, `fullDay`, `moment`), a browser (`describeBrowser`) and a role (`ROLE_NAMES`, from `utilities/permissions/`, and `roleName`), and a key as its words (`nameOfKey`)                                                                                                                |
+| `permissions.tsx` | What a role may do, area by area: `AreaLevels` for one, `RoleLevels` for every role, side by side where there's room and area by area where there isn't                                                                                                                                                                          |
 
 - **`words.ts`** is where a screen gets its words, never a
   `toLocaleString` of its own. **A new role's name** goes in `APP_ROLES`

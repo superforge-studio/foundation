@@ -115,16 +115,12 @@ const DASHBOARD_ROUTES = readdirSync(ROUTES, { withFileTypes: true })
         )
     })
 
-// Every file of the dashboards, but for Settings, whose own words are being
-// rewritten apart from the rest
+// Every file of the dashboards
 const DASHBOARD_FILES = [
     ...filesUnder(DASHBOARD),
     ...DASHBOARD_ROUTES.flatMap(filesUnder)
 ]
     .map((file) => relative(SOURCE, file))
-    .filter(
-        (file) => !file.startsWith("frontend/components/dashboard/settings/")
-    )
     .sort()
 
 describe("no words on the dashboards name a file of the code", () => {

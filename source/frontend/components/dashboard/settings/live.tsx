@@ -17,24 +17,41 @@ import {
     settingChangesQuery
 } from "@/frontend/queries/settings"
 import { allows } from "@/utilities/permissions"
-import { card, EmptyCard, Section, Skeleton } from "../layout"
+import { card, EmptyCard, Skeleton } from "../layout"
 import { useNow } from "../marks"
 import { CopyPrompt } from "../prompt"
 import { CouldNotLoad, textButton } from "../shell"
 import { moment, since } from "../words"
+import { PartSection } from "./part"
 
-// Settings' Live settings: what the app reads while it runs, each as the
-// code lists it (utilities/settings/live/), with its value next to its
-// default, an edit, and its history, with Restore on any earlier value. A
-// change takes effect in every server process at once, with no deploy
-// (backend/settings/). Shown to a role that reads the `settings` area, and
-// changed by one that writes it.
+// Settings' Preferences: the live settings, what the app reads while it
+// runs, each as the code lists it (utilities/settings/live/), with its value
+// next to its default, an edit, and its history, with Restore on any earlier
+// value. A change takes effect in every server process at once, with no
+// deploy (backend/settings/). Shown to a role that reads the `settings`
+// area, and changed by one that writes it.
 
 // The prompt that has Claude Code list a live setting, for an app with none
 const FIRST_SETTING_PROMPT =
     "Add a live setting to this app, in source/utilities/settings/live/app.ts, as backend/settings/README.md says: <what it is, like the model a feature asks>. Read it with setting(key) where it's used."
 
-/** The live settings, each with its value, its edit and its history. */
+/** What Settings' list says of the preferences: how many there are. */
+export function PreferencesLine() {
+    const session = useSession()
+    const settings = useQuery(liveSettingsQuery)
+    const count = settings.data?.length
+    if (count === undefined || session.status !== "logged-in") {
+        return null
+    } else if (count === 0) {
+        return "None yet"
+    } else {
+        return allows(session.permissions, "settings", "write")
+            ? `${count} you can change here`
+            : `${count} you can see here`
+    }
+}
+
+/** The preferences, each with its value, its edit and its history. */
 export function LiveSettings() {
     const session = useSession()
     const settings = useQuery(liveSettingsQuery)
@@ -44,29 +61,36 @@ export function LiveSettings() {
     }
     const may_change = allows(session.permissions, "settings", "write")
     return (
-        <Section
-            title="Live settings"
-            note="What the app reads while it runs. A change here takes effect at once, with no deploy, and an app you've connected, like Claude, can make one too, as you. Each is listed in the app's code, with what it does and what it takes."
+        <PartSection
+            title="Preferences"
+            note={
+                may_change
+                    ? "What you can change here yourself. A change takes effect at once, and an app you've connected, like Claude, can make one too, as you."
+                    : "How the app is set to work. Your role can see these, and not change them."
+            }
         >
             {settings.isPending ? (
                 <Skeleton className="h-28" />
             ) : settings.isError ? (
                 <CouldNotLoad
-                    what="The live settings"
+                    what="The list of preferences"
                     onRetry={() => settings.refetch()}
                 />
             ) : settings.data.length === 0 ? (
                 <div className="flex flex-col gap-3">
                     <EmptyCard>
-                        None yet. A live setting is listed in the app's code,
-                        like which model a feature asks, and then shows here, to
-                        change at once.
+                        None yet. A preference is something the app looks up as
+                        it works, like which AI model a feature asks.
+                        {may_change &&
+                            " Claude Code adds one, and then you change it here."}
                     </EmptyCard>
-                    <CopyPrompt
-                        track="settings-live-first"
-                        prompt={FIRST_SETTING_PROMPT}
-                        look="text"
-                    />
+                    {may_change && (
+                        <CopyPrompt
+                            track="settings-live-first"
+                            prompt={FIRST_SETTING_PROMPT}
+                            look="text"
+                        />
+                    )}
                 </div>
             ) : (
                 <ul className={cn(card, "flex flex-col divide-y")}>
@@ -80,7 +104,7 @@ export function LiveSettings() {
                     ))}
                 </ul>
             )}
-        </Section>
+        </PartSection>
     )
 }
 

@@ -1,6 +1,6 @@
 # Live settings
 
-Settings the app reads while it runs, changed on Settings' Live settings
+Settings the app reads while it runs, changed on Settings' Preferences
 or by an agent through the API, which take effect at once in every server
 process, with no deploy and no Railway variable. Mostly the choices around
 a model that change on the fly: which language model a feature asks,
@@ -165,11 +165,12 @@ The app's MCP lists them like any other route.
 
 ## On Settings
 
-Settings' Live settings (`frontend/components/dashboard/settings/live.tsx`)
-shows each setting's value next to its default, with Edit for a role that
-may change it, and History, with Restore on any earlier value that still
-fits. With none listed, it says how to add one. Every admin open on it
-reads it again when one changes (`settings`, `frontend/live/queries.ts`).
+Settings calls them Preferences
+(`frontend/components/dashboard/settings/live.tsx`): each setting's value
+next to its default, with Edit for a role that may change it, and History,
+with Restore on any earlier value that still fits. With none listed, it
+says how to add one. Every admin open on it reads it again when one changes
+(`settings`, `frontend/live/queries.ts`).
 
 ## Tests
 

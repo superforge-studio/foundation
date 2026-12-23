@@ -27,7 +27,7 @@ export type HeardChange = Pick<LiveChange, "id"> & { kind: string }
 
 /**
  * The template's kinds: `team`, someone logging in, for Settings' Team,
- * and `settings`, a live setting changed, for Settings' Live settings and
+ * and `settings`, a live setting changed, for Settings' Preferences and
  * every setting's history.
  */
 const TEMPLATE_LIVE_QUERIES: Record<TemplateLiveKind, LiveReads> = {

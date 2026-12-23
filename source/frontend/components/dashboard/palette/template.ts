@@ -7,8 +7,9 @@ import type { Navigation } from "../shell"
 import type { PaletteGroup, PaletteItem } from "./items"
 
 // The template's part of the palette: the admin's screens and Settings,
-// to go to, and your account and logging out, after whatever the app's
-// searches find (./items.ts, `place`). A screen has no keys of its own to
+// to go to, each part of Settings once something's typed, and your account
+// and logging out, after whatever the app's searches find (./items.ts,
+// `place`). A screen has no keys of its own to
 // go to it: the palette is the one shortcut, and typing its name is the
 // rest of the way.
 
@@ -16,11 +17,18 @@ import type { PaletteGroup, PaletteItem } from "./items"
 export type PaletteFrame = {
     // The sections their role may read, in their groups (`shownTo`)
     navigation: Navigation
-    // The parts of Settings their role may read, by their keys, like
-    // "team": none, and there's no Settings to go to
-    settings: readonly string[]
+    // The parts of Settings their role may read, as it lists them
+    // (`settingsShownTo`): none, and there's no Settings to go to
+    settings: readonly PaletteSettingsPart[]
     // Their account's address
     account: string
+}
+
+/** A part of Settings, as far as the palette lists it. */
+export type PaletteSettingsPart = {
+    key: string
+    name: string
+    also_called?: readonly string[]
 }
 
 /**
@@ -50,9 +58,30 @@ export function screensIn(
     )
 }
 
-/** The template's groups: Go to, then You. */
+/**
+ * The parts of Settings as the palette lists them, each found by its name,
+ * by "Settings", which lists them all, and by what else it's called, like
+ * the name it had before. `open` is the key of the one that's open.
+ */
+export function settingsPartsIn(
+    parts: readonly PaletteSettingsPart[],
+    open: string | undefined
+): PaletteItem[] {
+    return parts.map((part) => ({
+        id: part.key,
+        title: part.name,
+        keywords: ["Settings", ...(part.also_called ?? [])],
+        icon: Settings,
+        href: `/admin/settings?part=${part.key}`,
+        current: part.key === open,
+        track: "palette-settings-part"
+    }))
+}
+
+/** The template's groups: Go to, Settings' parts, then You. */
 export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
     const pathname = useLocation({ select: (location) => location.pathname })
+    const open = useLocation({ select: (location) => location.search.part })
     const leave = useMutation(logOut)
 
     const screens = screensIn(frame.navigation, pathname)
@@ -63,8 +92,6 @@ export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
                   {
                       id: "settings",
                       title: "Settings",
-                      // Its parts find it, like "team"
-                      keywords: [...frame.settings],
                       icon: Settings,
                       href: "/admin/settings",
                       current: isAt({ to: "/admin/settings" }, pathname),
@@ -74,6 +101,15 @@ export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
 
     return [
         { key: "go-to", heading: "Go to", items: [...screens, ...settings] },
+        {
+            key: "settings",
+            heading: "Settings",
+            onceTyped: true,
+            items: settingsPartsIn(
+                frame.settings,
+                isAt({ to: "/admin/settings" }, pathname) ? open : undefined
+            )
+        },
         {
             key: "you",
             heading: "You",
