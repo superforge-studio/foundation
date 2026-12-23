@@ -303,7 +303,8 @@ export const APP_SETTINGS_PARTS: readonly SettingsPart[] = [
 
 **The team is listed in code, so Settings changes no one.** It lists
 everyone `auth/app.ts` has listed, owners first, and those taken off last,
-and what each role may do in each area (`RoleLevels`, `permissions.tsx`).
+and what each role may do in each area (`RoleLevels`, `permissions.tsx`),
+each by its title (`utilities/permissions/app-titles.ts`) or its key.
 Add someone, for a role that may write
 the `team` area, the owner's as the template ships, writes the prompt
 that has Claude Code list them, in a pull request (`prompt.tsx`). The same
