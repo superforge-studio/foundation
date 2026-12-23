@@ -283,7 +283,9 @@ export function saidBy(error: Error) {
  * The first `most` characters of `text`, what `error` says, as `scrubbedTo`
  * keeps them. Postgres quotes what it was being given to save, whole, so
  * its words have each link cut to its site, once they're no longer than
- * what's kept.
+ * what's kept. A failed query's own message, where the text ends with it,
+ * has its values' cut already, and `orders.total/100` in its statement
+ * isn't one.
  */
 export function saidTo(
     most: number,
@@ -292,9 +294,14 @@ export function saidTo(
     work = lineWork()
 ) {
     const kept = scrubbedTo(most, text, work)
-    return isFailedQuery(error) || isPostgresError(error)
-        ? withoutLinks(kept)
-        : kept
+    if (!isFailedQuery(error) && !isPostgresError(error)) {
+        return kept
+    }
+    const own = text.endsWith(messageOf(error))
+        ? kept.lastIndexOf(FAILED_QUERY)
+        : -1
+    const words = own === -1 ? kept.length : own
+    return `${withoutLinks(kept.slice(0, words))}${kept.slice(words)}`
 }
 
 /** Postgres's code for an error of its own. */

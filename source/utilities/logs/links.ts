@@ -15,12 +15,14 @@ const LINKS = new RegExp(
 
 // One written in an address's encoding, once or several times over, as it is
 // inside another address or a posted form. It ends where its field does, or
-// at a space, which is a `+` there, or encoded too
+// at what ends one that isn't, encoded as many times as its own slashes: a
+// space of the link's own, `My%20Site`, is encoded once more. A space is a
+// `+` in a form
 const ENCODED = "%(?:25){0,3}"
 const ENCODED_SLASH = `(?:${ENCODED}5c){0,8}${ENCODED}2f`
 const ENCODED_SITE = String.raw`(?:(?!${ENCODED}(?:2f|3f|23|5c))[\w.~%-]){1,255}`
 const ENCODED_LINKS = new RegExp(
-    String.raw`(https?(?::|${ENCODED}3a)(?:${ENCODED_SLASH}){2}${ENCODED_SITE}|${BARE_SITE})(?:${ENCODED_SLASH}|${ENCODED}(?:3f|23))(?:(?!${ENCODED}(?:20|0a|0d))[^\s"<>&+])*`,
+    String.raw`(https?(?::|${ENCODED}3a)(?:${ENCODED_SLASH}){2}${ENCODED_SITE}|${BARE_SITE})(?:${ENCODED}5c){0,8}%(?<times>(?:25){0,3})(?:2f|3f|23)(?:(?!%\k<times>(?:20|0a|0d|22|3c|3e))[^\s"<>&+])*`,
     "gi"
 )
 

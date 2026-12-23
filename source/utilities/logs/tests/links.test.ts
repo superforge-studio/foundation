@@ -47,6 +47,19 @@ test.each([
         "See%20https%3A%2F%2Fapp.example%2F[link]%0AThanks%2C%20Ada"
     ],
     [
+        "a=%7B%22join%22%3A%22https%3A%2F%2Fapp.example%2Fk3y%22%2C%22name%22%3A%22Ada%22%7D",
+        "a=%7B%22join%22%3A%22https%3A%2F%2Fapp.example%2F[link]%22%2C%22name%22%3A%22Ada%22%7D"
+    ],
+    // And not at a space of its own
+    [
+        "Body=See+https%3A%2F%2Fapp.example%2FMy%2520Site%2Fk3y%3Fe%3Dk4z+now",
+        "Body=See+https%3A%2F%2Fapp.example%2F[link]+now"
+    ],
+    [
+        "to=https%253A%252F%252Fapp.example%252FMy%252520Site%252Fk3y%2520now",
+        "to=https%253A%252F%252Fapp.example%2F[link]%2520now"
+    ],
+    [
         "https%3A%5C%2F%5C%2Fapp.example%5C%2Fk3y",
         "https%3A%5C%2F%5C%2Fapp.example%2F[link]"
     ],

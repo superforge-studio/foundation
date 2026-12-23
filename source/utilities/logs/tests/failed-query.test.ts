@@ -305,6 +305,23 @@ describe("a failed query", () => {
         }
     })
 
+    test("says a statement whose columns look like links", () => {
+        const statement =
+            "select orders.total/100 from orders join users on users.meta#>>'{phone}' = $1"
+        const error = refused(statement, ["https://meet.example.com/k3y"], {
+            message: 'no such thing: "https://meet.example.com/k4z"',
+            code: "42P01"
+        })
+        for (const said of [
+            explained(error).message,
+            JSON.parse(logLine("error", [error])).message
+        ]) {
+            expect(said).toContain(statement)
+            expect(said).not.toContain("k3y")
+            expect(said).not.toContain("k4z")
+        }
+    })
+
     test("is explained on a trace, with Postgres's words first", () => {
         const { name, message } = explained(taken)
         expect(name).toBe(taken.name)
