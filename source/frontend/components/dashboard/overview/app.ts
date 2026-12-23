@@ -23,7 +23,6 @@ import type { Overview } from "./parts"
  *   }
  *
  * Nothing, as the template ships: while it lists nothing, the Overview
- * says how to build the dashboard, which Settings says too
- * (./building.tsx).
+ * says how to build a page, which Settings says too (./building.tsx).
  */
 export const APP_OVERVIEW: Overview = { numbers: [], main: [], side: [] }

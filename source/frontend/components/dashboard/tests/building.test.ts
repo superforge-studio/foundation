@@ -2,7 +2,7 @@ import { expect, test } from "vitest"
 import { ADMIN_NAVIGATION } from "../navigation"
 import { suggestionsWith } from "../overview/building"
 
-// What "Build your dashboard" suggests: only what the app has no page for
+// What "Build a new page" suggests: only what the app has no page for
 
 const names = (pages: readonly string[]) =>
     suggestionsWith((address) => pages.includes(address)).map(

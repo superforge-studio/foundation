@@ -78,7 +78,7 @@ The template announces two kinds: `team`, as someone on the team logs in
 (`auth/login.ts`), since Settings' Team shows when each person last did,
 and `settings`, as a live setting changes, by its key, which every server
 process reads its values again on (`backend/settings/`) as well as
-Settings' Live settings.
+Settings' Preferences.
 
 ## Adding a kind
 

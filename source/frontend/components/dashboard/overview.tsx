@@ -2,24 +2,24 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import type { ReactNode } from "react"
 import { useSession } from "@/frontend/queries/auth"
+import { allows } from "@/utilities/permissions"
 import { EmptyCard, Parts, Screen, ScreenHeader } from "./layout"
 import { useNow } from "./marks"
 import { APP_OVERVIEW } from "./overview/app"
-import { BuildYourDashboard } from "./overview/building"
+import { BuildOnOverview } from "./overview/building"
 import {
     isEmpty,
     NumberStrip,
     type OverviewPart,
     overviewFor
 } from "./overview/parts"
-import { settingsShownTo } from "./settings/screen"
 import { fullDay } from "./words"
 
 // The admin's Overview, where /admin opens: the business at a glance, for
 // everyone on the team. What it shows is this app's own to list
 // (./overview/app.ts): a few numbers across the top, then its parts, each
-// a glimpse of a screen. Until it lists anything, it says how to build the
-// dashboard (./overview/building.tsx).
+// a glimpse of a screen. Until it lists anything, it says how to build a
+// page (./overview/building.tsx).
 
 /** The Overview: this app's own, or how to build it while there's none. */
 export function OverviewScreen() {
@@ -29,9 +29,7 @@ export function OverviewScreen() {
         return null
     } else if (isEmpty(APP_OVERVIEW)) {
         return (
-            <FirstOverview
-                settings={settingsShownTo(session.permissions).length > 0}
-            />
+            <FirstOverview team={allows(session.permissions, "team", "read")} />
         )
     } else {
         return <Glance {...overviewFor(APP_OVERVIEW, session.permissions)} />
@@ -95,7 +93,7 @@ function Column({ parts }: { parts: readonly OverviewPart[] }) {
 
 // Before the business has made it its own: what the dashboard is, and how
 // it grows
-function FirstOverview({ settings }: { settings: boolean }) {
+function FirstOverview({ team }: { team: boolean }) {
     return (
         <Screen>
             <ScreenHeader
@@ -103,15 +101,16 @@ function FirstOverview({ settings }: { settings: boolean }) {
                 description="Your business's own dashboard, for the team listed in the app's code. It comes with the team and your account, and the rest is yours to build."
             />
 
-            <BuildYourDashboard />
+            <BuildOnOverview />
 
             <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                {settings && (
+                {team && (
                     <>
                         The team is in{" "}
                         <Link
                             data-track="overview-settings"
                             to="/admin/settings"
+                            search={{ part: "team" }}
                             className="text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-foreground"
                         >
                             Settings

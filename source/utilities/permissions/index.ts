@@ -14,11 +14,11 @@ import { APP_AREAS, APP_ROLES } from "./app"
 
 // The template's own areas, each with what it covers
 const FOUNDATION_AREAS = {
-    team: "The team, as auth/app.ts lists them",
+    team: "Who's on the team",
     workflows: "Workflows and their runs",
-    jobs: "Jobs, which change many rows at once",
-    files: "Your files, and the folders the app keeps in the bucket",
-    settings: "Live settings, which the app reads while it runs"
+    jobs: "Changes to many records at once",
+    files: "Your files, and the ones the app keeps",
+    settings: "Everything in Settings but the team"
 } as const
 
 /**

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
-import { Link2, Plus } from "lucide-react"
+import { Link2, Plus, Undo2 } from "lucide-react"
 import { useId, useState } from "react"
 import type { TeamRole } from "@/backend/auth/access"
 import { Button } from "@/frontend/components/primitives/button"
@@ -9,13 +9,15 @@ import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
 import { type Person, usersQuery } from "@/frontend/queries/users"
 import { allows, covers } from "@/utilities/permissions"
-import { card, Section, Skeleton, sectionHeading } from "../layout"
+import { card, Skeleton, sectionHeading } from "../layout"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
 import { CopyPrompt, Step } from "../prompt"
 import { CouldNotLoad, initials, textButton } from "../shell"
 import { ROLE_NAMES, since } from "../words"
+import { BringBack } from "./bring-back"
 import { LoginLink } from "./login-link"
+import { PartSection } from "./part"
 
 // Settings' Team: who logs in to the admin, as the app's code lists them
 // (backend/auth/app.ts), each with their role, their phone if the list
@@ -24,12 +26,24 @@ import { LoginLink } from "./login-link"
 // is added or changed here: Add someone writes the prompt that has Claude
 // Code list them, in a pull request, for a role that may change the team.
 // That role may also make someone a login link to text them (./login-link.tsx),
-// when their role does no more than its own.
+// when their role does no more than its own, and bring back someone taken
+// off, by a prompt too (./bring-back.tsx).
 
 // Every role there is, in ROLE_NAMES's order, the owner's first.
 // Object.keys can only say its keys are strings, but they're ROLE_NAMES's
 // own, and ROLE_NAMES has one for every role
 const ROLES = Object.keys(ROLE_NAMES) as TeamRole[]
+
+/** What Settings' list says of the team: how many are on it. */
+export function TeamLine() {
+    const users = useQuery(usersQuery)
+    const on = users.data?.filter((person) => person.role !== null).length
+    if (on === undefined) {
+        return null
+    } else {
+        return on === 1 ? "1 person" : `${on} people`
+    }
+}
 
 /** The team, owners first, then everyone else on it, then those taken off. */
 export function Team() {
@@ -37,8 +51,9 @@ export function Team() {
     const session = useSession()
     const users = useQuery(usersQuery)
     const [adding, setAdding] = useState(false)
-    // Whose login link is being made, by their user's ID: one at a time
-    const [linking, setLinking] = useState<string | null>(null)
+    // Whose login link is being made, or who's being brought back, by
+    // their user's ID: one at a time
+    const [open, setOpen] = useState<string | null>(null)
     if (session.status !== "logged-in") {
         return null
     }
@@ -65,9 +80,13 @@ export function Team() {
     })
 
     return (
-        <Section
+        <PartSection
             title="Team"
-            note="Who logs in to the admin. They're listed in the app's code, so adding someone or taking them off is a pull request, which Claude Code opens."
+            note={
+                may_add
+                    ? "Who can log in to the admin. Ask Claude Code to add someone or take them off, and approve the change it makes."
+                    : "Who can log in to the admin, and what each role can do."
+            }
             actions={
                 may_add &&
                 !adding && (
@@ -94,18 +113,17 @@ export function Team() {
                             person={person}
                             you={person.id === session.user.id}
                             now={now}
-                            linking={linking === person.id}
-                            onLink={
-                                mayLink(person)
-                                    ? () =>
-                                          setLinking(
-                                              linking === person.id
-                                                  ? null
-                                                  : person.id
-                                          )
-                                    : undefined
+                            offer={
+                                person.role === null && may_add
+                                    ? "bring-back"
+                                    : mayLink(person)
+                                      ? "login-link"
+                                      : null
                             }
-                            onLinked={() => setLinking(null)}
+                            open={open === person.id}
+                            onOpen={(opening) =>
+                                setOpen(opening ? person.id : null)
+                            }
                         />
                     ))}
                 </ul>
@@ -123,15 +141,13 @@ export function Team() {
                             What each role can do
                         </h3>
                         <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                            As the app's code gives it, in backend/auth/app.ts.
-                            The API checks it on every route, for connected apps
-                            and API tokens too.
+                            It holds for the apps they connect too, like Claude.
                         </p>
                     </div>
                     <RoleLevels roles={roles} />
                 </div>
             )}
-        </Section>
+        </PartSection>
     )
 }
 
@@ -151,24 +167,24 @@ function TeamRow({
     person,
     you,
     now,
-    linking,
-    onLink,
-    onLinked
+    offer,
+    open,
+    onOpen
 }: {
     person: Person
     you: boolean
     now: Date
-    // Whether their login link is being made, under the row
-    linking: boolean
-    // Opens or closes it, for someone the viewer may make one for
-    onLink: (() => void) | undefined
-    onLinked: () => void
+    // What the viewer may do for them, which opens under the row: a login
+    // link for someone on the team, or bringing back someone taken off it
+    offer: "login-link" | "bring-back" | null
+    open: boolean
+    onOpen: (open: boolean) => void
 }) {
     const off = person.role === null
     const browsers =
         person.sessions === 1 ? "1 browser" : `${person.sessions} browsers`
     const when = off
-        ? `Taken off ${since(person.deactivated_at ?? person.created_at, now)}. Listing them again with the slug “${person.slug}” brings them back.`
+        ? `Taken off ${since(person.deactivated_at ?? person.created_at, now)}`
         : person.logged_in_at === null
           ? "Hasn't logged in yet"
           : `Logged in ${since(person.logged_in_at, now)}${person.sessions > 0 ? ` · ${browsers}` : ""}`
@@ -216,27 +232,36 @@ function TeamRow({
                 </span>
             </span>
             <RoleMark role={person.role} />
-            <span className="flex w-full flex-col items-start gap-1 sm:w-56">
+            <span className="flex w-full flex-col items-start gap-1 @xl:w-56">
                 <span className="text-pretty text-muted-foreground text-sm tabular-nums">
                     {when}
                 </span>
-                {onLink !== undefined && (
+                {offer !== null && (
                     <button
-                        data-track="settings-team-login-link"
+                        data-track={`settings-team-${offer}`}
                         type="button"
                         className={cn(
                             textButton,
                             "inline-flex items-center gap-1.5"
                         )}
-                        aria-expanded={linking}
-                        onClick={onLink}
+                        aria-expanded={open}
+                        onClick={() => onOpen(!open)}
                     >
-                        <Link2 aria-hidden className="size-3.5" />
-                        Login link
+                        {offer === "login-link" ? (
+                            <Link2 aria-hidden className="size-3.5" />
+                        ) : (
+                            <Undo2 aria-hidden className="size-3.5" />
+                        )}
+                        {offer === "login-link" ? "Login link" : "Bring back"}
                     </button>
                 )}
             </span>
-            {linking && <LoginLink person={person} onClose={onLinked} />}
+            {open && offer === "login-link" && (
+                <LoginLink person={person} onClose={() => onOpen(false)} />
+            )}
+            {open && offer === "bring-back" && (
+                <BringBack person={person} onClose={() => onOpen(false)} />
+            )}
         </li>
     )
 }
@@ -308,7 +333,7 @@ function AddSomeone({
                     Close
                 </button>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] lg:items-end">
+            <div className="grid gap-4 @lg:grid-cols-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_auto] @2xl:items-end">
                 <div className="flex flex-col gap-2">
                     <Label htmlFor={`${ids}-first`}>First name</Label>
                     <Input
@@ -367,8 +392,8 @@ function AddSomeone({
             <ol className="flex flex-col gap-5">
                 <Step number={1}>
                     <p className="text-pretty text-sm">
-                        Give this to Claude Code. It lists them on the team in
-                        the app's code and opens a pull request.
+                        Give this to Claude Code. It adds them to the team and
+                        shows you the change.
                     </p>
                     <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
                         {prompt}
@@ -380,10 +405,10 @@ function AddSomeone({
                 </Step>
                 <Step number={2}>
                     <p className="text-pretty text-sm">
-                        Merge the pull request. They can log in once it's
-                        deployed, usually within a few minutes, and show up
-                        above. Taking someone off is a change in the same place:
-                        they're logged out, and what they did stays theirs.
+                        Approve the change, by merging its pull request. They
+                        can log in a few minutes later, and show up above.
+                        Taking someone off works the same way: they're logged
+                        out, and what they did stays under their name.
                     </p>
                 </Step>
             </ol>

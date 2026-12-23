@@ -7,16 +7,18 @@ import type { Area } from "@/utilities/permissions"
 import { Card, card, Section } from "../layout"
 import { ADMIN_HOME, ADMIN_NAVIGATION } from "../navigation"
 import { PromptChip } from "../prompt"
+import { PartSection } from "../settings/part"
 import { trackName } from "../track"
 import { APP_OVERVIEW } from "./app"
 import { isEmpty } from "./parts"
 
-// How the dashboard is built: it comes with the team, in Settings, and
-// everyone's own account, and every other section is the business's own,
-// which Claude Code builds when it's asked, a prompt each (../prompt.tsx).
-// The Overview says so while this app lists nothing on it (./app.ts), and
-// Settings always does (../settings/screen.tsx), so it's still found once
-// the Overview is the business's.
+// How a new page of the admin is built: it comes with the team, in
+// Settings, and everyone's own account, and every other section is the
+// business's own, which Claude Code builds when it's asked, a prompt each
+// (../prompt.tsx). The Overview says so while this app lists nothing on it
+// (./app.ts), and Settings always does, as Build a new page
+// (../settings/screen.tsx), so it's still found once the Overview is the
+// business's.
 
 /** Something the app already has, which a section would show. */
 type Suggestion = {
@@ -71,48 +73,75 @@ export function suggestionsWith(hasPage: (address: string) => boolean) {
     })
 }
 
-/** How the dashboard grows: the prompts that have Claude Code build it. */
-export function BuildYourDashboard() {
-    const { routesByPath } = useRouter()
-    const suggestions = suggestionsWith((address) => address in routesByPath)
+// What it's called in both places, and what it says of itself
+const BUILDING = {
+    title: "Build a new page",
+    note: "A page of your own, for something you keep track of. Ask Claude Code for it, and approve the change it makes."
+}
+
+/** How to build a page, as a part of the Overview while there's none. */
+export function BuildOnOverview() {
     return (
         <>
-            <Section
-                title="Build your dashboard"
-                note="Each section is a screen here, with routes in the API under it and a table in the database for what it keeps. Ask Claude Code for one: it builds all three and adds the section to the sidebar, in a pull request you merge."
-            >
+            <Section {...BUILDING}>
                 <NewSection />
             </Section>
-
-            {suggestions.length > 0 && (
-                <Section title="Start from what the app already has">
-                    <ul className={cn(card, "flex flex-col divide-y")}>
-                        {suggestions.map((suggestion) => (
-                            <li
-                                key={suggestion.name}
-                                className="flex flex-col gap-2.5 px-4 py-4 sm:px-5"
-                            >
-                                <div className="flex flex-col gap-1">
-                                    <h3 className="font-medium text-sm">
-                                        {suggestion.name}
-                                    </h3>
-                                    <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                                        {suggestion.what}
-                                    </p>
-                                </div>
-                                <PromptChip
-                                    track={trackName(
-                                        "building-suggestion",
-                                        suggestion.name
-                                    )}
-                                    prompt={suggestion.prompt}
-                                />
-                            </li>
-                        ))}
-                    </ul>
-                </Section>
-            )}
+            <Suggestions />
         </>
+    )
+}
+
+/** How to build a page, as Settings opens it. */
+export function BuildNewPage() {
+    return (
+        <>
+            <PartSection {...BUILDING}>
+                <NewSection />
+            </PartSection>
+            <Suggestions />
+        </>
+    )
+}
+
+/** What Settings' list says of it. */
+export function BuildLine() {
+    return "Ask Claude Code for one"
+}
+
+// What the app already has that a page would show, a prompt each
+function Suggestions() {
+    const { routesByPath } = useRouter()
+    const suggestions = suggestionsWith((address) => address in routesByPath)
+    if (suggestions.length === 0) {
+        return null
+    }
+    return (
+        <Section title="Start from what the app already has">
+            <ul className={cn(card, "flex flex-col divide-y")}>
+                {suggestions.map((suggestion) => (
+                    <li
+                        key={suggestion.name}
+                        className="flex flex-col gap-2.5 px-4 py-4 sm:px-5"
+                    >
+                        <div className="flex flex-col gap-1">
+                            <h3 className="font-medium text-sm">
+                                {suggestion.name}
+                            </h3>
+                            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                                {suggestion.what}
+                            </p>
+                        </div>
+                        <PromptChip
+                            track={trackName(
+                                "building-suggestion",
+                                suggestion.name
+                            )}
+                            prompt={suggestion.prompt}
+                        />
+                    </li>
+                ))}
+            </ul>
+        </Section>
     )
 }
 

@@ -8,7 +8,7 @@ export { type LiveSetting, type LiveSettings, liveSetting } from "./define"
 // Relative, like the rest of utilities/settings/
 
 // Live settings: what the app reads while it runs, changed on Settings'
-// Live settings or by an agent through the API (`PUT /api/settings/:key`),
+// Preferences or by an agent through the API (`PUT /api/settings/:key`),
 // which take effect at once, with no deploy and no Railway variable. Every
 // other setting is in code (../index.ts), changed by a pull request.
 //

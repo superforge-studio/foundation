@@ -43,6 +43,15 @@ export function day(when: Date | string, now: Date = new Date()) {
     })
 }
 
+/**
+ * A key's words as a name: "Files" for `files`, "Booking hours" for
+ * `booking-hours`.
+ */
+export function nameOfKey(key: string) {
+    const words = key.replaceAll("-", " ")
+    return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+}
+
 /** A day in full, as a page's date: "Tuesday, December 22". */
 export function fullDay(when: Date | string) {
     return new Date(when).toLocaleDateString("en-US", {
