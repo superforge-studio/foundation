@@ -1,4 +1,5 @@
 import { writeSync } from "node:fs"
+import { isMainThread } from "node:worker_threads"
 
 // What happens when an error reaches nothing that handles it, in code that
 // isn't a request's or a workflow's, like a timer's. Node's own way is to
@@ -17,15 +18,23 @@ let crashed = false
  * Logs an error that nothing handled, thrown or a promise's (`origin` says
  * which), as `console.error` logs any other (./console.ts), and then exits
  * 1, as Node does, so Railway starts the server again. However the logging
- * goes, it exits.
+ * goes, it exits. A worker thread's own error goes to whatever started it,
+ * as ever.
  */
 export function exitOnCrash() {
+    if (!isMainThread) {
+        return
+    }
     process.on("uncaughtException", (error, origin) => {
         if (crashed) {
             // While the first one's line is still being written
             return
         }
         crashed = true
+        // Whatever exits first, like a stop that was under way
+        process.once("exit", () => {
+            process.exitCode = 1
+        })
         try {
             console.error("The server crashed", { error, origin })
             if (process.stdout.writableLength > 0) {

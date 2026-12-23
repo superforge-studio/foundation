@@ -118,6 +118,40 @@ const MANY_LINES = `for (let line = 0; line < 100; line++) {
 }
 setTimeout(() => { process.stderr.write("now"); throw text })`
 
+test("a crash says each error of several", { timeout: 20_000 }, async () => {
+    const { out, status } = await crash(
+        `setTimeout(() => {
+            throw new AggregateError([new Error("No answer at 10.0.0.1:5432"), text])
+        })`
+    )
+    expect(status).toBe(1)
+    expect(JSON.parse(out).error.errors).toMatchObject([
+        { message: "No answer at 10.0.0.1:5432" },
+        { params: ["Ada", "ada@example.com", `My key is ${SECRET}, thanks`] }
+    ])
+})
+
+test("a worker's crash is its starter's to handle, as ever", {
+    timeout: 20_000
+}, async () => {
+    const { out, status } = await crash(
+        `import { Worker } from "node:worker_threads"
+        const worker = new Worker(
+            new URL("data:text/javascript,setTimeout(() => { throw new Error('in the worker') })"),
+            { execArgv: ["--import", "./source/tracing.ts"] }
+        )
+        worker.on("error", (error) => {
+            console.info("The starter heard", { problem: error.message })
+            process.exit(0)
+        })`
+    )
+    expect(JSON.parse(out)).toMatchObject({
+        message: "The starter heard",
+        problem: "in the worker"
+    })
+    expect(status).toBe(0)
+})
+
 describe("a crash exits, however its logging goes", { timeout: 20_000 }, () => {
     test.each([
         [
@@ -162,6 +196,16 @@ describe("a crash exits, however its logging goes", { timeout: 20_000 }, () => {
     test("when whatever reads the logs has stopped", async () => {
         const { child, exited } = start(MANY_LINES)
         // Neither read nor closed
+        const status = await Promise.race([exited, sleep(15_000)])
+        child.kill("SIGKILL")
+        expect(status).toBe(1)
+    })
+
+    test("when a stop that was under way exits first", async () => {
+        // Its line still waiting to be written
+        const { child, exited } = start(
+            `${MANY_LINES}\nsetTimeout(() => process.exit(0), 200)`
+        )
         const status = await Promise.race([exited, sleep(15_000)])
         child.kill("SIGKILL")
         expect(status).toBe(1)
