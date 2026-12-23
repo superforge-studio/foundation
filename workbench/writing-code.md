@@ -1217,6 +1217,9 @@ A lot is logged already:
 - **Every try of a workflow's step that throws, and the run once it gives
   up**, with the run's input (`backend/workflows/define.ts`).
 - **Every webhook turned away**, with its payload (`backend/webhooks/`).
+- **An error that nothing handled**, thrown or a promise's (`The server
+  crashed`), and then the server exits 1, so Railway starts it again
+  (`source/utilities/logs/crash.ts`).
 
 **Name a field as every other line does**, so one person or one run is
 followed through all of them by searching its value:
