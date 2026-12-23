@@ -6,7 +6,7 @@ import type { Area } from "./index"
  * left out is called by its key, in words ("Files" for `files`). Like:
  *
  *   export const APP_AREA_TITLES = {
- *       usage: "User activity"
+ *       jobs: "Bulk changes"
  *   } as const satisfies Partial<Record<Area, string>>
  *
  * Only what's shown: the key is what a route and a role name, so a title
