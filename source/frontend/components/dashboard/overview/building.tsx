@@ -76,7 +76,7 @@ export function suggestionsWith(hasPage: (address: string) => boolean) {
 // What it's called in both places, and what it says of itself
 const BUILDING = {
     title: "Build a new page",
-    note: "A page of your own, for something you keep track of. Ask Claude Code for it, and approve the change it makes."
+    note: "A page of your own, for something you keep track of. Ask Claude Code for it: it builds the page and puts it live."
 }
 
 /** How to build a page, as a part of the Overview while there's none. */

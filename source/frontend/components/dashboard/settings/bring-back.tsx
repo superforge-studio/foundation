@@ -51,9 +51,10 @@ export function BringBack({
                 </button>
             </div>
             <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                Give this to Claude Code, and approve the change it makes. They
-                can log in again a few minutes later, and what they did before
-                is still under their name.
+                Give this to Claude Code. It puts them back on the team, and
+                that goes live once its checks pass. They can log in again a few
+                minutes later, and what they did before is still under their
+                name.
             </p>
             <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
                 {prompt}
