@@ -6,14 +6,16 @@ import { AREAS } from "@/utilities/permissions"
 
 // Nothing the dashboards show names a file of the code. The people who read
 // them run a business, and `backend/auth/app.ts` tells them nothing they can
-// use, so every .tsx under components/dashboard/, and under every folder of
-// routes whose route.tsx wraps its pages in `data-private`, as the admin's
-// does, fails here when its words have a path or a file's name in them.
+// use, so every .ts and .tsx under components/dashboard/, and under every
+// folder of routes whose route.tsx wraps its pages in `data-private`, as the
+// admin's does, fails here when its words have a file's name in them, or a
+// folder of the code's.
 //
 // A file's name belongs in a prompt for Claude Code (../prompt.tsx), which
 // is for an agent, so what's in anything named a prompt, like the `prompt`
 // of a `CopyPrompt` or a function called `promptFor`, isn't read, and
-// neither are comments and imports. Words the rule shouldn't hold to say
+// neither are comments, imports and an `Error`'s message, which is for
+// whoever builds. Words the rule shouldn't hold to say
 // why, on their line or in the three lines above it:
 // `plain-words-exception: <why>`.
 
@@ -24,7 +26,8 @@ const ROUTES = join(SOURCE, "frontend", "routes")
 // A file of the code by its ending, `auth/app.ts`, or a folder of it by how
 // it starts, `components/forms/`. A slash alone isn't one: "source/medium"
 // and an address of the site's are words like any other
-const CODE_FILE = /[\w$.*/-]*\w\.(?:tsx?|mjs|mdx?)(?![\w-])/
+const CODE_FILE =
+    /[\w$.*/-]*\w\.(?:[cm]?[jt]sx?|mdx?|css|json|sql|toml|ya?ml)(?![\w-])/
 const CODE_FOLDER =
     /(?<![\w./-])(?:(?:frontend|backend|utilities|workbench)\/[\w-]+|source\/(?:frontend|backend|database|utilities)|(?:components|content|database|routes)\/[\w-]+\/)[\w/-]*/
 
@@ -34,15 +37,17 @@ function codeNamedIn(words: string) {
 }
 
 // Whether a node is a prompt, or makes one: an attribute, a property, a
-// variable or a function with `prompt` in its name
+// variable or a function with `prompt` in its name, but for a component,
+// like `NotificationsPrompt`, whose words are on the screen
 function isPrompt(node: ts.Node) {
-    return (
-        (ts.isJsxAttribute(node) ||
-            ts.isPropertyAssignment(node) ||
-            ts.isVariableDeclaration(node) ||
-            ts.isFunctionDeclaration(node)) &&
-        /prompt/i.test(node.name?.getText() ?? "")
-    )
+    const name =
+        ts.isJsxAttribute(node) ||
+        ts.isPropertyAssignment(node) ||
+        ts.isVariableDeclaration(node) ||
+        ts.isFunctionDeclaration(node)
+            ? (node.name?.getText() ?? "")
+            : ""
+    return /prompt/i.test(name) && !/^[A-Z]\w*[a-z]/.test(name)
 }
 
 /** Each of a file's words that names a file of the code, line by line. */
@@ -52,7 +57,7 @@ function namedIn(source: string, file = "screen.tsx") {
         source,
         ts.ScriptTarget.Latest,
         true,
-        ts.ScriptKind.TSX
+        file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     )
     const lines = source.split("\n")
     const named: { line: number; names: string }[] = []
@@ -62,6 +67,9 @@ function namedIn(source: string, file = "screen.tsx") {
             ts.isExportDeclaration(node) ||
             ts.isTypeNode(node) ||
             isPrompt(node) ||
+            // `new Error("List it in components/dashboard/app.ts")`
+            (ts.isNewExpression(node) &&
+                node.expression.getText(parsed).endsWith("Error")) ||
             // `import("./markdown.tsx")`
             (ts.isCallExpression(node) &&
                 node.expression.kind === ts.SyntaxKind.ImportKeyword)
@@ -95,10 +103,10 @@ function namedIn(source: string, file = "screen.tsx") {
     return named
 }
 
-// Every .tsx file under a folder, its subfolders' too
+// Every .ts and .tsx file under a folder, its subfolders' too, but the tests
 function filesUnder(folder: string): string[] {
     return readdirSync(folder, { recursive: true, encoding: "utf8" })
-        .filter((name) => name.endsWith(".tsx"))
+        .filter((name) => /\.tsx?$/.test(name) && !/\.test\./.test(name))
         .map((name) => join(folder, name))
 }
 
@@ -143,14 +151,17 @@ describe("the rule", () => {
                     `<p>You're listed in backend/auth/app.ts.</p>`,
                     `<Section title="Forms" note="Each is in components/forms/." />`,
                     `const note = \`\${name} is in content/funnels.ts\``,
-                    `const rows = [{ term: "Role", note: "As app.ts gives it" }]`
+                    `const rows = [{ term: "Role", note: "As app.ts gives it" }]`,
+                    // A component whose name has "prompt" in it is no prompt
+                    `function AskPrompt() { return <p>See media.json</p> }`
                 ].join("\n")
             )
         ).toEqual([
             { line: 1, names: "backend/auth/app.ts" },
             { line: 2, names: "components/forms/" },
             { line: 3, names: "content/funnels.ts" },
-            { line: 4, names: "app.ts" }
+            { line: 4, names: "app.ts" },
+            { line: 5, names: "media.json" }
         ])
     })
 
@@ -163,6 +174,8 @@ describe("the rule", () => {
                     `const Notes = lazy(() => import("./notes.tsx"))`,
                     `<CopyPrompt prompt="Change it in backend/auth/app.ts" />`,
                     `const prompt = "Add one to content/funnels.ts"`,
+                    `const NEW_FORM_PROMPT = "List it in content/forms.ts"`,
+                    `throw new Error("List it in components/dashboard/app.ts")`,
                     `<Link to="/admin/website">Open /services/roofs</Link>`,
                     `<th>Source/medium</th>`
                 ].join("\n")

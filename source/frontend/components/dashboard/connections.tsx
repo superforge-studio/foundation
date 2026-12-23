@@ -27,7 +27,7 @@ export function Connections() {
     return (
         <Section
             title="Connected apps"
-            note="The apps you've let in to work here as you, like Claude. To connect one, start in that app, and it brings you here to allow it."
+            note="The apps you've let in to work here as you, like Claude. To connect one, start in that app, and a page opens that asks whether to let it in."
         >
             {connections.isPending ? (
                 <Skeleton className="h-16" />

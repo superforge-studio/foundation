@@ -538,11 +538,12 @@ goes, rather than being put more simply. What only the code can change is a
 prompt to copy (`prompt.tsx`), and a file's name belongs in the prompt, if
 one is needed at all.
 
-**`tests/plain-words.test.ts` holds every screen to the last part.** Every
-`.tsx` file the naming test reads (below) fails it when its words have a
-path or a file's name in them, like `auth/app.ts` or `components/forms/`.
-Comments, imports and anything named a prompt aren't read. Words that need
-one say why, on their line or in the three above it:
+**`tests/plain-words.test.ts` holds every screen to no file and no
+folder.** Every `.ts` and `.tsx` file of the dashboards fails it when its
+words have a file's name in them, like `auth/app.ts`, or a folder of the
+code's, like `components/forms/`. Comments, imports, an `Error`'s message
+and anything named a prompt, but for a component, aren't read. Words that
+need one say why, on their line or in the three above it:
 `plain-words-exception: <why>`.
 
 ## A list beside the one chosen

@@ -75,7 +75,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
                           None
                       </span>
                   ),
-                  note: "Add your cell so anything in the app that calls or texts the team can reach you."
+                  note: "With your cell listed, anything in the app that calls or texts the team can reach you."
               }
             : {
                   term: "Phone",
@@ -87,7 +87,7 @@ function ListedDetails({ user }: { user: SessionUser }) {
             value: <RoleMark role={user.role} />,
             note:
                 user.role === "owner"
-                    ? "You can see and change everything here."
+                    ? "You have full access to every part of the app."
                     : "What it lets you do is listed below."
         }
     ]
@@ -124,9 +124,10 @@ function ListedDetails({ user }: { user: SessionUser }) {
             {user.role === "owner" ? (
                 <div className="flex flex-col gap-2">
                     <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                        To change any of these, copy this message and give it to
-                        Claude Code. It asks what to change, and you approve the
-                        change it makes.
+                        To change your name, login email or phone, press the
+                        button and paste what it copies into Claude Code. It
+                        asks what to change, then changes it. A new login email
+                        logs you out everywhere and ends your API tokens.
                     </p>
                     <CopyPrompt
                         track="account-copy-change"
@@ -137,7 +138,8 @@ function ListedDetails({ user }: { user: SessionUser }) {
                 </div>
             ) : (
                 <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                    To change any of these, ask the owner.
+                    To change your name, login email, phone or role, ask the
+                    owner.
                 </p>
             )}
         </Section>

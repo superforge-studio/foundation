@@ -63,7 +63,7 @@ export function ApiTokens() {
     return (
         <Section
             title="API tokens"
-            note="A token lets a script or another app work here as you, like an export that runs each night. Each one can see and change what you can, or only look, and none can make another token. If nothing you use asks for one, you don't need one."
+            note="A token lets another program work here as you, like one that saves a copy of your files each night. You choose whether it can only look, or change things too. It can never do more than you can, or make another token. If nothing you use asks for one, you don't need one."
         >
             {made !== null && (
                 <NewToken
