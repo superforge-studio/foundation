@@ -208,7 +208,8 @@ exception is a list the template keeps that an app adds to, like the
 tables or the routes, and what a business decides, like who's on its team
 or what its Railway project is called. Each of those has a file of the
 app's beside the template's, named `app.ts` (`app-events.ts` for the
-events and queues), which the template's reads. The template made each
+events and queues, `app-titles.ts` for the areas' names), which the
+template's reads. The template made each
 once, and no update changes it:
 
 | The app's own                                                                                                   | go in                                                 | beside the template's                        |
@@ -222,6 +223,7 @@ once, and no update changes it:
 | The team, what each role may do, and whoever else logs in                                                       | `source/backend/auth/app.ts`                          | `auth/access.ts`, `auth/others.ts`           |
 | Checks before the app says it's healthy                                                                         | `source/backend/health/app.ts`                        | `health/routes.ts`                           |
 | Areas of the app, and roles of its own                                                                          | `source/utilities/permissions/app.ts`                 | `permissions/index.ts`                       |
+| What the dashboard calls an area whose key isn't its page's name                                                | `source/utilities/permissions/app-titles.ts`          | `permissions/index.ts`                       |
 | Settings: the site's title, whom it remembers, its privacy policy, how long things are kept, Your files' limits | `source/utilities/settings/app.ts`                    | `settings/index.ts`                          |
 | Live settings, which the app reads while it runs, like a model's name                                           | `source/utilities/settings/live/app.ts`               | `settings/live/index.ts`                     |
 | Events, and queues                                                                                              | `source/backend/workflows/app-events.ts`              | `events.ts`, `queues.ts`                     |
@@ -455,6 +457,9 @@ the way production does, and the team only changes with a commit.
   it, and each role in `roles` is given it: the `owner` has it already,
   and a `member` doesn't until it's given a level there. Its screen's
   section names it in `APP_NAVIGATION` (`components/dashboard/app.ts`).
+  Settings calls it by its key, in words ("Orders"), unless
+  `APP_AREA_TITLES` (`utilities/permissions/app-titles.ts`) says what
+  people call it.
 - **A new role**, like `technician`, goes in `APP_ROLES`
   (`utilities/permissions/app.ts`), with its name on screen, and its areas
   in `roles` (`auth/app.ts`); then someone is listed with it

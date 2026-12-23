@@ -2,6 +2,7 @@ import { cn } from "cn"
 import type { TeamRole } from "@/backend/auth/access"
 import {
     AREA_NAMES,
+    AREA_TITLES,
     AREAS,
     type Area,
     type Level,
@@ -129,11 +130,13 @@ function RoleTable({ roles }: { roles: readonly RoleGiven[] }) {
     )
 }
 
-// An area, and what it covers under it
+// An area by its title, or by its key in words, and what it covers under it
 function AreaName({ area }: { area: Area }) {
     return (
         <>
-            <span className="block font-medium">{nameOfKey(area)}</span>
+            <span className="block font-medium">
+                {AREA_TITLES[area] ?? nameOfKey(area)}
+            </span>
             <span className="block text-pretty text-muted-foreground text-xs">
                 {AREAS[area]}
             </span>

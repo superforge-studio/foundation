@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import ts from "typescript"
 import { describe, expect, test } from "vitest"
-import { AREAS } from "@/utilities/permissions"
+import { AREA_TITLES, AREAS } from "@/utilities/permissions"
 
 // Nothing the dashboards show names a file of the code. The people who read
 // them run a business, and `backend/auth/app.ts` tells them nothing they can
@@ -138,8 +138,12 @@ describe("no words on the dashboards name a file of the code", () => {
         )
     })
 
-    test("nor does what each area of the app covers", () => {
-        expect(Object.values(AREAS).filter(codeNamedIn)).toEqual([])
+    test("nor does what each area of the app is called, or covers", () => {
+        expect(
+            [...Object.values(AREA_TITLES), ...Object.values(AREAS)].filter(
+                codeNamedIn
+            )
+        ).toEqual([])
     })
 })
 

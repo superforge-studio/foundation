@@ -11,6 +11,7 @@
 // its own as its app grows, like `orders`, in ./app.ts, beside this file,
 // and gives each route its area.
 import { APP_AREAS, APP_ROLES } from "./app"
+import { APP_AREA_TITLES } from "./app-titles"
 
 // The template's own areas, each with what it covers
 const FOUNDATION_AREAS = {
@@ -33,6 +34,12 @@ export type Area = keyof typeof AREAS
 /** Every area of the app, the template's first. */
 // Object.keys can only say its keys are strings, but they're AREAS's own
 export const AREA_NAMES = Object.keys(AREAS) as Area[]
+
+/**
+ * What the dashboard calls the areas whose key isn't their page's name
+ * (./app-titles.ts). Any other is called by its key, in words.
+ */
+export const AREA_TITLES: Partial<Record<Area, string>> = APP_AREA_TITLES
 
 /**
  * The roles on the team, each with what the dashboard calls it: an
