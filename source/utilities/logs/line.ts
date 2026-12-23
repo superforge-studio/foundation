@@ -1,5 +1,5 @@
 import { format } from "node:util"
-import { messageOf, nameOf, scrubbedTo } from "./errors.ts"
+import { nameOf, saidBy, scrubbedTo } from "./errors.ts"
 import { fittedFields } from "./fit.ts"
 import { isSecretBeside, SECRET } from "./names.ts"
 import { plain, TEXT_AT_MOST } from "./plain.ts"
@@ -40,7 +40,7 @@ export function read(logged: readonly unknown[]): Logged {
         return {
             message: scrubbedTo(
                 TEXT_AT_MOST,
-                `${nameOf(first)}: ${messageOf(first)}`,
+                `${nameOf(first)}: ${saidBy(first)}`,
                 work
             ),
             fields: {

@@ -171,6 +171,83 @@ describe("a failed query", () => {
         expect(said).not.toContain("plain-one")
     })
 
+    // One the statement never named, that the database filled in, or that
+    // another table points to
+    test("says none of a taken secret, by the column Postgres names", () => {
+        const said = (detail: string) =>
+            logLine("error", [
+                "A route threw",
+                {
+                    error: refused(
+                        'insert into "feeds" ("name") values ($1)',
+                        ["Ada"],
+                        { message: "it broke", code: "23505", detail }
+                    )
+                }
+            ])
+        const taken = said("Key (feed_token)=(plain-one) already exists.")
+        expect(taken).toContain("Ada")
+        expect(taken).not.toContain("plain-one")
+        expect(said("Key (name)=(Ada) already exists.")).toContain(
+            "Key (name)=(Ada) already exists."
+        )
+    })
+
+    test("says none of a link that Postgres cut the start of", () => {
+        const error = Object.assign(
+            refused('insert into "texts" ("body") values ($1)', ["Hi, Ada"], {
+                message: "unsupported Unicode escape sequence",
+                code: "22P05"
+            })
+        )
+        Object.assign(error.cause ?? {}, {
+            where: "JSON data, line 1: .../k3y9x8w7/85212 and see Ada at 3..."
+        })
+        const said = logLine("error", ["A route threw", { error }])
+        expect(said).toContain("JSON data, line 1: ... and see Ada at 3...")
+        expect(said).not.toContain("k3y")
+    })
+
+    test("says a value's own line isn't where it was thrown", () => {
+        const at = "    at https://meet.example.com/k3y/85212345678"
+        const error = refused(
+            'insert into "feeds" ("feed_token", "body") values ($1, $2)',
+            ["plain-one", `Tomorrow\n${at}\nThanks\n${at}`],
+            { message: "it broke", code: "23514" }
+        )
+        const changed = new Error(`Tomorrow\n${at}\nThanks`)
+        changed.message = "It didn't send"
+        for (const thrown of [error, changed]) {
+            const line = JSON.parse(logLine("error", ["It failed", thrown]))
+            expect(line.error.stack).toMatch(/^at .*failed-query\.test/)
+            expect(JSON.stringify(line)).not.toContain("k3y")
+            expect(explained(thrown).stack).not.toContain("k3y")
+        }
+    })
+
+    // Postgres's own error, from a query that didn't go through Drizzle
+    test("on its own says none of what Postgres quotes of a value", () => {
+        const { cause } = refused("", [], {
+            message: 'invalid input syntax for type uuid: "plain-one"',
+            code: "22P02"
+        })
+        for (const text of [
+            logLine("error", [cause]),
+            logLine("error", ["It failed", { error: cause }]),
+            explained(cause).stack ?? ""
+        ]) {
+            expect(text).toContain("invalid input syntax for type uuid")
+            expect(text).not.toContain("plain-one")
+        }
+        const missing = refused("", [], {
+            message: 'relation "texts" does not exist',
+            code: "42P01"
+        }).cause
+        expect(explained(missing).message).toBe(
+            'relation "texts" does not exist'
+        )
+    })
+
     test("says a message it was saving without its links", () => {
         const body = "Join at https://meet.example.com/abc-k3y, Ada"
         const error = refused(
@@ -227,11 +304,16 @@ describe("a statement", () => {
         // Writes that don't name their columns
         'insert into "feeds" values (default, $1) returning "id", "feed_token"',
         'insert into "feeds" select "id", $1 from "users" returning "id", "feed_token"',
+        'insert into "feeds" (select "id", $1 from "users") returning "id", "feed_token"',
+        'INSERT INTO "feeds" (VALUES ($1)) returning "feed_token"',
         // Another query's values, in the columns the first one reads
+        'select "feed_token" from "feeds" UNION ALL select $1',
         'select "feed_token" from "feeds" intersect select $1::text',
         'select "feed_token" from "feeds"\nunion all select $1',
         'select "feed_token" from (values ($1)) as "given"',
         'select "feed_token" from feeds_by($1)',
+        'select "feed_token" from feeds_by ($1)',
+        'select "feed_token" from lateral (values ($1)) as "given"',
         // Lines of its own
         'select "id"\nfrom "feeds"\nwhere "feed_token" is not distinct from $1',
         "select id\nfrom\nauth.sessions\nwhere id = $1",

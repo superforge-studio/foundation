@@ -4,9 +4,9 @@ import {
     isPostgresError,
     mayHoldSecrets,
     maySendSecrets,
-    messageOf,
     nameOf,
     postgresFields,
+    saidBy,
     saidByPostgres,
     scrubbedTo,
     stackOf
@@ -317,7 +317,7 @@ function copiedError(error: Error, reading: Reading): unknown {
             stack: stackOf(error, work)
         }
     }
-    const message = cut(messageOf(error), work)
+    const message = cut(saidBy(error), work)
     const carried = isPostgresError(error)
         ? postgresFields(error, false)
         : error

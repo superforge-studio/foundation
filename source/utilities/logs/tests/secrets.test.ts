@@ -296,9 +296,13 @@ test.each([
     "SM8f3a1c9e7b5d2046a8c0e2f4b6d81357aB3dE5fG7hJ9kL1mN",
     "msg_p5jXN8AQM9LWM0D4loKWxJek7ZkQ2eZvKYlo2C9aB3dE5fGh",
     "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7d-SM8f3a1c9e7b5d2046a8c0e2f4b6d81357",
-    // One too short to be told by its length, beside an ID
+    // One too short to be told by its length, beside an ID: letters and
+    // digits, base64url, hex and small letters with digits, and base32
     "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c-9aLm3kPqRs7tUvWx2yZaB4",
+    "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c-9a_m3k-qRs7tU_Wx2yZaB",
     "9f86d081884c7d659a2feaa0c55ad015-SM8f3a1c9e7b5d2046a8c0e2f4b6d81357",
+    "evt_1Qx7Zk2eZvKYlo2C9aB3dE5f-cm4zxkq2p000108l5h3v7ab9d",
+    "SM8f3a1c9e7b5d2046a8c0e2f4b6d81357-MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U",
     // A run named for what opens something, and for a record beside it
     "cal-booking-created-9aLm3kPqRs7tUvWx2yZaB4",
     "cal-booking-9aLm3kPqRs7tUvWx2yZaB4-1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
@@ -307,6 +311,27 @@ test.each([
     `AC${"0123456789abcdef".repeat(2)}`
 ])("a token isn't taken for an ID: %s", (text) => {
     expect(scrubText(text)).toBe(SECRET)
+})
+
+test("a Twilio account's ID is hidden after a line's end in JSON", () => {
+    const account = `AC${"0123456789abcdef".repeat(2)}`
+    for (const text of [`hi\n${account}`, JSON.stringify(`hi\n${account}`)]) {
+        expect(scrubText(text)).not.toContain(account)
+    }
+})
+
+// A login link, however it's written on its way into an error or a request
+test.each([
+    "https://app.example/login#k3y-for-ada",
+    "https://app.example/login?to=%2Fadmin#k3y-for-ada",
+    String.raw`{"link":"https:\/\/app.example\/login#k3y-for-ada"}`,
+    String.raw`{"link":"https:\u002F\u002Fapp.example\u002Flogin#k3y-for-ada"}`,
+    "/go?to=https%3A%2F%2Fapp.example%2Flogin%23k3y-for-ada&name=Ada",
+    "to=https%253A%252F%252Fapp.example%252Flogin%2523k3y-for-ada"
+])("a login link loses its token: %s", (text) => {
+    const said = scrubText(text)
+    expect(said).toContain("app.example")
+    expect(said).not.toContain("k3y")
 })
 
 describe("what stays, being only about a person", () => {
@@ -343,6 +368,9 @@ describe("what stays, being only about a person", () => {
         "keep-call-recording-RE8f3a1c9e7b5d2046a8c0e2f4b6d81357",
         "tell-team-held-text-1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c-2026-12-22",
         "send-digest-2026-12-22-1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
+        "sendReminderEmailToContact-1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
+        "1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c-IMG4021_Front_Door_Before.jpg",
+        "Invoice_300417_Ada_Lovelace_Kitchen_1f0c9f52-7b1c-4b61-9f6e-0d8f6c1a2b3c",
         "record-complaint-resend-complaints-msg_p5jXN8AQM9LWM0D4loKWxJek-0",
         "take-zernio-event-zernio-evt_1Qx7Zk2eZvKYlo2C9aB3dE5f",
         "2026-12-22T09:30:00.000Z, 1766395800000",

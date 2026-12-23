@@ -112,6 +112,33 @@ test("a span is exported with who it's about, and without its secrets", () => {
     expect(JSON.stringify(finished?.events)).not.toContain("abc123")
 })
 
+// A query's span, as `pg`'s instrumentation leaves a failed one: the
+// exception says the code, and the status Postgres's words
+test.each([
+    ['select "id" from "feeds" where "feed_token" = $1', "22P02", SECRET],
+    ['select "id" from "texts" where "id" = $1', "22P02", '"plain-one"'],
+    ['select "id" from "feeds" where "feed_token" = $1', "42P01", '"plain-one"']
+])(
+    "a query's span says what Postgres quotes only when it's no secret: %s, %s",
+    (statement, code, quoted) => {
+        const span = spanWith({
+            attributes: { "db.query.text": statement },
+            events: [
+                {
+                    name: "exception",
+                    time: [0, 0],
+                    attributes: {
+                        "exception.message": `PostgreSQL error of type 'error' occurred (code: ${code})`
+                    }
+                }
+            ],
+            status: { code: 2, message: 'it didn\'t fit: "plain-one"' }
+        })
+        expect(scrubSpan(span)).toBe(true)
+        expect(span.status.message).toBe(`it didn't fit: ${quoted}`)
+    }
+)
+
 /** A finished span with these details, as an instrumentation left it */
 function spanWith(details: Partial<ReadableSpan>): ReadableSpan {
     const exported = new InMemorySpanExporter()

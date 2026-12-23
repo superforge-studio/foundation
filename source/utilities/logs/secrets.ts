@@ -204,7 +204,7 @@ const SHAPES: readonly RegExp[] = [
     /(?<=\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?|smtps?):\/\/[^\s:/@]{0,100}:)[^\s"'<>]{1,500}(?=@)/gi,
     /(?<=\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s:/@]{0,100}:)[^\s/@]{1,500}(?=@)/gi,
     // A login link's token, which is what follows its `#`
-    /(?<=\/login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
+    /(?<=(?:\/|\\u002f)login\b[^\s"'<>#]{0,300}(?:#|%23))[^\s"'<>#&\\)]+/gi,
     // What a name of two words, or a sentence, says is one
     /(?<=\b(?:api|access|private|secret|signing|encryption|webhook) key\s{0,20}[:=]\s{0,20})[^\s"'&,;]{4,}/gi,
     /(?<=\b(?:password|passphrase|passcode|pin(?: code| number)?) is:?\s{1,4})(?=[^\s\d]{0,40}\d)[^\s"'&,;]{3,}/gi,
@@ -221,7 +221,7 @@ const SHAPES: readonly RegExp[] = [
     /(?<=^|[^\w-]|\\[nrtbf])[0-9a-f]{64}(?![\w-])/gi,
     // A Twilio account's ID, which makes a recording's address, open to
     // whoever has it, out of the recording's own ID, which stays
-    /(?<![A-Za-z0-9])AC[0-9a-f]{32}(?![0-9a-f])/g,
+    /(?<=^|[^A-Za-z0-9]|\\[nrtbf])AC[0-9a-f]{32}(?![0-9a-f])/g,
     // Base64 with its padding, as long as a key's
     /(?<![\w+/])[\w+/]{40,}={1,2}(?![\w=])/g,
     ...APP_SECRET_SHAPES.map(
@@ -251,25 +251,25 @@ function withoutShapes(text: string) {
 
 // Whether a long run has a token in it, besides the IDs: a record's ID, or
 // a workflow's run's, which is named for one, is how it's followed from line
-// to line. A shorter one beside an ID counts too, but not the words or the
-// date a run is named with, which have a dash every few characters
+// to line. Beside an ID, a shorter one counts too
 function holdsToken(run: string) {
     const besides = run.split(PLAIN_ID)
     const joined = besides.join("")
     return (
         (joined.length >= 40 && looksRandom(joined)) ||
-        besides.some(
-            (part) =>
-                part.length >= 20 &&
-                /\d/.test(part) &&
-                separatorsIn(part) <= part.length / 8 &&
-                looksRandom(part)
-        )
+        (besides.length > 1 && besides.some(isShortToken))
     )
 }
 
-function separatorsIn(run: string) {
-    return run.replace(/[^_-]/g, "").length
+// The words, the numbers and the dates that a run, or a file, is named with
+const WORDS =
+    /(?<![A-Za-z0-9])(?:[A-Za-z][a-z]{2,}|[A-Z]{3,}|\d+)(?![A-Za-z0-9])|[_-]/g
+
+// Whether what's beside an ID is a token: what's left without its words is
+// as long as the shortest there is, and has a digit or looks drawn at random
+function isShortToken(part: string) {
+    const left = part.replace(WORDS, "")
+    return left.length >= 17 && (/\d/.test(left) || looksRandom(left))
 }
 
 // Whether a run of letters, digits, `-` and `_` looks drawn at random, as
@@ -277,14 +277,14 @@ function separatorsIn(run: string) {
 // small letters and digits with hardly a separator, or changes between
 // them nearly every other character
 function looksRandom(run: string) {
+    const separators = run.replace(/[^_-]/g, "").length
     const mixed = /[a-z]/.test(run) && /[A-Z]/.test(run) && /\d/.test(run)
     const changes = [...run].filter(
         (character, index) =>
             index > 0 && kindOf(character) !== kindOf(run[index - 1] ?? "")
     ).length
     return (
-        (mixed && separatorsIn(run) <= run.length / 8) ||
-        changes >= run.length * 0.4
+        (mixed && separators <= run.length / 8) || changes >= run.length * 0.4
     )
 }
 

@@ -84,17 +84,18 @@ const COLUMNS = `${COLUMN}(?:, ${COLUMN})*`
 // What a query reads, up to its table, which a list of values or a
 // function's answer isn't, and what a write answers with
 const READ = new RegExp(
-    `^(?:Failed query: )?select (?:distinct )?${COLUMNS} from (?=[\\w".]+(?: |$))`
+    `^(?:Failed query: )?select (?:distinct )?${COLUMNS} from (?!lateral )(?=[\\w".]+(?: (?!\\()|$))`
 )
 const ANSWERED = new RegExp(` returning ${COLUMNS} ?$`)
 
-// A write that names each column it's sent a value for
+// A write that names each column it's sent a value for, where another query
+// can be in the brackets instead
 const NAMES_COLUMNS =
-    /^(?:Failed query: )?(?:insert into [\w".]+ \(|update |delete from )/
+    /^(?:Failed query: )?(?:insert into [\w".]+ \((?!(?:select|values|with|table) |\()|update |delete from )/i
 
 // What puts one query's rows with another's, whose values are then for the
 // columns the first one reads
-const JOINS_ROWS = /\b(?:union|intersect|except)\b/
+const JOINS_ROWS = /\b(?:union|intersect|except)\b/i
 
 // A statement without the columns it only reads, wherever it's certain that
 // it does
@@ -237,34 +238,58 @@ export function postgresFields(error: Error, hidden: boolean) {
     )
 }
 
+// The columns a taken value is for, as Postgres names them before it, which
+// can be ones the statement didn't: `Key (email)=(…) already exists.`
+const KEY = /^Key \((.{1,1000}?)\)=\(/
+
 function quotedRow(said: string, secret: boolean) {
-    return secret || said.startsWith(WHOLE_ROW) ? SECRET : withoutLinks(said)
+    const [, columns = ""] = KEY.exec(said) ?? []
+    // Where it quotes a part of a value, `...` stands for what came before,
+    // which can be a link's start
+    return secret || said.startsWith(WHOLE_ROW) || mayHoldSecrets(columns)
+        ? SECRET
+        : withoutLinks(said.replace(/\.\.\.[^\s"]+/g, "..."))
+}
+
+/** Postgres's own words for a failed query. */
+export function saidByPostgres(error: FailedQuery) {
+    const said = error.cause
+    return said instanceof Error
+        ? postgresWords(
+              messageOf(said),
+              "code" in said ? String(said.code) : "",
+              mayHoldSecrets(error.query)
+          )
+        : "The query failed"
 }
 
 /**
- * Postgres's own words for a failed query. For data it couldn't read (its
- * codes from 22000), they quote the value, so a statement that may hold a
- * secret is said without what's quoted.
+ * What an error says, and Postgres's own, on its own, without what it
+ * quotes: the statement that would say whether that's a secret isn't there.
  */
-export function saidByPostgres(error: FailedQuery) {
-    const said = error.cause
-    if (!(said instanceof Error)) {
-        return "The query failed"
-    } else if (
-        mayHoldSecrets(error.query) &&
-        "code" in said &&
-        String(said.code).startsWith("22")
-    ) {
-        const message = messageOf(said)
-        const quoted = message.indexOf('"')
-        const closed = message.lastIndexOf('"')
-        const after = closed === quoted ? "" : message.slice(closed + 1)
-        return quoted === -1
-            ? message
-            : `${message.slice(0, quoted)}${SECRET}${after}`
-    } else {
-        return withoutLinks(messageOf(said))
+export function saidBy(error: Error) {
+    return isPostgresError(error) && !isFailedQuery(error)
+        ? postgresWords(
+              messageOf(error),
+              String(Reflect.get(error, "code")),
+              true
+          )
+        : messageOf(error)
+}
+
+/**
+ * Postgres's words, `message`, with each link cut to its site. For data it
+ * couldn't read (its codes from 22000), they quote the value, so where that
+ * may be a `secret`, they're said without what's quoted.
+ */
+export function postgresWords(message: string, code: string, secret: boolean) {
+    const quoted = message.indexOf('"')
+    if (!secret || !code.startsWith("22") || quoted === -1) {
+        return withoutLinks(message)
     }
+    const closed = message.lastIndexOf('"')
+    const after = closed === quoted ? "" : message.slice(closed + 1)
+    return `${message.slice(0, quoted)}${SECRET}${after}`
 }
 
 /**
@@ -294,20 +319,40 @@ function textOf(read: () => unknown) {
 // The most of a stack that's read: ten lines are hardly a tenth of it
 const STACK_AT_MOST = 16 * 1024
 
+// What a stack can say before its error's message: the error's name
+const NAME_AT_MOST = 200
+
 /**
  * Where an error was thrown: its stack's first lines, without its message,
- * and without a secret in a line of the message that looks like one.
+ * whose own lines can look like one of them.
  */
 export function stackOf(error: Error, work = lineWork()) {
-    // Where it was thrown comes last, after a message of any length
-    const lines = textOf(() => error.stack)
+    const lines = afterMessage(error)
         .slice(-STACK_AT_MOST)
         .split("\n")
-        .filter((line) => /^\s{1,20}at .{1,500}[)\d]$/.test(line))
+        .filter(isFrame)
         .slice(0, 10)
         .map((line) => line.trim())
         .join("\n")
     return spend(work, "read", lines.length) ? scrub(lines) : UNREAD
+}
+
+// A stack from the end of its error's message, which can be of any length.
+// One whose message was changed since is read from its last line that isn't
+// a place in the code
+function afterMessage(error: Error) {
+    const stack = textOf(() => error.stack)
+    const message = messageOf(error)
+    const said = stack.slice(0, NAME_AT_MOST + message.length).indexOf(message)
+    if (said !== -1) {
+        return stack.slice(said + message.length)
+    }
+    const lines = stack.slice(-STACK_AT_MOST).trimEnd().split("\n")
+    return lines.slice(lines.map(isFrame).lastIndexOf(false) + 1).join("\n")
+}
+
+function isFrame(line: string) {
+    return /^\s{1,20}at .{1,500}[)\d]$/.test(line)
 }
 
 // The most of an error a trace keeps: Railway cuts an attribute at 16 KiB
@@ -335,13 +380,12 @@ export function explained(error: unknown): Error {
 }
 
 function explainedError(error: Error) {
-    const message = messageOf(error)
     const kept = new Error(
         scrubbedTo(
             EXPLAINED,
             isFailedQuery(error)
-                ? `${saidByPostgres(error)}\n${message}`
-                : message
+                ? `${saidByPostgres(error)}\n${messageOf(error)}`
+                : saidBy(error)
         )
     )
     kept.name = nameOf(error)
