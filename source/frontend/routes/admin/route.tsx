@@ -98,7 +98,7 @@ function LoggedIn({
             <PaletteProvider
                 frame={{
                     navigation: shownTo(ADMIN_NAVIGATION, permissions),
-                    settings: settings.map((part) => part.key),
+                    settings,
                     account: "/admin/account"
                 }}
             >

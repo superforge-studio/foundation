@@ -3,8 +3,8 @@ import type { InferResponseType } from "hono/client"
 import { client } from "@/backend/client"
 import { FailedRequest, readFailure } from "./failures"
 
-// The live settings (backend/settings/routes.ts), for Settings' Live
-// settings, which a role that reaches the `settings` area sees
+// The live settings (backend/settings/routes.ts), for Settings'
+// Preferences, which a role that reaches the `settings` area sees
 
 /** A live setting, as the API answers it. */
 export type LiveSettingShown = InferResponseType<

@@ -50,6 +50,9 @@ export type PaletteGroup = {
     // Listed only while nothing is typed, like what was opened lately,
     // which the searches find themselves once something is
     untilTyped?: boolean
+    // Listed only once something is, like the parts of Settings, which
+    // would be a long way to scroll past while nothing is
+    onceTyped?: boolean
 }
 
 /** A search the server answers, asked once typing pauses. */

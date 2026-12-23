@@ -28,7 +28,8 @@ export type Found = {
  * what the searches have `found`, as the server ranked it, then the
  * groups that go after, once no search is still `searching` for it. A
  * group left with nothing is left out. Nothing typed lists every item of
- * every group in its own order, and no results.
+ * every group in its own order but those listed only once something is
+ * (`onceTyped`), and no results.
  */
 export function listFor({
     typed,
@@ -45,11 +46,12 @@ export function listFor({
     const typing = query !== ""
     const matched = (group: PaletteGroup) =>
         listed(group.key, group.heading, matchItems(group.items, query))
+    const listedNow = (group: PaletteGroup) =>
+        typing ? group.untilTyped !== true : group.onceTyped !== true
     const before = groups
         .filter(
             (group) =>
-                (group.place ?? "before") === "before" &&
-                !(typing && group.untilTyped === true)
+                (group.place ?? "before") === "before" && listedNow(group)
         )
         .map(matched)
     const results = typing
@@ -62,9 +64,7 @@ export function listFor({
             ? []
             : groups
                   .filter(
-                      (group) =>
-                          group.place === "after" &&
-                          !(typing && group.untilTyped === true)
+                      (group) => group.place === "after" && listedNow(group)
                   )
                   .map(matched)
     return [...before, ...results, ...after].filter(

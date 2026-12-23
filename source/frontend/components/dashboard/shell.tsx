@@ -481,29 +481,36 @@ export function initials(person: {
  * detail pads itself above an iPhone's home indicator, as the tabs did, so
  * that bar and the end of what scrolls stay clear of it, and a bar in it
  * pads by nothing of the kind itself, or it would pad twice. The list
- * pads too where a phone's tabs aren't, from `md`.
+ * pads too where a phone's tabs aren't, from `md`. `slim` is for a list
+ * that's only names, like Settings' parts: beside the detail it's a
+ * sidebar's width, not a list of rows', and each detail opens at its top,
+ * wherever the last was scrolled to (`scrollToTopSelectors`, router.tsx).
  */
 export function Panes({
     list,
     detail,
-    chosen
+    chosen,
+    slim = false
 }: {
     list: ReactNode
     detail: ReactNode
     chosen: boolean
+    slim?: boolean
 }) {
     useHidePhoneTabs(chosen)
     return (
         <div className="flex min-h-0 flex-1">
             <div
                 className={cn(
-                    "min-h-0 w-full flex-col border-r bg-sidebar split:flex split:w-[22rem] split:shrink-0 md:pb-[env(safe-area-inset-bottom)]",
+                    "min-h-0 w-full flex-col border-r bg-sidebar split:flex split:shrink-0 md:pb-[env(safe-area-inset-bottom)]",
+                    slim ? "split:w-52" : "split:w-[22rem]",
                     chosen ? "hidden" : "flex"
                 )}
             >
                 {list}
             </div>
             <div
+                data-opens-at-top={slim ? "" : undefined}
                 className={cn(
                     "relative min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)] split:block",
                     chosen ? "block" : "hidden"
@@ -530,6 +537,8 @@ export function BackToList({
         <Link
             data-track="nav-back"
             to={to}
+            // The list's own address, without what's chosen from it
+            activeOptions={{ exact: true }}
             className="flex w-fit items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring split:hidden"
         >
             <ArrowLeft aria-hidden className="size-4" />
@@ -627,9 +636,28 @@ function useRoomToSplit(main: RefObject<HTMLElement | null>) {
 export function NotPermitted({ name }: { name: string }) {
     return (
         <Screen>
+            <CannotSee name={name} />
+        </Screen>
+    )
+}
+
+/**
+ * What `NotPermitted` says, for a part of a screen their role can't read,
+ * in its place: `level={2}` beside a list, as `ScreenHeader` takes it.
+ */
+export function CannotSee({
+    name,
+    level = 1
+}: {
+    name: string
+    level?: 1 | 2
+}) {
+    return (
+        <>
             <ScreenHeader
+                level={level}
                 title={`Your role can't see ${name}`}
-                description="Each role on the team sees what the app's code gives it, in backend/auth/app.ts. Ask the owner if you need this."
+                description="If you need it, ask the owner to change what your role can see."
             />
             <Link
                 data-track="not-permitted-role"
@@ -638,7 +666,7 @@ export function NotPermitted({ name }: { name: string }) {
             >
                 See what your role can do
             </Link>
-        </Screen>
+        </>
     )
 }
 

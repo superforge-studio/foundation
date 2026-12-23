@@ -3,7 +3,7 @@ import type { Navigation } from "./shell"
 
 // This app's own part of the admin, beside the template's: its sections,
 // in the sidebar after the Overview (./navigation.ts), and its parts of
-// Settings, after the team (./settings/screen.tsx). They're here so an
+// Settings, among the template's (./settings/screen.tsx). They're here so an
 // update from the template never meets them. README.md, beside this file,
 // has the steps that build a section.
 
@@ -32,14 +32,22 @@ import type { Navigation } from "./shell"
 export const APP_NAVIGATION: Navigation = []
 
 /**
- * This app's own parts of Settings, after the template's team, each shown
- * to a role that may read its area, and the gear to anyone who may read
- * one of them:
+ * This app's own parts of Settings, each opened by itself at
+ * `/admin/settings?part=<key>`, shown to a role that may read its area,
+ * and the gear to anyone who may read one of them:
  *
  *   export const APP_SETTINGS_PARTS: readonly SettingsPart[] = [
- *       { key: "payments", area: "payments", Part: Payments }
+ *       {
+ *           key: "booking-hours",
+ *           area: "bookings",
+ *           Line: BookingHoursLine,
+ *           Part: BookingHours
+ *       }
  *   ]
  *
- * A part is a component of its own, which asks the API for what it shows.
+ * It's listed under "Your business" as "Booking hours", its key's words,
+ * unless it says a `group` or a `name` (./settings/parts.ts). A part is a
+ * component of its own, which draws a `PartSection` (./settings/part.tsx)
+ * and asks the API for what it shows.
  */
 export const APP_SETTINGS_PARTS: readonly SettingsPart[] = []

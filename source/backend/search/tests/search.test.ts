@@ -309,7 +309,7 @@ describe("finding", () => {
                     label: "Team member, taken off the list",
                     title: "Linus Torvalds",
                     snippet: "linus@harbor.example",
-                    path: "/admin/settings",
+                    path: "/admin/settings?part=team",
                     about: null
                 }
             ])
