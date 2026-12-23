@@ -91,7 +91,7 @@ exactly that:
 | ------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `GET /api/jobs/requests?state=`       | Who may read `jobs`                                  | Those `waiting` (the default), `approved` or `declined`, newest first, 100 at most  |
 | `GET /api/jobs/requests/:id`          | Whoever asked for it, and who may read `jobs`        | The request, what came of it, and its run                                           |
-| `GET /api/jobs/requests/:id/review`   | A person logged in themselves, who may change `jobs` | Its dry run now, or why it can't start                                              |
+| `GET /api/jobs/requests/:id/review`   | A person logged in themselves, who may change `jobs` | Its dry run now, or why it can't start, and how far a stopped run had got           |
 | `POST /api/jobs/requests/:id/approve` | The same                                             | `{ seen }`: starts it. 409 `numbers-changed`, `dry-run-failed` or `already-decided` |
 | `POST /api/jobs/requests/:id/decline` | The same                                             | Declines it, for good. Asking again makes a new one                                 |
 
@@ -120,10 +120,19 @@ What's left runs again at once, for whoever may start it: a job whose
 `outside` answers from its input alone, and says it does nothing that needs
 approval, like a cleanup's `() => NOTHING_OUTSIDE`, or a preview.
 
-The page says which it is. For a run that stopped part way, it says that
-approving carries it on, and that the numbers are for starting it over,
-since nothing can say what's left of it. For one that stopped before it did
-anything, the numbers are what it would do.
+The page says how far the run had got (`howFar`, the review's `stopped`),
+since that settles what approving it does:
+
+| `stopped`          | What had happened                                                                                                  | What approving it does                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `nothing-done`     | It stopped at its check, before any of the job's own work                                                          | Starts it from the beginning, so the numbers are what it would do                                       |
+| `nothing-finished` | It finished no step of its own. The one it was in may have sent or spent something before it failed or was cut off | Starts its work from the beginning, picking afresh, on top of whatever it did                           |
+| `part-way`         | It finished a step of its own, at least                                                                            | Carries it on from there. The numbers are for starting it over, since nothing can say what's left of it |
+
+**Only a failed check proves that a run did nothing.** A step that failed can
+have mailed three letters first, and one that was cut off, by a crash or
+someone canceling the run, isn't in the run's steps at all. So the page says
+nothing was done for the first alone.
 
 It takes a role that may change `jobs`, beside the route's own `workflows`.
 Anyone else is refused as starting it refuses them, 403 `not-permitted` or
@@ -183,11 +192,23 @@ write: before the job's own first step, it works its dry run out again.
 - One a person approved stops unless it's the same as the one they
   approved, word for word and number for number.
 - One nobody was asked about stops if it would need approval by now.
+- One whose check can't be made, since the database or something else its dry
+  run reads can't be reached until the step is out of tries, stops too. That
+  says nothing of the numbers, so the page says it couldn't check, and never
+  that they changed (`stopped_at_check`, `not-checked` or `changed`).
 
 It has done nothing by then, so running it again asks for approval of what
-it would do now. The step is `check-approval`, in the run's list of steps,
-and a run makes it once: its own work moves the numbers from then on, so one
-that goes on after a restart isn't checked again.
+it would do now. The step is `check-approval`, in the run's list of steps.
+
+**The check doesn't hold everything**, so a job that reaches people or spends
+has bounds of its own, below:
+
+- **A run makes it once.** Its own work moves the numbers from then on, so one
+  that goes on after a restart, or is run again, isn't checked again. That's
+  so even of a run that finished none of its own steps, which picks afresh
+  when it's run again: only the job's own bounds keep it to the new yes.
+- **It compares what the page said.** One letter taken off the list as another
+  comes in leaves every word and number the same, and the check passes.
 
 **A run can ask what was approved**, with `context.approval()`, for what
 comes in after the check. It answers null when nobody has approved the run,
@@ -230,18 +251,86 @@ run: async ({ batch }, context) => {
   in after the yes. `most` holds the count when something from before it was
   still being saved as the page was worked out. `plan.changes` has to count
   what the pick counts.
-- **Pick everything in one step**, then act on it. A job that takes the next
-  few until none are left goes on taking whatever comes in as it runs, so it
-  needs the bounds at each turn, and `most` less what it has done.
-- **Null is an answer to handle.** A job that only sometimes needs approval,
-  like one that spends little enough, runs with null: it picks no more than
-  the limit pays for (`setting("job_approval_limit")`). One that always
-  needs it stops, as above. `StopRun` (`backend/workflows/define.ts`) fails
-  the run at once, where any other error is tried again for 21 minutes.
+- **`by` goes by when this app first kept the record**, a time the app or its
+  own database set. An import that keeps another platform's date, often in
+  `created_at`, can bring in tomorrow what's dated last year, and by that date
+  it was there by the yes. A record with no time of the app's own has only
+  `most` to hold it: it can take another's place, though never be one more.
+- **Pick the whole list first, in a step that does nothing else**, then act on
+  it. Always, even for a handful. A step that picks and acts picks again when
+  it's cut off and runs again, and what it did the first time isn't recorded:
+  with 5 websites approved, one cut off after reading 4 picks 5 others, and 9
+  are read. A job that takes the next few until none are left does that at
+  every turn, and counting what it has done doesn't help, since the count
+  leaves out the step that was cut off.
+- **Spend what was approved, never more.** Approved doesn't mean over the
+  limit: a stopped run is asked about even when it costs a few cents. A job
+  that takes a yes as leave to spend its whole `budget_dollars` spends $0.40
+  where its page said $0.05. What it may spend is `approval.outside.cost`, or
+  the budget its summary named, worked out the same way in `plan` and `run`.
 - **Ask inside a step**, never beside one, and don't choose which steps run
   by it, since the answer changes when a stopped run is approved again.
 
 A cleanup needs none of this.
+
+### When nobody was asked
+
+**Null means nobody had to be asked, not that anyone refused.** A job that
+only sometimes needs approval, like one that costs little enough, starts with
+null, and may do what the limit pays for. `mostFor` (`approval.ts`) says how
+many that is, from the sum `outside` itself makes:
+
+```typescript
+// The one sum that `plan`, `outside` and `run` all go by
+const costOf = (count: number) => count * PRICE_EACH
+
+const most =
+    approval === null
+        ? mostFor(setting("job_approval_limit"), costOf)
+        : approval.plan.changes
+```
+
+Don't divide the limit by the price. Dollars aren't exact in a computer's
+arithmetic, so at $0.002 each `Math.floor(4.01 / 0.002)` is 2004, though 2005
+cost no more than $4.01, and `Math.floor(1.15 / 0.002)` is 575, which comes to
+a hair over $1.15 and would have needed a yes. If `outside` rounds its cost,
+`costOf` rounds it the same way.
+
+**Stopping on null is only for a job that always waits**, as the letters above
+do: one whose `outside` says `reaches_people: true` or `cost: "unknown"`
+whatever it finds. One that can come in under the limit starts with nobody
+asked, stops because nobody was, and does the same each time it's started. So
+what `run` insists on and what `outside` says have to agree.
+
+### A job that does one of several things
+
+A yes can be to something smaller than what the run then does. A job that
+uses a phone number the app has, for nothing, or buys one when there's none,
+can be approved for the first, and find the number gone. So **just before it
+does the bigger thing, in the same step, it checks that this is covered**, by
+the yes or, with nobody asked, by the limit:
+
+```typescript
+await context.step("get-number", async () => {
+    const spare = await spareNumber(context.database)
+    if (spare !== null) {
+        return spare
+    }
+    const approval = await context.approval()
+    const covered =
+        approval === null
+            ? setting("job_approval_limit")
+            : approval.outside?.cost
+    if (typeof covered !== "number" || PRICE_OF_A_NUMBER > covered) {
+        throw new StopRun("Nobody has approved buying a number")
+    }
+    return await buyNumber()
+})
+```
+
+That goes by the cost, which tells these two apart. Where nothing in the
+approval does, have the input name which one it is (`{ buy: true }`), since
+the input is what was approved.
 
 ## Writing one
 

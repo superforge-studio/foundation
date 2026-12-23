@@ -210,9 +210,7 @@ test("only a job that says what it does from its input alone runs again with nob
     expect((await again(fixed.name)).status).toBe(200)
     for (const job of [looks, shrugs]) {
         const { message } = await heldBy(await again(job.name))
-        expect(message).toContain(
-            "because it goes on with what it had already picked"
-        )
+        expect(message).toContain("because it goes on from where it stopped")
     }
     expect(setup.retried).toEqual([`failed-${fixed.name}`])
 })
