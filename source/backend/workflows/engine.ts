@@ -12,7 +12,7 @@ import { appStorage } from "@/database/storage"
 import { HOUR, MINUTE } from "@/utilities/primitives/durations"
 import { SETTINGS } from "@/utilities/settings"
 import { tracingOn } from "@/utilities/tracing"
-import { register, type Workflow, type Workflows } from "./define"
+import { refuseJob, register, type Workflow, type Workflows } from "./define"
 import { RUNNERS, WORKFLOWS } from "./index"
 import { type WorkflowDependencies, workflowsProcess } from "./process"
 import { QUEUES } from "./queues"
@@ -38,8 +38,7 @@ export const APPLICATION = "app"
 // Connections, of the 500 Railway's Postgres allows (`max_connections`):
 // the app's pool keeps 10 (database/index.ts), DBOS's 10 (its LISTEN among
 // them), the client's 2 (only while DBOS hasn't launched here), the gate 1,
-// and the live changes' LISTEN 1, once a browser has opened its stream
-// (backend/live/listener.ts). So a process holds at most 24, and the two
+// and the LISTEN for the app's changes 1 (backend/live/listener.ts). So a process holds at most 24, and the two
 // that run while a deploy goes out 48.
 const DBOS_POOL_SIZE = 10
 const CLIENT_POOL_SIZE = 2
@@ -296,6 +295,7 @@ async function closeClient(client: Promise<DBOSClient> | null) {
  */
 export const dbosWorkflows: Workflows = {
     async start(workflow, input, options = {}) {
+        refuseJob(workflow, options)
         const registered = workflowsProcess().registered.get(workflow.name)
         if (registered === undefined) {
             throw new Error(
@@ -357,15 +357,17 @@ export const dbosWorkflows: Workflows = {
         }
     },
 
-    async retry(id) {
+    async retry(id, { from_jobs } = {}) {
         const run = await dbosWorkflows.run(id)
+        const workflow = knownWorkflows().find(
+            (each) => each.name === run?.workflow
+        )
         // A run of a workflow no longer listed has nothing to run it: DBOS
         // would leave it pending for good, so it's answered as not there
-        if (
-            run === null ||
-            !knownWorkflows().some((workflow) => workflow.name === run.workflow)
-        ) {
+        if (run === null || workflow === undefined) {
             return { ok: false, error: "not-found" }
+        } else if (workflow.job && from_jobs !== true) {
+            return { ok: false, error: "a-job" }
         } else if (run.status !== "failed" && run.status !== "canceled") {
             return { ok: false, error: "not-stopped" }
         } else {
@@ -373,9 +375,7 @@ export const dbosWorkflows: Workflows = {
             // back on its workflow's queue under the same id
             const options = {
                 startStep: retryFrom(run.steps),
-                queueName: knownWorkflows().find(
-                    (workflow) => workflow.name === run.workflow
-                )?.queue
+                queueName: workflow.queue
             }
             if (DBOS.isInitialized()) {
                 await DBOS.rewindWorkflow(id, options)
@@ -578,9 +578,13 @@ export type ScriptRun = {
  * Puts runs on their workflows' queues from a script, like the seed, which
  * runs no workflows itself: through a DBOS client of its own, on the
  * database at `url`, closed once they're queued. Whichever process runs
- * the workflows there, like a dev server, then runs them.
+ * the workflows there, like a dev server, then runs them. A job's throws,
+ * since a script can't be a person approving one (`refuseJob`).
  */
 export async function enqueueFromScript(url: string, runs: ScriptRun[]) {
+    for (const { workflow } of runs) {
+        refuseJob(workflow, {})
+    }
     const client = await DBOSClient.create({
         systemDatabaseUrl: url,
         systemDatabaseSchemaName: "dbos",

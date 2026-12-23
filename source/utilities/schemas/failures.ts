@@ -21,6 +21,11 @@ export const failure_details = z.object({
     // (utilities/permissions/)
     area: z.string().optional(),
     level: z.string().optional(),
+    // For "needs-approval": the page where a person approves exactly what
+    // was asked, a whole address to open, and the request's ID, which says
+    // what came of it (`GET /api/jobs/requests/:id`, backend/jobs/)
+    link: z.string().optional(),
+    request_id: z.string().optional(),
     // Why it failed, in plain words, from whatever refused, like Infra's
     // message, with what fixes it: only ever for the business's own people
     // or a dev server, never a visitor, since it can name the app's keys

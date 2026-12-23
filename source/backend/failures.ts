@@ -5,6 +5,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status"
 import type { z } from "zod"
 import { recordError } from "@/utilities/tracing"
 import { recordInput } from "./described"
+import type { HeldJob } from "./jobs/ask"
 import { logMiss } from "./misses/log"
 import { about, requestFacts } from "./request-facts"
 
@@ -16,6 +17,13 @@ import { about, requestFacts } from "./request-facts"
 // or their contact's ID.
 
 type Details = Record<string, string | number | boolean>
+
+// Every reason but `needs-approval`, which only `needsApproval` answers: it
+// always has the link to the page that approves what was asked, so a route
+// that wrote one by hand, and could leave the link out, doesn't typecheck
+type Answerable<Reason extends string> = Reason extends "needs-approval"
+    ? never
+    : Reason
 
 /**
  * Answers `status` with a failure: `reason` for a program to branch on,
@@ -31,12 +39,12 @@ export function failure<
 >(
     context: Context,
     status: Status,
-    reason: Reason,
+    reason: Reason & Answerable<Reason>,
     message: string,
     details?: Given
 ) {
     logRefusal(context, { status, reason, problem: message, ...details })
-    return answerFailure(context, status, reason, message, details)
+    return context.json({ error: { ...details, reason, message } }, status)
 }
 
 /**
@@ -51,11 +59,40 @@ export function answerFailure<
 >(
     context: Context,
     status: Status,
-    reason: Reason,
+    reason: Reason & Answerable<Reason>,
     message: string,
     details?: Given
 ) {
     return context.json({ error: { ...details, reason, message } }, status)
+}
+
+/**
+ * Refuses what only starts once a person approves it: 403 `needs-approval`,
+ * with the link to the page that approves exactly this, in its own field
+ * and in words whoever asked can pass straight on. It takes a request
+ * that's been saved (jobs/ask.ts), the only thing that has such a link, so
+ * nobody is ever refused without one.
+ */
+export function needsApproval(context: Context, held: HeldJob) {
+    const { request_id, link, why } = held
+    logRefusal(context, {
+        status: 403,
+        reason: "needs-approval",
+        problem: why,
+        request_id
+    })
+    const because = why === null ? "" : `, because ${why}`
+    return context.json(
+        {
+            error: {
+                reason: "needs-approval" as const,
+                message: `This needs your approval${because}. Open this link and click Approve: ${link}`,
+                link,
+                request_id
+            }
+        },
+        403
+    )
 }
 
 // A request that was refused, on one line: which, whose, about whom, and

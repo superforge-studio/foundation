@@ -1,5 +1,6 @@
 import type { QueryKey } from "@tanstack/react-query"
 import type { LiveChange, TemplateLiveKind } from "@/backend/live/announce"
+import { JOB_REQUESTS_KEY } from "@/frontend/queries/jobs"
 import { liveSettingsQuery } from "@/frontend/queries/settings"
 import { usersQuery } from "@/frontend/queries/users"
 import { APP_LIVE_QUERIES } from "./app"
@@ -27,12 +28,14 @@ export type HeardChange = Pick<LiveChange, "id"> & { kind: string }
 
 /**
  * The template's kinds: `team`, someone logging in, for Settings' Team,
- * and `settings`, a live setting changed, for Settings' Preferences and
- * every setting's history.
+ * `settings`, a live setting changed, for Settings' Preferences and every
+ * setting's history, and `job-requests`, a job asked for that needs a
+ * person's approval, or one decided, for the page that approves it.
  */
 const TEMPLATE_LIVE_QUERIES: Record<TemplateLiveKind, LiveReads> = {
     team: [usersQuery.queryKey],
-    settings: [liveSettingsQuery.queryKey]
+    settings: [liveSettingsQuery.queryKey],
+    "job-requests": [JOB_REQUESTS_KEY]
 }
 
 /** What every kind of change reads again, the template's and this app's. */

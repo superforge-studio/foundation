@@ -232,12 +232,7 @@ const REQUIREMENTS = new WeakMap<
 export const inBrowser = createFactory<LoggedIn>().createMiddleware(
     async (context, next) => {
         if (context.var.logged_in_with !== "session") {
-            return failure(
-                context,
-                403,
-                "browser-only",
-                "Only a person logged in on the dashboard can do this"
-            )
+            return browserOnly(context)
         } else {
             await next()
         }
@@ -261,17 +256,48 @@ export const loggedInThemselves = createFactory<LoggedIn>().createMiddleware(
             context.var.logged_in_with === "session" &&
             context.var.session.made_through !== null
         ) {
-            return failure(
-                context,
-                403,
-                "email-login-needed",
-                "You're logged in with a link a connected app or an API token made. Log out and log in with your email to do this."
-            )
+            return emailLoginNeeded(context)
         } else {
             await next()
         }
     }
 )
+
+/**
+ * `inBrowser` and `loggedInThemselves` together, for a route that needs
+ * them of only some requests, like a live setting only a person may change:
+ * the refusal to answer, or null for a person logged in themselves.
+ */
+export function refuseUnlessThemselves(
+    context: Context,
+    asking: Pick<LoggedIn["Variables"], "logged_in_with" | "session">
+) {
+    if (asking.logged_in_with !== "session") {
+        return browserOnly(context)
+    } else if (asking.session.made_through !== null) {
+        return emailLoginNeeded(context)
+    } else {
+        return null
+    }
+}
+
+function browserOnly(context: Context) {
+    return failure(
+        context,
+        403,
+        "browser-only",
+        "Only a person logged in on the dashboard can do this"
+    )
+}
+
+function emailLoginNeeded(context: Context) {
+    return failure(
+        context,
+        403,
+        "email-login-needed",
+        "You're logged in with a link a connected app or an API token made. Log out and log in with your email to do this."
+    )
+}
 
 /**
  * `loggedIn` for a route anyone may call, like the one every page asks who's

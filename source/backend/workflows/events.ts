@@ -17,6 +17,11 @@ export const EVENTS = {
     // login, made their user, as auth/app.ts lists them
     // (backend/users/sync.ts). With their address, for the run's title.
     "user-added": z.object({ user_id: z.uuid(), email: z.string() }),
+    // Someone asked for a job that needs a person's approval
+    // (backend/jobs/ask.ts), once for each request however often it's asked
+    // for while it waits. Nothing of the template's is on it: it's for an
+    // app that tells its people there's something to approve
+    "job-request-asked": z.object({ request_id: z.uuid() }),
     // A Zernio webhook (backend/zernio/webhook.ts). A null `profile_id`
     // means the event didn't say whose it is: check its account first.
     "zernio-received": z.object({

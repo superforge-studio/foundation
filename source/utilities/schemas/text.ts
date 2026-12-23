@@ -24,3 +24,21 @@ export function storable<Schema extends z.ZodType<string>>(schema: Schema) {
 
 /** Any string Postgres can keep. */
 export const storable_string = storable(z.string())
+
+/**
+ * Whether Postgres's `jsonb` can keep every string in `value`, JSON of any
+ * shape, its keys too.
+ */
+export function isStorableJson(value: unknown): boolean {
+    if (typeof value === "string") {
+        return isStorable(value)
+    } else if (Array.isArray(value)) {
+        return value.every(isStorableJson)
+    } else if (typeof value === "object" && value !== null) {
+        return Object.entries(value).every(
+            ([key, each]) => isStorable(key) && isStorableJson(each)
+        )
+    } else {
+        return true
+    }
+}

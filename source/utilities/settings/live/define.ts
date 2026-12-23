@@ -15,6 +15,8 @@ import type { z } from "zod"
 export type LiveSetting<Schema extends z.ZodType = z.ZodType> = {
     /** What it does and where it's read, as the admin and an agent read it */
     description: string
+    /** What the admin calls it, when its key alone wouldn't say */
+    name?: string
     /**
      * Its type, checked on every write and every read: a value that
      * doesn't fit is refused, and one stored that no longer fits, say once
@@ -31,6 +33,14 @@ export type LiveSetting<Schema extends z.ZodType = z.ZodType> = {
      * An object or anything else is edited as JSON.
      */
     lines?: "one" | "many"
+    /** What a number counts: US dollars, which the admin shows as "$5" */
+    unit?: "dollars"
+    /**
+     * Whether only a person logged in themselves may change it, never
+     * Claude, an API token, or a browser logged in with a link one of them
+     * made: for a setting that holds what those may do
+     */
+    people_only?: true
 }
 
 /**

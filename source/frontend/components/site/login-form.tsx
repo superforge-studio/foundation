@@ -21,21 +21,26 @@ const textButton =
 /**
  * Logging in, in two steps: an email address, which Infra sends a six-digit
  * code and a link to, then the code. The link logs in on its own, on
- * /login (routes/login.tsx). `onLoggedIn` runs once the code has.
+ * /login (routes/login.tsx). `onLoggedIn` runs once the code has. `to` is
+ * the page they were opening, a path of the app's own (`ownPath`), which
+ * the link lands on too; without it, the link lands on the admin.
  */
 export function LoginForm({
+    to,
     onLoggedIn,
     className
 }: {
+    to?: string
     onLoggedIn?: () => void
     className?: string
 }) {
     const [sent, setSent] = useState<SentLogin | null>(null)
     if (sent === null) {
-        return <EmailStep className={className} onSent={setSent} />
+        return <EmailStep to={to} className={className} onSent={setSent} />
     } else {
         return (
             <CodeStep
+                to={to}
                 sent={sent}
                 className={className}
                 onSentAgain={setSent}
@@ -47,9 +52,11 @@ export function LoginForm({
 }
 
 function EmailStep({
+    to,
     className,
     onSent
 }: {
+    to?: string
     className?: string
     onSent: (sent: SentLogin) => void
 }) {
@@ -73,7 +80,7 @@ function EmailStep({
         const email = email_address.safeParse(form.get("email"))
         setInvalid(!email.success)
         if (email.success) {
-            start.mutate({ email: email.data }, { onSuccess: onSent })
+            start.mutate({ email: email.data, to }, { onSuccess: onSent })
         }
     }
 
@@ -111,12 +118,14 @@ function EmailStep({
 }
 
 function CodeStep({
+    to,
     sent,
     className,
     onSentAgain,
     onRestart,
     onLoggedIn
 }: {
+    to?: string
     sent: SentLogin
     className?: string
     onSentAgain: (sent: SentLogin) => void
@@ -152,7 +161,7 @@ function CodeStep({
 
     function sendAgain() {
         again.mutate(
-            { email: sent.email },
+            { email: sent.email, to },
             {
                 onSuccess: (sent_again) => {
                     setCode("")

@@ -33,8 +33,9 @@ const heading =
 
 /**
  * Where the team logs in, and where a login link lands, as
- * /login#<token>, or /login?to=<page>#<token> for one someone on the team
- * made to text (backend/users/routes.ts). The token rides in the fragment,
+ * /login#<token>, or /login?to=<page>#<token> for a login email asked for
+ * on a page of the admin, or a link someone on the team made to text
+ * (backend/users/routes.ts). The token rides in the fragment,
  * which a browser never sends to a server, so the page stays prerendered.
  * It's spent only when the visitor presses "Finish logging in", never as
  * the page loads: a mail scanner or a messaging app's preview that opens the
@@ -226,7 +227,10 @@ function LoginPage() {
                                 </>
                             )}
                         </div>
-                        <LoginForm onLoggedIn={codeLoggedIn} />
+                        <LoginForm
+                            to={failed_to ?? undefined}
+                            onLoggedIn={codeLoggedIn}
+                        />
                     </>
                 )}
             </section>

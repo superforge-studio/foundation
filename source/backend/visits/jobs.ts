@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, not, type SQL, sql } from "drizzle-orm"
 import type { PgColumn } from "drizzle-orm/pg-core"
 import { z } from "zod"
-import { defineJob } from "@/backend/jobs/define"
+import { defineJob, NOTHING_OUTSIDE } from "@/backend/jobs/define"
 import type { Database } from "@/database"
 import { analytics_events, analytics_visits } from "@/database/schema"
 import { APP_VISIT_REFERENCES } from "./app"
@@ -95,6 +95,7 @@ export const findRobotVisits = defineJob({
             changes: marked + unmarked
         }
     },
+    outside: () => NOTHING_OUTSIDE,
     title: () => "Find the robots' visits",
     run: async (_input, context) => {
         let marked = 0
@@ -176,6 +177,7 @@ export const findTeamVisits = defineJob({
             changes: visits
         }
     },
+    outside: () => NOTHING_OUTSIDE,
     title: () => "Find the team's visits",
     run: async (_input, context) => {
         let marked = 0
@@ -475,6 +477,7 @@ export const repairLateVisits = defineJob({
             changes: joined + deleted + repeats
         }
     },
+    outside: () => NOTHING_OUTSIDE,
     title: () => "Repair the visits a tab closed late made",
     run: async (_input, context) => {
         // The repeats first, so what's moved is moved once

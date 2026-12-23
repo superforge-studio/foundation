@@ -29,9 +29,6 @@ export const login_code = z
  */
 export const login_token = z.string().regex(/^[\w-]{20,200}$/)
 
-/** What starts a login: the address to email a code and a link to. */
-export const login_start = z.object({ email: email_address })
-
 /**
  * What finishes one: the code the visitor typed, with the address it went
  * to, or the token from the link they opened.
@@ -73,8 +70,9 @@ export function landingAfterFailedLink<Home extends string | null>({
  * for anything else, like `//elsewhere.com`, `/\elsewhere.com` or
  * `https://elsewhere.com`, which a browser would take off this site. What
  * a login link says to land on (`?to=`) is read with this twice: by the
- * route that makes the link, and by the login page, which follows it only
- * if it's still the app's own, so the link is never an open redirect.
+ * route that makes the link, a login email's or one someone on the team
+ * makes, and by the login page, which follows it only if it's still the
+ * app's own, so the link is never an open redirect.
  */
 export function ownPath(value: string | null | undefined): string | null {
     if (
@@ -123,6 +121,16 @@ const OWN_PATH_LONGEST = 1000
  */
 export const own_path = z.string().refine((value) => ownPath(value) === value, {
     message: "A path on this app, like /admin, with no fragment"
+})
+
+/**
+ * What starts a login: the address to email a code and a link to, and the
+ * page of this app's own the link lands on, the one they were opening,
+ * when there is one.
+ */
+export const login_start = z.object({
+    email: email_address,
+    to: own_path.optional()
 })
 
 /**

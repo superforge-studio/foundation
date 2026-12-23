@@ -17,9 +17,11 @@ export const LIVE_CHANNEL = "live"
  * The template's kinds of change: `team`, someone on the team logging in,
  * which Settings' Team shows (auth/login.ts), and `settings`, a live
  * setting changed, by its key, which every process reads again
- * (settings/values.ts), and Settings' Preferences show.
+ * (settings/values.ts), and Settings' Preferences show, and `job-requests`,
+ * a job asked for that needs a person's approval, or one approved or
+ * declined (jobs/), by the request's ID, which its own page shows.
  */
-export const TEMPLATE_LIVE_KINDS = ["team", "settings"] as const
+export const TEMPLATE_LIVE_KINDS = ["team", "settings", "job-requests"] as const
 
 /** Every kind of change there is: the template's, then this app's (./app.ts). */
 export const LIVE_KINDS = [...TEMPLATE_LIVE_KINDS, ...APP_LIVE_KINDS] as const

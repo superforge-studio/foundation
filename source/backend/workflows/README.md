@@ -36,7 +36,9 @@ Then:
    (`queue.ts`), or give it `on: ["submission-made"]` and have the write
    queue that event (below). A route can also start one with
    `await context.var.workflows.start(notifyOwner, input, { id })`, which
-   puts a run on its queue outside any transaction, as a job's route does.
+   puts a run on its queue outside any transaction. A job's workflow is
+   started only by the jobs' own code (`backend/jobs/README.md`,
+   "Approval"), and throws anywhere else.
    Either answers the run's id.
 3. **Name the run after what it's for** when it should happen once
    (`notify-${submission_id}`): queueing or starting a run under an id
@@ -351,6 +353,12 @@ only_people_retry: ({ channel }) => channel === "text"
 
 A run whose input no longer fits its workflow counts as one of them. DBOS's
 own tries of a step aren't a retry, and go on as ever.
+
+**A job's run is run again by `retryRun`** (`backend/jobs/retry.ts`), which
+the route calls for every run: a job that needs a person's approval to start
+needs it again, whoever asks, and is refused 403 `needs-approval` with the
+link that approves it. `workflows.retry` by itself leaves a job's run as it
+is, and answers `a-job`.
 
 **A run's title** is its workflow's `title`, from its input, like "Tell the
 team about ada@example.com", or the workflow's name without one; give a

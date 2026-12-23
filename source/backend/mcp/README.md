@@ -194,6 +194,10 @@ PATCH /api/files/:file_id (files: write)
 So every route a feature adds is a tool already. Changing many rows at
 once goes through a job (`backend/jobs/`): `GET /api/jobs`, then a dry
 run with `POST /api/jobs/:name`, and the run itself once the person says
-so, which the MCP's instructions tell Claude. A feature that wants a
+so, which the MCP's instructions tell Claude. A job that reaches people or
+costs more than the app's limit is refused with a link to the page that
+approves it, and the instructions, and each route that can answer one, tell
+Claude to always give the person that link
+(`backend/jobs/README.md`, "Approval"). A feature that wants a
 tool of its own, with a name and a description Claude reads first, adds
 it in `index.ts`'s `registerTools`, calling its route the same way.

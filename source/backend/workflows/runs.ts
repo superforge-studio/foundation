@@ -193,14 +193,16 @@ export function onlyPeopleRetry(
     workflows: Workflow[]
 ) {
     const workflow = workflows.find((each) => each.name === run.workflow)
-    return workflow?.only_people_retry(readBack(run.input)) ?? false
+    return workflow?.only_people_retry(inputOfRun(run)) ?? false
 }
 
-// A run's input from the JSON it's shown as (`asJson`), or undefined for
-// one that couldn't be shown as JSON
-function readBack(input: string): unknown {
+/**
+ * What a run was started with, from the JSON it's shown as (`asJson`), or
+ * undefined for one that couldn't be shown as JSON.
+ */
+export function inputOfRun(run: Pick<Run, "input">): unknown {
     try {
-        return JSON.parse(input)
+        return JSON.parse(run.input)
     } catch (error) {
         console.warn("A run's input couldn't be read back", { error })
         return undefined

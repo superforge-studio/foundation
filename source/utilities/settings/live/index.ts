@@ -16,9 +16,9 @@ export { type LiveSetting, type LiveSettings, liveSetting } from "./define"
 // schema and its default, so an agent reading the code knows what each is,
 // and the server refuses a value that doesn't fit. The server keeps each
 // value in memory and reads it with `setting(key)` (backend/settings/),
-// which answers the default until one is set. The template lists none of
-// its own, and this app's own are in ./app.ts. backend/settings/README.md
-// has the whole of it.
+// which answers the default until one is set. The template's are below,
+// and this app's own in ./app.ts. backend/settings/README.md has the whole
+// of it.
 //
 // **A setting is live only if changing it, and changing it back, is
 // safe**, and the server reads it at the moment it uses it: a model a
@@ -38,13 +38,30 @@ export const live_setting_key = z
     .regex(/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/)
     .max(80)
 
-/** The template's own: none, since nothing Foundation does fits one. */
-const TEMPLATE_LIVE_SETTINGS = {} satisfies LiveSettings
+/** The template's own. */
+export const TEMPLATE_LIVE_SETTINGS = {
+    // Read as each job starts (backend/jobs/approval.ts). A person's alone
+    // to change, since it's what holds a connected app or an API token back
+    job_approval_limit: {
+        name: "Approval limit for jobs",
+        description:
+            "A job expected to cost more than this waits until someone approves it. One that reaches people always waits, whatever it costs.",
+        schema: z.number().min(0),
+        default: 5,
+        unit: "dollars",
+        people_only: true
+    }
+} satisfies LiveSettings
 
-/** Every live setting there is: the template's, then this app's (./app.ts). */
+/**
+ * Every live setting there is: the template's, then this app's (./app.ts).
+ * The template's go in again after them, so an app that lists one under the
+ * same key never takes its place, and its `people_only` with it.
+ */
 export const LIVE_SETTINGS = {
     ...TEMPLATE_LIVE_SETTINGS,
-    ...APP_LIVE_SETTINGS
+    ...APP_LIVE_SETTINGS,
+    ...TEMPLATE_LIVE_SETTINGS
 } satisfies LiveSettings
 
 export type LiveSettingKey = keyof typeof LIVE_SETTINGS & string

@@ -234,6 +234,11 @@ item can navigate or run a mutation. It answers `groups` and `searches`
   they've let in (`connections.tsx`) and their API tokens (`api-tokens.tsx`).
   The admin asks once on each device to turn notifications on, when the
   app's settings say to (`notifications-prompt.tsx`).
+- **A job to approve**, `/admin/approve/<id>`
+  (`routes/admin/approve.$request_id.tsx`, `approve.tsx`): what one job
+  someone asked for would do, worked out as the page opens, with Approve and
+  Decline (`backend/jobs/README.md`, "Approval"). It's in no menu: the link
+  whoever asked was given opens it.
 
 ## Settings
 
@@ -245,12 +250,12 @@ is a white box in the list, like a row open in any other. In a narrow
 window or on a phone, the list is the screen, each part with how it stands
 under its name, then the part is, with the way back (`Panes`' `slim`).
 
-| Group         | The template's parts                                                                 |
-| ------------- | ------------------------------------------------------------------------------------ |
-| People        | **Team** (`team`): who logs in and what each role can do (`settings/team.tsx`)       |
-| Your business | None: this app's own go here unless they say                                         |
-| This app      | **Preferences** (`preferences`): the live settings (`settings/live.tsx`)             |
-| Add pages     | **Build a new page** (`build`): the prompts that build one (`overview/building.tsx`) |
+| Group         | The template's parts                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| People        | **Team** (`team`): who logs in and what each role can do (`settings/team.tsx`)                                   |
+| Your business | None: this app's own go here unless they say                                                                     |
+| This app      | **Preferences** (`preferences`): the live settings, the approval limit for jobs among them (`settings/live.tsx`) |
+| Add pages     | **Build a new page** (`build`): the prompts that build one (`overview/building.tsx`)                             |
 
 - **A role sees only the parts whose area it may read**, and a group with
   none left isn't drawn. With one part to read, there's no list: it's the

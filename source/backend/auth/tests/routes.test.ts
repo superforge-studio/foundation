@@ -13,6 +13,7 @@ import type { Database } from "@/database"
 import { sessions, users } from "@/database/schema"
 import { fromNow } from "@/database/time"
 import { DAY } from "@/utilities/primitives/durations"
+import { ownPath } from "@/utilities/schemas/auth"
 import { api_failure } from "@/utilities/schemas/failures"
 import { loggedIn } from "../logged-in"
 import { sha256 } from "../tokens"
@@ -142,6 +143,81 @@ test("the email's link opens this app's /login, and the answer names the address
         const { email, with_link, development } = await response.json()
         expect(email).toBe(EMAIL)
         expect(with_link).toBe(true)
+        expect(development?.link?.split("#")[0]).toBe("http://localhost/login")
+    }
+})
+
+// What someone opening a job's approval page, logged out, is sent back to
+const APPROVAL = "/admin/approve/4f1c9d3e-2b7a-4c55-9d0e-8a1b2c3d4e5f"
+
+test("asked for on a page of the admin, a login lands there, by the email's link and by the code", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {})
+    const { client } = await teamApi()
+    const start = async () => {
+        const response = await client.api.auth.start.$post({
+            json: { email: EMAIL, to: APPROVAL }
+        })
+        if (response.status !== 200) {
+            throw new Error("The login didn't start")
+        }
+        const { development } = await response.json()
+        return {
+            code: development?.code ?? "",
+            link: new URL(development?.link ?? "")
+        }
+    }
+
+    // The link: /login, with the page, which /login follows as `ownPath`
+    // reads it, once its token has logged them in
+    const by_link = await start()
+    expect(by_link.link.origin).toBe("http://localhost")
+    expect(by_link.link.pathname).toBe("/login")
+    expect(ownPath(by_link.link.searchParams.get("to"))).toBe(APPROVAL)
+    const opened = await client.api.auth.verify.$post({
+        json: { token: by_link.link.hash.slice(1) }
+    })
+    expect(opened.status).toBe(200)
+
+    // The code: typed on the page itself, which is where it leaves them
+    const by_code = await start()
+    const typed = await client.api.auth.verify.$post({
+        json: { email: EMAIL, code: by_code.code }
+    })
+    expect(typed.status).toBe(200)
+})
+
+test.each([
+    "https://elsewhere.example",
+    "//elsewhere.example",
+    "/\\elsewhere.example",
+    "/\t/elsewhere.example",
+    "/admin/../..//elsewhere.example",
+    "javascript:alert(1)",
+    "admin",
+    ""
+])("a login email never sends anyone to another site: %j", async (to) => {
+    const infra = standInInfra()
+    const startLogin = vi.spyOn(infra, "startLogin")
+    const { client } = await teamApi({ infra })
+    const response = await client.api.auth.start.$post({
+        json: { email: EMAIL, to }
+    })
+    expect(response.status).toBe(400)
+    const { error } = api_failure.parse(await response.json())
+    expect(error.issues?.map((issue) => issue.path)).toEqual(["to"])
+    expect(startLogin).not.toHaveBeenCalled()
+    // And /login itself follows nothing of the kind, whoever wrote the link
+    expect(ownPath(to)).toBeNull()
+})
+
+test("a page too long for a link in an email is left out, and the login still works", async () => {
+    const { client } = await teamApi()
+    const response = await client.api.auth.start.$post({
+        json: { email: EMAIL, to: `/admin?find=${"&".repeat(800)}` }
+    })
+    expect(response.status).toBe(200)
+    if (response.status === 200) {
+        const { development } = await response.json()
         expect(development?.link?.split("#")[0]).toBe("http://localhost/login")
     }
 })

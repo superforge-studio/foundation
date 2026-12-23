@@ -20,8 +20,9 @@ every few seconds to keep up.
   kinds there are, the template's (`TEMPLATE_LIVE_KINDS`) and then this
   app's own (`APP_LIVE_KINDS`, `app.ts`).
 - **`listener.ts`**: `LiveListener`, one connection per process that
-  `LISTEN`s, made when the first browser's stream opens and kept from
-  then on, which hands each change to every stream. `appLive()` is the
+  `LISTEN`s, made as the server starts, for the live settings
+  (`backend/settings/`), and kept from then on, which hands each change to
+  every stream. `appLive()` is the
   server's, on `context.var.live`, and `stopLive()` ends every stream as
   the process stops.
 - **`routes.ts`**: `GET /api/live`, the stream a browser keeps open, as
@@ -74,11 +75,13 @@ await database.transaction(async (transaction) => {
 - **A workflow's step** announces as a route does, with the database the
   step writes with, once its write has landed.
 
-The template announces two kinds: `team`, as someone on the team logs in
-(`auth/login.ts`), since Settings' Team shows when each person last did,
-and `settings`, as a live setting changes, by its key, which every server
+The template announces three kinds: `team`, as someone on the team logs in
+(`auth/login.ts`), since Settings' Team shows when each person last did;
+`settings`, as a live setting changes, by its key, which every server
 process reads its values again on (`backend/settings/`) as well as
-Settings' Preferences.
+Settings' Preferences; and `job-requests`, as a job that needs a person's
+approval is asked for, approved or declined, by the request's ID
+(`backend/jobs/`), for the page that approves it.
 
 ## Adding a kind
 

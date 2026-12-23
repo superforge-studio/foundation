@@ -25,6 +25,22 @@ import { appOrigin, visitorBrowser, visitorIp } from "./visitor"
 // to the business's own people (`forTheTeam`)
 const UNAVAILABLE = "Login isn't working right now. Try again soon."
 
+// The longest link Infra takes to put in an email
+const LONGEST_LINK = 2048
+
+// Where a login email's link lands: this app's /login, and from there `to`,
+// the page they were opening, a path of this app's own (`own_path`), which
+// /login checks again. One too long for a link, once it's escaped, is left
+// out, so logging in still works, and lands on the admin
+function loginPage(context: Context, to: string | undefined) {
+    const page = `${appOrigin(context)}/login`
+    if (to === undefined) {
+        return page
+    }
+    const back = `${page}?${new URLSearchParams({ to })}`
+    return back.length > LONGEST_LINK ? page : back
+}
+
 /**
  * Logging in, under /api/auth, with no password: Infra emails a six-digit
  * code and a link, and says whose email the code or the link is when the
@@ -58,14 +74,15 @@ export const authRoutes = new Hono<ApiEnvironment>()
     )
 
     // Emails the code, and a link to this app's /login when this is one of
-    // the project's domains. In a dev server, which emails nothing, the
+    // the project's domains, which lands on the page they were opening
+    // (`to`), as the code typed there does. In a dev server, which emails nothing, the
     // answer holds the code and the link for the page to show. Anyone not
     // on the team, whom nothing else lets in either, is refused before
     // Infra is asked, so nothing is emailed to them. Each start is counted
     // first, per network, so no one can walk a list of addresses to learn
     // who's on the team (429 `too-many`).
     .post("/auth/start", validated("json", login_start), async (context) => {
-        const { email } = context.req.valid("json")
+        const { email, to } = context.req.valid("json")
         about(context, { email })
         const counted = await countAttempt(context.var.database, {
             bucket: "login-start",
@@ -97,7 +114,7 @@ export const authRoutes = new Hono<ApiEnvironment>()
             channel: "email",
             address: email,
             ip: visitorIp(context),
-            link_to: `${appOrigin(context)}/login`
+            link_to: loginPage(context, to)
         })
         if (started.ok) {
             const { test, address, with_link, expires_at } = started.data

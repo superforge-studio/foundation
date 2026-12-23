@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
-import type { Workflows } from "../../define"
+import { refuseJob, type Workflows } from "../../define"
+import { knownWorkflows } from "../../engine"
 import { newestFirst, type Run, type RunWithSteps } from "../../runs"
 
 /**
@@ -18,6 +19,7 @@ export function recordedWorkflows() {
 
     const workflows: Workflows = {
         async start(workflow, input, options = {}) {
+            refuseJob(workflow, options)
             const id = options.id ?? randomUUID()
             started.push({ workflow: workflow.name, input, id })
             if (!runs.has(id)) {
@@ -53,10 +55,15 @@ export function recordedWorkflows() {
             return runs.get(id) ?? null
         },
 
-        async retry(id) {
+        async retry(id, { from_jobs } = {}) {
             const run = runs.get(id)
+            const a_job = knownWorkflows().some(
+                (workflow) => workflow.job && workflow.name === run?.workflow
+            )
             if (run === undefined) {
                 return { ok: false, error: "not-found" }
+            } else if (a_job && from_jobs !== true) {
+                return { ok: false, error: "a-job" }
             } else if (run.status !== "failed" && run.status !== "canceled") {
                 return { ok: false, error: "not-stopped" }
             } else {

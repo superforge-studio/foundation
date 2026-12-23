@@ -78,7 +78,9 @@ export const UNSEEDED: Record<string, string> = {
     "internal.push_keys":
         "The pair that signs notifications, made by the server the first time it needs it (backend/push/keys.ts): a seeded one would be the same in every checkout",
     setting_changes:
-        "Each change to a live setting (backend/settings/): the template lists none, and a made-up change would name a setting a copy may not have",
+        "Each change to a live setting (backend/settings/): a made-up one would have a checkout run on something other than the defaults, like another approval limit for jobs",
+    job_requests:
+        "Jobs waiting for a person's approval (backend/jobs/), made only by asking for one that needs it: the template has no such job, and a made-up request would name one a copy may not have",
     "internal.push_subscriptions":
         "A real browser's, made as someone turns notifications on in it (backend/push/): a made-up one would have a dev server send to a push service that doesn't know it",
     ...APP_UNSEEDED

@@ -57,6 +57,13 @@
             "when": 1797553647119,
             "tag": "0007_robot-visits",
             "breakpoints": true
+        },
+        {
+            "idx": 8,
+            "version": "7",
+            "when": 1798007442826,
+            "tag": "0008_job-requests",
+            "breakpoints": true
         }
     ]
 }

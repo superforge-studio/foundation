@@ -156,13 +156,9 @@ export function setting<Key extends LiveSettingKey>(
 /**
  * Reads the live settings as the server starts, and follows their changes
  * (source/node.ts, and a dev server as it first loads source/server.ts).
- * An app that lists none holds no connection for them.
  */
 export async function followSettings() {
     const values = appLiveValues()
-    if (Object.keys(values.definitions).length === 0) {
-        return
-    }
     try {
         await values.follow(appDatabase(), appLive())
     } catch (error) {

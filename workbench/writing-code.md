@@ -185,7 +185,8 @@ matters:
     app's own over them in `app.ts`.
     Its `live/` lists the live settings, which the app reads while it
     runs and the owner or Claude changes at once, with no deploy: a model's
-    name, a voice agent's configuration. Never a secret, which stays a
+    name, a voice agent's configuration, and the template's own, the most a
+    job may cost before a person approves it, which only a person changes. Never a secret, which stays a
     Railway variable (`source/backend/settings/README.md`).
   - **`logs/`**, how the server writes its logs, and the secrets it keeps
     out of them, this app's own in `app.ts`
