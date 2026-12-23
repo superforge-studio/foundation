@@ -1,5 +1,5 @@
 {
-    "id": "3212c080-9bc3-4887-a13f-6fcf19b0034f",
+    "id": "518bfc67-9016-4d65-be5e-9295f385ecda",
     "prevId": "6b256187-5a7c-457d-9471-122cc4e1a3fb",
     "version": "7",
     "dialect": "postgresql",
@@ -979,10 +979,6 @@
                 "job_requests_asked_with_check": {
                     "name": "job_requests_asked_with_check",
                     "value": "\"asked_with\" in ('session', 'agent', 'token')"
-                },
-                "job_requests_decided_check": {
-                    "name": "job_requests_decided_check",
-                    "value": "(\"job_requests\".\"state\" = 'waiting') = (\"job_requests\".\"decided_at\" is null) and (\"job_requests\".\"state\" = 'approved') = (\"job_requests\".\"run_id\" is not null)"
                 }
             },
             "isRLSEnabled": false

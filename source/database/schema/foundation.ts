@@ -510,11 +510,6 @@ export const job_requests = pgTable(
             table.asked_with,
             JOB_ASKED_WITH
         ),
-        // One that's waiting has no decision, and only an approved one a run
-        check(
-            "job_requests_decided_check",
-            sql`(${table.state} = 'waiting') = (${table.decided_at} is null) and (${table.state} = 'approved') = (${table.run_id} is not null)`
-        ),
         // The ones waiting, newest first, and the same one asked for again
         index("job_requests_state_asked_at_index").on(
             table.state,

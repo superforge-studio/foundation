@@ -13,8 +13,7 @@ CREATE TABLE "job_requests" (
 	"decided_at" timestamp (3) with time zone,
 	"run_id" text,
 	CONSTRAINT "job_requests_state_check" CHECK ("state" in ('waiting', 'approved', 'declined')),
-	CONSTRAINT "job_requests_asked_with_check" CHECK ("asked_with" in ('session', 'agent', 'token')),
-	CONSTRAINT "job_requests_decided_check" CHECK (("job_requests"."state" = 'waiting') = ("job_requests"."decided_at" is null) and ("job_requests"."state" = 'approved') = ("job_requests"."run_id" is not null))
+	CONSTRAINT "job_requests_asked_with_check" CHECK ("asked_with" in ('session', 'agent', 'token'))
 );
 --> statement-breakpoint
 ALTER TABLE "job_requests" ADD CONSTRAINT "job_requests_asked_by_users_id_fk" FOREIGN KEY ("asked_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
