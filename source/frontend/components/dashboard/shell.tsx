@@ -657,7 +657,7 @@ export function CannotSee({
             <ScreenHeader
                 level={level}
                 title={`Your role can't see ${name}`}
-                description="What each role on the team sees is set in the app's code. Ask the owner if you need this."
+                description="If you need it, ask the owner to change what your role can see."
             />
             <Link
                 data-track="not-permitted-role"
