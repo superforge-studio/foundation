@@ -344,6 +344,29 @@ describe("a failed query", () => {
         }
     })
 
+    test("says none of a code its statement is about, whoever quotes it", () => {
+        const error = refused(
+            'select "id" from "visits" where "code" = $1',
+            ["482913"],
+            { message: 'no such visit: "482913"', code: "42601" }
+        )
+        expect(explained(error).message).not.toContain("482913")
+    })
+
+    test("says none of a link in a message put in place of its own", () => {
+        const error = refused('select "id" from "texts"', [], {
+            message: "it broke",
+            code: "42601"
+        })
+        error.message = "Not saved: https://meet.example.com/k3y"
+        for (const said of [
+            explained(error).message,
+            logLine("error", [error])
+        ]) {
+            expect(said).not.toContain("k3y")
+        }
+    })
+
     test("is explained on a trace, with Postgres's words first", () => {
         const { name, message } = explained(taken)
         expect(name).toBe(taken.name)

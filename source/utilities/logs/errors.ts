@@ -293,16 +293,19 @@ export function saidTo(
     text: string,
     work = lineWork()
 ) {
+    const kept = scrubbedTo(most, text, work)
     if (!isFailedQuery(error) && !isPostgresError(error)) {
-        return scrubbedTo(most, text, work)
+        return kept
     }
     const message = messageOf(error)
-    const own = isFailedQuery(error) && text.endsWith(message) ? message : ""
-    const before = text.slice(0, text.length - own.length)
-    const words = withoutLinks(scrubbedTo(most, before, work))
-    return own === "" || words.length >= most
-        ? words
-        : `${words}${scrubbedTo(most - words.length, own, work)}`
+    const own = message.startsWith(FAILED_QUERY) && text.endsWith(message)
+    const before = own ? text.slice(0, -message.length) : text
+    // Its message starts at the first of these past the ones before it,
+    // which a value can have in it too
+    const parts = kept.split(FAILED_QUERY)
+    const start = before.split(FAILED_QUERY).length
+    const words = withoutLinks(parts.slice(0, start).join(FAILED_QUERY))
+    return [words, ...parts.slice(start)].join(FAILED_QUERY)
 }
 
 /** Postgres's code for an error of its own. */
