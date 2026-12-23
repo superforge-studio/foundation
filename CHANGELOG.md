@@ -8,7 +8,7 @@ notes are a file of their own, `.superforge/releases/<version>.md`.
 `workbench/updating.md` says how a release is written and how a copy takes
 one: it reads only the releases after the copy's, each from its own file.
 
-- [1.47.0](.superforge/releases/1.47.0.md) (2026-12-22): Your account, API tokens and the page a role can't see say what someone can do there, with no file of the code named, and a test (`tests/plain-words.test.ts`) keeps file names off every screen of the admin, a copy's own too. A minor.
+- [1.47.0](.superforge/releases/1.47.0.md) (2026-12-22): Your account, API tokens and Connected apps say what someone can do there, with no file of the code named, and a test (`tests/plain-words.test.ts`) keeps file names off every screen of the admin, a copy's own too. A minor.
 - [1.46.0](.superforge/releases/1.46.0.md) (2026-12-22): Settings opens one part at a time, each at an address of its own (`/admin/settings?part=team`), from a slim list in groups on a computer and a list then the part on a phone, and the palette finds each; Live settings is now Preferences and Build your dashboard is Build a new page; someone taken off the team can be brought back with a prompt; and what each role can do reads well on a phone. A minor; look at the copy's own parts of Settings.
 - [1.45.2](.superforge/releases/1.45.2.md) (2026-12-22): the test that lists failed runs in a large table no longer fails when DBOS asks a queue for work at the same moment, and takes its 60,000 runs out however it ends, so the prune test after it doesn't fail too. A patch: a test alone.
 - [1.45.1](.superforge/releases/1.45.1.md) (2026-12-22): a field named with nothing but brackets, `[][][]…`, no longer slows the server as its log line is written. A patch, best taken with 1.45.0.
