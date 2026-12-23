@@ -5,15 +5,16 @@ import {
 } from "../auth/logged-in"
 import { WORKFLOWS } from "../workflows/index"
 import { inputOfRun, onlyPeopleRetry } from "../workflows/runs"
-import { weigh } from "./approval"
+import { weighAgain } from "./again"
 import { askApproval, type HeldJob, waitingFor } from "./ask"
 import { JOBS } from "./index"
 import type { JobVariables } from "./start"
 
 // Running a stopped run again (README.md, "Approval"): any run, a job's
 // among them, which needs what starting that job does, a role that may
-// change `jobs`, and a person's approval when the job needs it, since it
-// goes on reaching people, or spending, from where it stopped.
+// change `jobs`, and a person's approval unless the job does nothing that
+// ever needs one (./again.ts), since it goes on reaching people, or
+// spending, from where it stopped.
 
 /** Why a run didn't run again. */
 export type RunNotRetried =
@@ -73,7 +74,7 @@ export async function retryRun(
         // One whose input no longer fits its job can't say what it would do,
         // so it waits too, and its page says why it can't run
         const { why } = prepared.ok
-            ? await weigh(variables, prepared.data, {
+            ? await weighAgain(variables, prepared.data, {
                   job: job.name,
                   run_id: run.id
               })

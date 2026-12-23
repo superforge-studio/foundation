@@ -497,9 +497,15 @@ export const job_requests = pgTable(
         // what came of it as whoever asked first may
         also_asked_by: uuid().array().notNull().default(sql`'{}'::uuid[]`),
         asked_at: timestamp().notNull().defaultNow(),
-        // Who approved or declined it, and when
+        // Who approved or declined it, and when: for one approved, as they
+        // pressed Approve, just before the numbers were worked out for the
+        // last time
         decided_by: uuid().references(() => users.id, { onDelete: "set null" }),
         decided_at: timestamp(),
+        // The numbers they approved, as the page showed them, which its run
+        // keeps to (`approved_dry_run` in backend/jobs/approved.ts): null
+        // until it's approved, and for one approved before they were kept
+        approved_dry_run: jsonb(),
         // The run approving it started, or started again
         run_id: text()
     },

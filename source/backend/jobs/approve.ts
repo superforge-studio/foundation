@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm"
+import type { z } from "zod"
 import type { Database } from "@/database"
 import { job_requests } from "@/database/schema"
-import { now } from "@/database/time"
 import { announce } from "../live/announce"
 import type { Workflows } from "../workflows/define"
 import { queueWorkflow } from "../workflows/queue"
+import { type approved_dry_run, databaseNow, runOfRequest } from "./approved"
 import { JOBS } from "./index"
 import { findRequest, type JobRequest } from "./read"
 import { reviewRequest } from "./review"
@@ -45,6 +46,9 @@ export async function approveRequest(
             error: { reason: "already-decided", state: request.state }
         }
     }
+    // Taken first, so anything that comes in from here on is after the yes,
+    // whether or not the numbers below caught it
+    const pressed_at = await databaseNow(database)
     const review = await reviewRequest(variables, request)
     if (!review.ready) {
         return {
@@ -54,6 +58,7 @@ export async function approveRequest(
     } else if (review.seen !== seen) {
         return { ok: false, error: { reason: "numbers-changed" } }
     }
+    const { plan, outside } = review
 
     const approved = await database.transaction(
         async (transaction): AsyncOperationResult<string, NotApproved> => {
@@ -84,7 +89,11 @@ export async function approveRequest(
                 .set({
                     state: "approved",
                     decided_by: user.id,
-                    decided_at: now,
+                    decided_at: pressed_at,
+                    approved_dry_run: {
+                        plan,
+                        outside
+                    } satisfies z.infer<typeof approved_dry_run>,
                     run_id: started.data
                 })
                 .where(eq(job_requests.id, id))
@@ -107,8 +116,10 @@ export async function approveRequest(
 
 // Queues the run in the approval's own transaction, so neither lands
 // without the other, or runs the stopped one again, which DBOS does on a
-// connection of its own, while the request's row is held. A new run is
-// named for its request, which DBOS never runs twice.
+// connection of its own, while the request's row is held, which a run that
+// gets going before the approval is saved waits for (`approvalOf`,
+// ./approved.ts). A new run is named for its request, which DBOS never runs
+// twice.
 async function startAsked(
     transaction: Database,
     workflows: Workflows,
@@ -135,7 +146,7 @@ async function startAsked(
                 transaction,
                 job.workflow,
                 prepared.data.input,
-                { id: `job-request-${request.id}`, from_jobs: true }
+                { id: runOfRequest(request.id), from_jobs: true }
             )
         }
     }

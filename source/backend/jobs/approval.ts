@@ -1,11 +1,23 @@
+import { createHash } from "node:crypto"
+import { z } from "zod"
 import { dollars } from "@/utilities/primitives/dollars"
 import { LIVE_SETTINGS } from "@/utilities/settings/live"
 import type { ApiEnvironment } from "../context"
-import type { JobOutside, PreparedJob } from "./define"
+import type { JobOutside, JobPlan, PreparedJob } from "./define"
 
 // Which starts of a job need a person's approval (README.md, "Approval"):
 // one that reaches people, whatever it costs, one expected to cost more
-// than the app's limit, and one that doesn't say, or can't.
+// than the app's limit, and one that doesn't say, or can't. Which stopped
+// runs do, to run again, is ./again.ts's.
+
+/**
+ * What a job says it does outside the app, checked as it's answered: a cost
+ * that isn't a number, or is less than nothing, is no answer
+ */
+export const outside_answer = z.object({
+    reaches_people: z.boolean(),
+    cost: z.union([z.number().min(0), z.literal("unknown")])
+}) satisfies z.ZodType<JobOutside>
 
 /**
  * Why this start of a job needs a person's approval, in words that follow
@@ -77,4 +89,22 @@ export async function weigh(
             why: "it couldn't work out whether it reaches people or what it costs"
         }
     }
+}
+
+/**
+ * A dry run's own name, the same for the same numbers and words, and
+ * another as soon as any of them differs: what a person approves is what
+ * runs only while it's the same.
+ */
+export function dryRunName(
+    { summary, changes }: JobPlan,
+    outside: JobOutside | null
+) {
+    const numbers = [
+        summary,
+        changes,
+        outside?.reaches_people ?? null,
+        outside?.cost ?? null
+    ]
+    return createHash("sha256").update(JSON.stringify(numbers)).digest("hex")
 }

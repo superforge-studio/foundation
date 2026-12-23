@@ -192,7 +192,7 @@ function Waiting({ request }: { request: JobRequestShown }) {
             )}
             <DryRun
                 review={review.data}
-                again={request.retry_of !== null}
+                stopped={request.retry_of !== null}
                 busy={review.isFetching}
             />
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -214,14 +214,15 @@ function Waiting({ request }: { request: JobRequestShown }) {
 // What it would do, in the job's own words, then its numbers
 function DryRun({
     review,
-    again,
+    stopped,
     busy
 }: {
     review: Extract<JobReviewShown, { ready: true }>
-    again: boolean
+    /** Whether it runs a stopped run again, rather than starting one */
+    stopped: boolean
     busy: boolean
 }) {
-    const { plan, outside } = review
+    const { plan, outside, carries_on } = review
     return (
         <Card
             className={cn(
@@ -230,18 +231,16 @@ function DryRun({
             )}
         >
             <div aria-busy={busy || undefined} className="flex flex-col">
-                <div className="flex flex-col gap-2 px-4 py-4 sm:px-5">
-                    <p className="max-w-prose text-pretty leading-relaxed">
-                        {plan.summary}
+                {stopped && (
+                    <p className="max-w-prose text-pretty px-4 pt-4 text-sm leading-relaxed sm:px-5">
+                        {carries_on
+                            ? "This one stopped part way. Approving it carries on from there, with what it had already picked. The numbers here are for starting it over now, so what it does may be different."
+                            : "This one stopped before it did anything, so approving it starts it from the beginning."}
                     </p>
-                    {again && (
-                        <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                            It stopped part way before. Approving runs it again
-                            from where it stopped, so some of this may be done
-                            already.
-                        </p>
-                    )}
-                </div>
+                )}
+                <p className="max-w-prose text-pretty px-4 py-4 leading-relaxed sm:px-5">
+                    {plan.summary}
+                </p>
                 <dl className="flex flex-col divide-y border-t">
                     <Fact name="How many it changes">
                         {plan.changes.toLocaleString("en-US")}
@@ -309,7 +308,9 @@ function Decided({ request }: { request: JobRequestShown }) {
             <p role="status" className="font-medium">
                 {state === "declined"
                     ? "Declined. It never started."
-                    : `Approved. ${RUN_WORDS[run?.status ?? "gone"]}`}
+                    : run?.stopped_at_check
+                      ? CHANGED_FIRST
+                      : `Approved. ${RUN_WORDS[run?.status ?? "gone"]}`}
             </p>
             <p className="pt-1 text-muted-foreground text-sm">
                 By {who}
@@ -333,6 +334,11 @@ const RUN_WORDS: Record<
     canceled: "It started, then was stopped.",
     gone: "It ran."
 }
+
+// In place of that, for one that found something else to do by the time it
+// started than what was approved (backend/jobs/check.ts)
+const CHANGED_FIRST =
+    "Approved, but what it would do changed before it started, so it stopped without doing anything. Ask for it again to approve what it would do now."
 
 // What has to happen before one that waits starts, for whoever's looking
 function whenItStarts(may_approve: boolean) {

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util"
+import { DBOS } from "@dbos-inc/dbos-sdk"
 import { z } from "zod"
 import type { Database } from "@/database"
 import {
@@ -5,6 +7,9 @@ import {
     type Workflow,
     type WorkflowContext
 } from "../workflows/define"
+import { outside_answer } from "./approval"
+import { approvalOf, type JobApproval } from "./approved"
+import { checkBeforeStarting } from "./check"
 
 // A job: a change to the app's data that someone on the team, or Claude
 // acting as one of them, starts on purpose, like cleaning up old rows or
@@ -22,13 +27,6 @@ export type JobPlan = {
     /** How many rows, or things, it would change */
     changes: number
 }
-
-// What a job says it does outside the app, checked as it's answered: a cost
-// that isn't a number, or is less than nothing, is no answer
-const outside_answer = z.object({
-    reaches_people: z.boolean(),
-    cost: z.union([z.number().min(0), z.literal("unknown")])
-})
 
 /**
  * What starting a job with some input would do outside the app, which
@@ -50,6 +48,17 @@ export type JobOutside = {
 
 /** What most jobs do outside the app: reach no one, and spend nothing. */
 export const NOTHING_OUTSIDE: JobOutside = { reaches_people: false, cost: 0 }
+
+/** What a job's body runs with: a workflow's, and what was approved. */
+export type JobContext = WorkflowContext & {
+    /**
+     * What a person approved this run for, and when, the last time if it's
+     * been run again, or null when nobody has, since it needed no approval.
+     * Ask it inside the step that picks what the run acts on, and pick
+     * nothing they didn't see (README.md, "Keeping to what was approved")
+     */
+    approval: () => Promise<JobApproval | null>
+}
 
 /** A job, as the routes and the workflows' list see it */
 export type Job = {
@@ -82,6 +91,12 @@ export type PreparedJob = {
      * that doesn't say. Throws when what the job says isn't an answer
      */
     outside(database: Database): Promise<JobOutside | null>
+    /**
+     * Whether what it says it would do outside the app comes from its input
+     * alone, without a look in the database, so it holds however long ago a
+     * run started and whatever that run has picked since
+     */
+    outsideIsFixed(): Promise<boolean>
 }
 
 /**
@@ -89,12 +104,20 @@ export type PreparedJob = {
  * reading only, says with `outside` whether it reaches people and what it
  * costs, and makes the change with `run`, a workflow's body: in batches,
  * each a step, every one safe to run again
- * (backend/workflows/README.md, "Steps"). A feature defines its own in its
+ * (backend/workflows/README.md, "Steps"). Each run first checks that it
+ * would still do what was approved (./check.ts), and `run` can ask what
+ * that was, with `context.approval()`. A feature defines its own in its
  * `jobs.ts`, and lists them in index.ts's JOBS.
  */
 export function defineJob<Input, Output>(definition: {
     name: string
     description: string
+    /**
+     * What it takes. A run reads its input again as it starts, so a schema
+     * that turns it into something it wouldn't take itself is refused, in
+     * the dry run already: take it as it comes, and change it in `plan`,
+     * `outside` and `run`
+     */
     input: z.ZodType<Input>
     plan: (database: Database, input: Input) => Promise<JobPlan>
     /**
@@ -107,18 +130,36 @@ export function defineJob<Input, Output>(definition: {
         input: Input
     ) => JobOutside | Promise<JobOutside>
     title?: (input: Input) => string
-    run: (input: Input, context: WorkflowContext) => Promise<Output>
+    run: (input: Input, context: JobContext) => Promise<Output>
 }): Job {
     const { name, description, input, plan, title, run } = definition
     // Typecheck requires it, and one that got past typecheck without it is
     // read as not saying, never as reaching no one
     const outside: typeof definition.outside | undefined = definition.outside
+    const ready = (data: Input): PreparedJob => ({
+        input: data,
+        plan: (database) => plan(database, data),
+        outside: async (database) =>
+            outside === undefined
+                ? null
+                : outside_answer.parse(await outside(database, data)),
+        outsideIsFixed: async () =>
+            outside !== undefined &&
+            (await withoutLooking((database) => outside(database, data)))
+    })
     const workflow = defineWorkflow({
         name: `job-${name}`,
         input,
         title,
         job: true,
-        run
+        run: async (data, context) => {
+            await checkBeforeStarting(ready(data), context)
+            const run_id = DBOS.workflowID
+            return await run(data, {
+                ...context,
+                approval: () => approvalOf(context.database, run_id)
+            })
+        }
     })
     return {
         name,
@@ -135,22 +176,62 @@ export function defineJob<Input, Output>(definition: {
             const parsed = input.safeParse(given)
             if (!parsed.success) {
                 return { ok: false, error: parsed.error.issues }
-            } else {
-                return {
-                    ok: true,
-                    data: {
-                        input: parsed.data,
-                        plan: (database) => plan(database, parsed.data),
-                        outside: async (database) =>
-                            outside === undefined
-                                ? null
-                                : outside_answer.parse(
-                                      await outside(database, parsed.data)
-                                  )
-                    }
-                }
             }
+            const changed = changedByReading(input, parsed.data)
+            return changed === null
+                ? { ok: true, data: ready(parsed.data) }
+                : { ok: false, error: changed }
         }
+    }
+}
+
+// What's wrong with a job's input once its schema has read it, or null when
+// the schema reads it as the same again, as the run does. One that doesn't
+// would start a run that refuses its own input, or, where the schema turns
+// cents into dollars, say, one with another amount than the dry run's
+function changedByReading<Input>(
+    schema: z.ZodType<Input>,
+    read: Input
+): z.core.$ZodIssue[] | null {
+    const again = schema.safeParse(read)
+    if (again.success && isDeepStrictEqual(again.data, read)) {
+        return null
+    }
+    const places = again.success ? [[]] : again.error.issues.map(pathOf)
+    return places.map((path) => ({
+        code: "custom",
+        path,
+        input: read,
+        message:
+            "This job can't start with this until its code is fixed: its `input` schema turns it into something the schema doesn't read back as the same, and a run reads its input again. Take it as it comes, and change it in `plan`, `outside` and `run`."
+    }))
+}
+
+function pathOf({ path }: z.core.$ZodIssue) {
+    return path
+}
+
+// Whether `answer` can be worked out without the database, by handing it
+// one that can't be touched. One that throws for any other reason hasn't
+// answered, so it can't
+async function withoutLooking(
+    answer: (database: Database) => unknown
+): Promise<boolean> {
+    let looked = false
+    const nothing = () => {
+        looked = true
+        throw new Error("The job looked in the database")
+    }
+    // Asserted, since nothing is ever read from it: whatever is, throws
+    const untouchable = new Proxy(
+        {},
+        { get: nothing, has: nothing }
+    ) as Database
+    try {
+        await answer(untouchable)
+        return !looked
+    } catch {
+        return false
     }
 }
 

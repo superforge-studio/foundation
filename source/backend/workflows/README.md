@@ -191,6 +191,8 @@ it again. So:
   attempts in all (`STEP` in `define.ts`), about 21 minutes before the run
   fails. An insert keyed by the run's id, an upsert, or a send with an
   idempotency key; never "add one".
+- **A step that trying again can't help throws `StopRun`** (`define.ts`),
+  which fails the run at once, with its message as why.
 - **Between steps, the body only steers on what steps returned.** Read the
   clock, a random number or the database inside a step, never beside one:
   a run that starts again replays the body, and has to take the same path.

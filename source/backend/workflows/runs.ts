@@ -218,9 +218,13 @@ export function runWithStepsOf(
     return {
         ...runOf(status, workflows),
         output: asJson(status.output),
-        steps: steps.map(stepOf)
+        steps: steps.filter(({ name }) => !name.startsWith(PATCH)).map(stepOf)
     }
 }
+
+// What DBOS calls the mark `DBOS.patch()` leaves among a run's steps, which
+// says which version of its workflow started it and isn't work it did
+const PATCH = "DBOS.patch-"
 
 /**
  * `run` as its own page is sent it: its first `FIRST_STEPS` steps, its
