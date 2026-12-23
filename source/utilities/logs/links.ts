@@ -9,16 +9,18 @@
 const SLASH = String.raw`(?:\\{0,8}\/|\\{1,8}u002f)`
 const BARE_SITE = String.raw`\b(?:[\w-]{1,63}\.){1,8}[a-z]{2,24}(?::\d{1,5})?`
 const LINKS = new RegExp(
-    String.raw`(https?:${SLASH}{2}[^\s/?#"'<>\\]{1,255}|${BARE_SITE})(?:${SLASH}|[?#])[^\s"<>]*`,
+    String.raw`(https?:${SLASH}{2}[^\s/?#"'<>\\]{1,255}|${BARE_SITE})(?:${SLASH}|[?#]|\\{1,8}u00(?:3f|23))[^\s"<>]*`,
     "gi"
 )
 
 // One written in an address's encoding, once or several times over, as it is
-// inside another address or a posted form, which ends where its field does
+// inside another address or a posted form. It ends where its field does, or
+// at a space, which is a `+` there, or encoded too
 const ENCODED = "%(?:25){0,3}"
-const ENCODED_SITE = String.raw`(?:(?!${ENCODED}(?:2f|3f|23))[\w.~%-]){1,255}`
+const ENCODED_SLASH = `(?:${ENCODED}5c){0,8}${ENCODED}2f`
+const ENCODED_SITE = String.raw`(?:(?!${ENCODED}(?:2f|3f|23|5c))[\w.~%-]){1,255}`
 const ENCODED_LINKS = new RegExp(
-    String.raw`(https?(?::|${ENCODED}3a)(?:${ENCODED}2f){2}${ENCODED_SITE}|${BARE_SITE})${ENCODED}(?:2f|3f|23)[^\s"<>&]*`,
+    String.raw`(https?(?::|${ENCODED}3a)(?:${ENCODED_SLASH}){2}${ENCODED_SITE}|${BARE_SITE})(?:${ENCODED_SLASH}|${ENCODED}(?:3f|23))(?:(?!${ENCODED}(?:20|0a|0d))[^\s"<>&+])*`,
     "gi"
 )
 

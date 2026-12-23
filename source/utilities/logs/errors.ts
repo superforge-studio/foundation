@@ -88,10 +88,11 @@ const READ = new RegExp(
 )
 const ANSWERED = new RegExp(` returning ${COLUMNS} ?$`)
 
-// A write that names each column it's sent a value for, where another query
-// can be in the brackets instead
+// A write that names each column it's sent a value for: what's in the
+// brackets starts with a name, and another one or the end after it, where
+// another query's words have a space
 const NAMES_COLUMNS =
-    /^(?:Failed query: )?(?:insert into [\w".]+ \((?!(?:select|values|with|table) |\()|update |delete from )/i
+    /^(?:Failed query: )?(?:insert into [\w".]+ \( ?[\w"]+ ?[,)]|update |delete from )/i
 
 // What puts one query's rows with another's, whose values are then for the
 // columns the first one reads
@@ -207,9 +208,12 @@ const POSTGRES_FIELDS = [
     "constraint"
 ]
 
-// The two of them that quote the row, and how one starts that quotes all of
-// it, with columns the statement never named, whichever they are
+// The two of them that quote the row, how much of one is read, a little
+// less than a line keeps of a text (./plain.ts), and how one starts that
+// quotes all of it, with columns the statement never named, whichever they
+// are
 const QUOTING_FIELDS = ["detail", "where"]
+const QUOTED_AT_MOST = 1900
 const WHOLE_ROW = "Failing row contains"
 
 export function isPostgresError(error: Error) {
@@ -248,7 +252,9 @@ function quotedRow(said: string, secret: boolean) {
     // which can be a link's start
     return secret || said.startsWith(WHOLE_ROW) || mayHoldSecrets(columns)
         ? SECRET
-        : withoutLinks(said.replace(/\.\.\.[^\s"]+/g, "..."))
+        : withoutLinks(
+              scrubbedTo(QUOTED_AT_MOST, said).replace(/\.\.\.[^\s"]+/g, "...")
+          )
 }
 
 /** Postgres's own words for a failed query. */
@@ -257,7 +263,7 @@ export function saidByPostgres(error: FailedQuery) {
     return said instanceof Error
         ? postgresWords(
               messageOf(said),
-              "code" in said ? String(said.code) : "",
+              codeOf(said),
               mayHoldSecrets(error.query)
           )
         : "The query failed"
@@ -269,23 +275,50 @@ export function saidByPostgres(error: FailedQuery) {
  */
 export function saidBy(error: Error) {
     return isPostgresError(error) && !isFailedQuery(error)
-        ? postgresWords(
-              messageOf(error),
-              String(Reflect.get(error, "code")),
-              true
-          )
+        ? postgresWords(messageOf(error), codeOf(error), true)
         : messageOf(error)
 }
 
 /**
- * Postgres's words, `message`, with each link cut to its site. For data it
- * couldn't read (its codes from 22000), they quote the value, so where that
- * may be a `secret`, they're said without what's quoted.
+ * The first `most` characters of `text`, what `error` says, as `scrubbedTo`
+ * keeps them. Postgres quotes what it was being given to save, whole, so
+ * its words have each link cut to its site, once they're no longer than
+ * what's kept.
+ */
+export function saidTo(
+    most: number,
+    error: Error,
+    text: string,
+    work = lineWork()
+) {
+    const kept = scrubbedTo(most, text, work)
+    return isFailedQuery(error) || isPostgresError(error)
+        ? withoutLinks(kept)
+        : kept
+}
+
+/** Postgres's code for an error of its own. */
+export function codeOf(error: Error) {
+    return "code" in error ? String(error.code) : ""
+}
+
+/**
+ * Whether Postgres quotes a value in its words by the code it gives: for
+ * data it couldn't read, from 22000, but for bytes that aren't text, where
+ * what's quoted is the name of an encoding.
+ */
+export function quotesAValue(code: string) {
+    return code.startsWith("22") && code !== "22021"
+}
+
+/**
+ * Postgres's words, `message`, without what they quote, where that's a
+ * value that may be a `secret`.
  */
 export function postgresWords(message: string, code: string, secret: boolean) {
     const quoted = message.indexOf('"')
-    if (!secret || !code.startsWith("22") || quoted === -1) {
-        return withoutLinks(message)
+    if (!secret || !quotesAValue(code) || quoted === -1) {
+        return message
     }
     const closed = message.lastIndexOf('"')
     const after = closed === quoted ? "" : message.slice(closed + 1)
@@ -328,8 +361,6 @@ const NAME_AT_MOST = 200
  */
 export function stackOf(error: Error, work = lineWork()) {
     const lines = afterMessage(error)
-        .slice(-STACK_AT_MOST)
-        .split("\n")
         .filter(isFrame)
         .slice(0, 10)
         .map((line) => line.trim())
@@ -337,18 +368,17 @@ export function stackOf(error: Error, work = lineWork()) {
     return spend(work, "read", lines.length) ? scrub(lines) : UNREAD
 }
 
-// A stack from the end of its error's message, which can be of any length.
-// One whose message was changed since is read from its last line that isn't
-// a place in the code
+// A stack from the end of its error's message, which can be of any length,
+// and from its last line that isn't a place in the code, since a message
+// changed after the stack was first read isn't the one the stack has
 function afterMessage(error: Error) {
     const stack = textOf(() => error.stack)
     const message = messageOf(error)
     const said = stack.slice(0, NAME_AT_MOST + message.length).indexOf(message)
-    if (said !== -1) {
-        return stack.slice(said + message.length)
-    }
-    const lines = stack.slice(-STACK_AT_MOST).trimEnd().split("\n")
-    return lines.slice(lines.map(isFrame).lastIndexOf(false) + 1).join("\n")
+    const after = said === -1 ? stack : stack.slice(said + message.length)
+    const lines = after.slice(-STACK_AT_MOST).trimEnd().split("\n")
+    const places = lines.map((line) => /^\s{1,20}at /.test(line))
+    return lines.slice(places.lastIndexOf(false) + 1)
 }
 
 function isFrame(line: string) {
@@ -381,8 +411,9 @@ export function explained(error: unknown): Error {
 
 function explainedError(error: Error) {
     const kept = new Error(
-        scrubbedTo(
+        saidTo(
             EXPLAINED,
+            error,
             isFailedQuery(error)
                 ? `${saidByPostgres(error)}\n${messageOf(error)}`
                 : saidBy(error)

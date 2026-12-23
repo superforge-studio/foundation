@@ -2,6 +2,7 @@ import { type Attributes, trace } from "@opentelemetry/api"
 import type { ReadableSpan } from "@opentelemetry/sdk-trace"
 import { mayHoldSecrets, postgresWords, scrubbedTo } from "./errors.ts"
 import { type LogLevel, logLine, read } from "./line.ts"
+import { withoutLinks } from "./links.ts"
 import { isSecretName, SECRET } from "./names.ts"
 import { EACH, spanWork, spend, UNREAD, type Work } from "./work.ts"
 
@@ -99,11 +100,7 @@ export function scrubSpan(span: ReadableSpan) {
 function scrubDetails(span: ReadableSpan) {
     const work = spanWork()
     if (span.status.message !== undefined) {
-        span.status.message = scrubbedTo(
-            ATTRIBUTE,
-            statusOf(span, span.status.message),
-            work
-        )
+        span.status.message = statusOf(span, span.status.message, work)
     }
     scrubAttributes(span.attributes, work)
     for (const event of span.events) {
@@ -116,17 +113,18 @@ function scrubDetails(span: ReadableSpan) {
 
 // What a span says went wrong. A query's says it in Postgres's words, whose
 // code is only in the exception beside them (`… occurred (code: 22P02)`)
-function statusOf(span: ReadableSpan, message: string) {
+function statusOf(span: ReadableSpan, message: string, work: Work) {
     const statement = span.attributes["db.query.text"]
     if (typeof statement !== "string") {
-        return message
+        return scrubbedTo(ATTRIBUTE, message, work)
     }
     const [, code = ""] =
         span.events
             .map(({ attributes }) => attributes?.["exception.message"])
             .map((said) => /\(code: (\w{5})\)/.exec(String(said)))
             .find((found) => found !== null) ?? []
-    return postgresWords(message, code, mayHoldSecrets(statement))
+    const said = postgresWords(message, code, mayHoldSecrets(statement))
+    return withoutLinks(scrubbedTo(ATTRIBUTE, said, work))
 }
 
 function scrubAttributes(attributes: Attributes, work: Work) {

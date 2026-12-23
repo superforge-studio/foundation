@@ -136,6 +136,29 @@ test("a line costs what's kept of it, not what was sent", () => {
         })
         expect(taken).toBeLessThan(1000)
     }
+    // Postgres quotes a value it refused, whole
+    const quoted = many("a-").repeat(50)
+    const refused = Object.assign(new Error(`invalid: "${quoted}"`), {
+        severity: "ERROR",
+        routine: "string_to_uuid",
+        code: "42601",
+        detail: `Token "${quoted}" is invalid.`,
+        where: quoted
+    })
+    const failed = Object.assign(new Error("Failed query: "), {
+        query: 'select "id" from "texts" where "id" = $1',
+        params: [quoted],
+        cause: refused
+    })
+    for (const thrown of [refused, failed]) {
+        expect(
+            milliseconds(() => logLine("error", ["It failed", thrown]))
+        ).toBeLessThan(1000)
+        expect(milliseconds(() => logLine("error", [thrown]))).toBeLessThan(
+            1000
+        )
+        expect(milliseconds(() => explained(thrown))).toBeLessThan(1000)
+    }
     const error = new Error(many(" ").repeat(10))
     expect(milliseconds(() => explained(error))).toBeLessThan(1000)
     expect(explained(error).message.length).toBeLessThan(10_000)

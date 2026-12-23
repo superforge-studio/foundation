@@ -36,7 +36,24 @@ test.each([
         "to=https%253A%252F%252Fapp.example%253A3000%252Flogin%2523k3y now",
         "to=https%253A%252F%252Fapp.example%253A3000%2F[link] now"
     ],
-    ["join meet.google.com%2Fabc-defg-hij", "join meet.google.com%2F[link]"]
+    ["join meet.google.com%2Fabc-defg-hij", "join meet.google.com%2F[link]"],
+    // Up to where it ends, and not the words after it
+    [
+        "Body=See+https%3A%2F%2Fapp.example%2Fk3y+and+call+Ada+at+555-123-4567",
+        "Body=See+https%3A%2F%2Fapp.example%2F[link]+and+call+Ada+at+555-123-4567"
+    ],
+    [
+        "See%20https%3A%2F%2Fapp.example%2Fk3y%0AThanks%2C%20Ada",
+        "See%20https%3A%2F%2Fapp.example%2F[link]%0AThanks%2C%20Ada"
+    ],
+    [
+        "https%3A%5C%2F%5C%2Fapp.example%5C%2Fk3y",
+        "https%3A%5C%2F%5C%2Fapp.example%2F[link]"
+    ],
+    [
+        String.raw`{"url":"https:\/\/app.example\u003Fk3y"}`,
+        String.raw`{"url":"https:\/\/app.example/[link]"}`
+    ]
 ])("cuts the links of %s", (text, without) => {
     expect(withoutLinks(text)).toBe(without)
 })
@@ -57,7 +74,8 @@ test("reads a long text of almost-links at once", () => {
         "a.com\\",
         "https%3A%2F%2F",
         "%2541",
-        "%25"
+        "%25",
+        "%5C"
     ]) {
         const text = part.repeat(20_000)
         const started = performance.now()

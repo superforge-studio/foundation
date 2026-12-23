@@ -261,9 +261,10 @@ function holdsToken(run: string) {
     )
 }
 
-// The words, the numbers and the dates that a run, or a file, is named with
+// The words, the numbers and the dates that a run, or a file, is named
+// with, like `KitchenQuote2024`, `DSC04021` or `20261222T143055Z`
 const WORDS =
-    /(?<![A-Za-z0-9])(?:[A-Za-z][a-z]{2,}|[A-Z]{3,}|\d+)(?![A-Za-z0-9])|[_-]/g
+    /(?<![A-Za-z0-9])(?:(?:[A-Za-z][a-z]{2,}(?:[A-Z][a-z]{2,}){0,8}|[A-Z]{3,})\d{0,5}|\d+(?:T\d+Z?)?)(?![A-Za-z0-9])|[_-]/g
 
 // Whether what's beside an ID is a token: what's left without its words is
 // as long as the shortest there is, and has a digit or looks drawn at random

@@ -215,9 +215,15 @@ describe("a failed query", () => {
             ["plain-one", `Tomorrow\n${at}\nThanks\n${at}`],
             { message: "it broke", code: "23514" }
         )
-        const changed = new Error(`Tomorrow\n${at}\nThanks`)
-        changed.message = "It didn't send"
-        for (const thrown of [error, changed]) {
+        // Ones whose message changed once Node had put the first in the
+        // stack, which it does as it's first read
+        const changed = ["It didn't send", "Tomorrow"].map((message) => {
+            const thrown = new Error(`Tomorrow\n${at}\nThanks`)
+            expect(thrown.stack).toContain("k3y")
+            thrown.message = message
+            return thrown
+        })
+        for (const thrown of [error, ...changed]) {
             const line = JSON.parse(logLine("error", ["It failed", thrown]))
             expect(line.error.stack).toMatch(/^at .*failed-query\.test/)
             expect(JSON.stringify(line)).not.toContain("k3y")
@@ -239,6 +245,25 @@ describe("a failed query", () => {
             expect(text).toContain("invalid input syntax for type uuid")
             expect(text).not.toContain("plain-one")
         }
+        // Its other fields quote it too
+        const unread = refused("", [], {
+            message: "invalid input syntax for type json",
+            code: "22P02",
+            detail: 'Token "plain-one" is invalid.'
+        }).cause
+        Object.assign(unread ?? {}, { where: "JSON data, line 1: plain-one" })
+        const said = logLine("error", ["It failed", { error: unread }])
+        expect(said).toContain("invalid input syntax for type json")
+        expect(said).not.toContain("plain-one")
+
+        // And what it quotes that isn't one stays
+        const bytes = refused("", [], {
+            message: 'invalid byte sequence for encoding "UTF8": 0x00',
+            code: "22021"
+        }).cause
+        expect(explained(bytes).message).toBe(
+            'invalid byte sequence for encoding "UTF8": 0x00'
+        )
         const missing = refused("", [], {
             message: 'relation "texts" does not exist',
             code: "42P01"
@@ -306,6 +331,10 @@ describe("a statement", () => {
         'insert into "feeds" select "id", $1 from "users" returning "id", "feed_token"',
         'insert into "feeds" (select "id", $1 from "users") returning "id", "feed_token"',
         'INSERT INTO "feeds" (VALUES ($1)) returning "feed_token"',
+        'insert into "feeds" (\n    select "id", $1 from "users"\n) returning "id", "feed_token"',
+        'insert into "feeds" (values($1)) returning "feed_token"',
+        'insert into "feeds" ( select($1) ) returning "feed_token"',
+        'insert into "feeds" (/* one */ select $1) returning "feed_token"',
         // Another query's values, in the columns the first one reads
         'select "feed_token" from "feeds" UNION ALL select $1',
         'select "feed_token" from "feeds" intersect select $1::text',
@@ -330,6 +359,7 @@ describe("a statement", () => {
         'select distinct "feed_token" from "feeds" where "name" = $1',
         'select "id", "feed_token"\nfrom "feeds"\nwhere "name" = $1',
         'insert into "feeds" ("name") values ($1) returning "id", "feed_token"',
+        'insert into "feeds" (\n    "id",\n    "name"\n) values ($1, $2) returning "feed_token"',
         'update "feeds" set "name" = $1 returning "id", "feed_token"',
         'delete from "feeds" where "name" = $1 returning "feed_token"',
         'insert into "texts" ("id", "body", "via_token", "has_password") values (default, $1, $2, default)'
