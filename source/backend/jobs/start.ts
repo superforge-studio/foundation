@@ -32,7 +32,8 @@ export type JobVariables = Asker &
  * it reaches people, costs more than the app's limit, or can't say
  * (./approval.ts). Whoever asks, a person in a browser too. `origin` is
  * where the app was reached (`requestOrigin`, ../infra/), which the link
- * goes back to. A route answers what didn't start with `notStarted`.
+ * goes back to. A route answers what didn't start with `notStarted`, and
+ * says who may call it by its own area: this doesn't check.
  */
 export async function startJob(
     variables: JobVariables,

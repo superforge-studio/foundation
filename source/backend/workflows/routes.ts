@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono"
 import { z } from "zod"
-import { permitted } from "../auth/logged-in"
+import { permitted, refuseNotPermitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
 import { failure, needsApproval, validated } from "../failures"
@@ -55,8 +55,9 @@ const steps_query = z.object({
  * The workflows' runs, under /api/workflows, for whoever's role may
  * (`permitted("workflows")`): reading them, and retrying one, which
  * writes, from a screen of the app's own, a script or Claude, unless the
- * run is one only a person may (`only_people_retry`), or a job's that needs
- * a person's approval (backend/jobs/retry.ts). They're read
+ * run is one only a person may (`only_people_retry`), or a job's, which
+ * needs a role that may start jobs, and a person's approval when the job
+ * does (backend/jobs/retry.ts). They're read
  * through `context.var.workflows`, so through DBOS's own functions, never
  * its tables (engine.ts).
  */
@@ -132,7 +133,7 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .post(
         "/workflows/runs/:id/retry",
         described(
-            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
+            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run needs a role that may start jobs: 403 not-permitted. One that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
         ),
         permitted("workflows"),
         validated("param", run_path),
@@ -150,9 +151,13 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
 
 /**
  * Answers a run that didn't run again (`retryRun`, backend/jobs/retry.ts):
- * a job's that needs a person's approval with the link that approves it.
+ * a job's that needs a person's approval with the link that approves it,
+ * and one whoever's asking may not start as starting it would be.
  */
 export function notRetried(context: Context, error: RunNotRetried) {
+    if ("refused" in error) {
+        return refuseNotPermitted(context, error.refused)
+    }
     switch (error.reason) {
         case "needs-approval":
             return needsApproval(context, error.held)

@@ -1,3 +1,8 @@
+import {
+    type NotPermitted,
+    type PermissionVariables,
+    whyNotPermitted
+} from "../auth/logged-in"
 import { WORKFLOWS } from "../workflows/index"
 import { inputOfRun, onlyPeopleRetry } from "../workflows/runs"
 import { weigh } from "./approval"
@@ -6,8 +11,9 @@ import { JOBS } from "./index"
 import type { JobVariables } from "./start"
 
 // Running a stopped run again (README.md, "Approval"): any run, a job's
-// among them, which needs a person's approval again as starting it would,
-// since it goes on reaching people, or spending, from where it stopped.
+// among them, which needs what starting that job does, a role that may
+// change `jobs`, and a person's approval when the job needs it, since it
+// goes on reaching people, or spending, from where it stopped.
 
 /** Why a run didn't run again. */
 export type RunNotRetried =
@@ -18,14 +24,23 @@ export type RunNotRetried =
     | { reason: "browser-only" }
     // A job's, saved for a person to approve, with its link
     | { reason: "needs-approval"; held: HeldJob }
+    // A job's, and whoever's asking may not start jobs: their role, or the
+    // token they sent, doesn't let them. Nothing ran or was saved. It has no
+    // `reason` of its own, so a caller that reads one, and counts whatever
+    // it doesn't know as skipped, doesn't typecheck until it handles this
+    | { refused: NotPermitted }
 
 /**
  * Runs the stopped run at `id` again, from the step it stopped at, as
  * whoever's asking, or saves it for a person to approve, when it's a job's
  * that needs it (`startJob`, ./start.ts, has when, and what `origin` is).
+ * A job's runs again only for someone who could start it at
+ * `POST /api/jobs/:name`, whichever route calls this and whatever area
+ * that's in. A route answers what didn't run with `notRetried`
+ * (../workflows/routes.ts).
  */
 export async function retryRun(
-    variables: JobVariables,
+    variables: JobVariables & PermissionVariables,
     { id, origin }: { id: string; origin: string }
 ): AsyncOperationResult<null, RunNotRetried> {
     const { workflows, database, logged_in_with, user } = variables
@@ -42,6 +57,12 @@ export async function retryRun(
         return { ok: false, error: { reason: "browser-only" } }
     }
     if (job !== undefined) {
+        // Before anything is saved, so nobody who may not start a job
+        // leaves a request for one either
+        const refused = whyNotPermitted(variables, "jobs", "write")
+        if (refused !== null) {
+            return { ok: false, error: { refused } }
+        }
         if (run.status !== "failed" && run.status !== "canceled") {
             return { ok: false, error: { reason: "not-stopped" } }
         }

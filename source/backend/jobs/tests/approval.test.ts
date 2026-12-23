@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
+import type { Access } from "@/backend/auth/access"
 import { ACCESS } from "@/backend/auth/app"
 import { mcpWith } from "@/backend/mcp"
 import { testApi } from "@/backend/tests/support/api"
@@ -18,6 +19,7 @@ import {
     approve,
     asClaude,
     failedRun,
+    fromAnotherArea,
     heldBy,
     listJobs,
     owner,
@@ -44,6 +46,13 @@ afterEach(() => {
 })
 
 type Setup = Awaited<ReturnType<typeof testApi>>
+
+// A member who may start and approve jobs, as the template ships, whatever
+// this app's own roles give them (auth/app.ts)
+const MEMBERS_START = {
+    team: [],
+    roles: { ...ACCESS.roles, member: { jobs: "write" } }
+} satisfies Access
 
 // Every run of a job there is, started, retried or queued: none, while
 // what was asked waits
@@ -322,7 +331,7 @@ describe("a job that needs approval", () => {
     })
 
     test("asked for again while it waits is the same request, whoever asks and however it's put", async () => {
-        const setup = await testApi()
+        const setup = await testApi({ access: MEMBERS_START })
         const { token, claude, browser } = await owner(setup)
         const grace = await logInAs(setup, "grace@example.com", "member")
         sampleJobs()
@@ -620,7 +629,7 @@ describe("approving", () => {
     })
 
     test("starts exactly what was asked, once, however many press it at once", async () => {
-        const setup = await testApi()
+        const setup = await testApi({ access: MEMBERS_START })
         const { browser, request_id, id } = await waiting(setup)
         const grace = await logInAs(setup, "grace@example.com", "member")
         const seen = await seenOn(setup, browser, request_id)
@@ -834,7 +843,8 @@ describe("who may", () => {
     })
 
     test("whoever asked reads what came of it, and nobody without permission reads others'", async () => {
-        // Members may retry runs here, and may not see the jobs
+        // Members may not see the jobs here, and may use a page of the app's
+        // own, in another area, that starts one
         const setup = await testApi({
             access: {
                 team: [],
@@ -846,15 +856,8 @@ describe("who may", () => {
         const olu = await logInAs(setup, "olu@example.com", "member")
         const graces = await apiToken(setup, grace.cookie)
         const { mail_letters } = sampleJobs()
-        failedRun(setup, {
-            id: "failed-letters",
-            workflow: mail_letters.workflow.name,
-            input: { batch: "October" }
-        })
-        const retry = "/api/workflows/runs/failed-letters/retry"
-        const { request_id } = await heldBy(
-            await send(setup, graces, "POST", retry)
-        )
+        const mail = fromAnotherArea(setup, mail_letters, { batch: "October" })
+        const { request_id } = await heldBy(await mail(graces))
         const path = `/api/jobs/requests/${request_id}`
         const read = async (as: Record<string, string>) =>
             (await send(setup, as, "GET", path)).status
@@ -872,18 +875,24 @@ describe("who may", () => {
             ).status
         ).toBe(403)
         // Until they ask for the same themselves
-        await heldBy(await send(setup, { cookie: olu.cookie }, "POST", retry))
+        await heldBy(await mail({ cookie: olu.cookie }))
         expect(await read({ cookie: olu.cookie })).toBe(200)
 
         const seen = await seenOn(setup, browser, request_id)
         await approve(setup, browser, request_id, seen)
+        const run_id = `job-request-${request_id}`
+        failedRun(setup, {
+            id: run_id,
+            workflow: mail_letters.workflow.name,
+            input: { batch: "October" }
+        })
         expect(
             await (await send(setup, graces, "GET", path)).json()
         ).toMatchObject({
             request: {
                 state: "approved",
                 decided_by: { name: "Ada Example" },
-                run: { id: "failed-letters", status: "queued" }
+                run: { id: run_id, status: "failed" }
             }
         })
         expect(await read(token)).toBe(200)
