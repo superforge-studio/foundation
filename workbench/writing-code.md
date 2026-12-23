@@ -1185,12 +1185,18 @@ an address with a key in it inside another package's error, or a card
 number a customer types into a message. On the server, every line and every
 span loses what has a secret's name or a secret's shape as it's written
 (`[secret]`), and a failed query is logged with its values unless its
-statement names a table or a column that keeps secrets. It can't tell a
-secret with neither. **An app's own go in `source/utilities/logs/app.ts`**
-the day they're added: the parameter of a link that opens someone's own
-page, a column, the path of a private feed. A pattern there runs on what
-anyone sends, so nothing in it repeats without a bound: `\s{0,8}`, never
-`\s*`, inside a lookbehind or before something that may not come.
+statement names a table that keeps secrets, or writes or looks by a column
+that does. A column that says whether starts with `has_`, `is_` or `via_`,
+so `via_token` isn't taken for a token. It can't tell a secret with neither
+name nor shape: a link someone wrote in a message can let in whoever has
+it, so a failed query's values have each link cut to its site, and what
+sends a message logs its words with `withoutLinks()`
+(`source/utilities/logs/links.ts`), which does the same. **An app's own go
+in `source/utilities/logs/app.ts`** the day they're added: the parameter of
+a link that opens someone's own page, a column, the path of a private feed.
+A pattern there runs on what anyone sends, so nothing in it repeats without
+a bound: `\s{0,8}`, never `\s*`, inside a lookbehind or before something
+that may not come.
 
 **Log what failed, was refused, was tried again or was skipped, in full,
 and what worked in a line**, with IDs. Long values are cut, at 2,000
@@ -1211,6 +1217,9 @@ A lot is logged already:
 - **Every try of a workflow's step that throws, and the run once it gives
   up**, with the run's input (`backend/workflows/define.ts`).
 - **Every webhook turned away**, with its payload (`backend/webhooks/`).
+- **An error that nothing handled**, thrown or a promise's (`The server
+  crashed`), and then the server exits 1, so Railway starts it again
+  (`source/utilities/logs/crash.ts`).
 
 **Name a field as every other line does**, so one person or one run is
 followed through all of them by searching its value:

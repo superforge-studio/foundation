@@ -1,15 +1,20 @@
 import { besideOf } from "./beside.ts"
 import {
+    codeOf,
     isFailedQuery,
     isPostgresError,
     mayHoldSecrets,
-    messageOf,
+    maySendSecrets,
     nameOf,
     postgresFields,
+    quotesAValue,
+    saidBy,
     saidByPostgres,
+    saidTo,
     scrubbedTo,
     stackOf
 } from "./errors.ts"
+import { withoutLinks } from "./links.ts"
 import {
     isSecretName,
     isSecretParameter,
@@ -304,26 +309,51 @@ function copiedError(error: Error, reading: Reading): unknown {
         const said = error.cause
         return {
             name: nameOf(error),
-            message: cut(saidByPostgres(error), work),
+            message: saidTo(TEXT_AT_MOST, error, saidByPostgres(error), work),
             ...(said instanceof Error
                 ? copiedFields(fieldsOf(postgresFields(said, secret)), reading)
                 : {}),
             query: error.query.slice(0, TEXT_AT_MOST),
-            params: secret ? SECRET : copied(error.params, reading),
+            params: maySendSecrets(error.query)
+                ? SECRET
+                : withoutLinksIn(copied(error.params, reading)),
             stack: stackOf(error, work)
         }
     }
-    const message = cut(messageOf(error), work)
+    const message = saidTo(TEXT_AT_MOST, error, saidBy(error), work)
     const carried = isPostgresError(error)
-        ? postgresFields(error, false)
+        ? postgresFields(error, quotesAValue(codeOf(error)))
         : error
     return {
         ...copiedFields(fieldsOf(carried), reading),
         name: nameOf(error),
         message,
         stack: stackOf(error, work),
+        // Which says nothing itself, for a connection tried at each address
+        ...(error instanceof AggregateError
+            ? { errors: copied(error.errors, reading) }
+            : {}),
         ...(error.cause === undefined
             ? {}
             : { cause: copied(error.cause, reading) })
+    }
+}
+
+// What a failed query was sent, once it's plain, with each link in it cut to
+// its site: a message being saved is one of its values
+function withoutLinksIn(value: unknown): unknown {
+    if (typeof value === "string") {
+        return withoutLinks(value)
+    } else if (Array.isArray(value)) {
+        return value.map(withoutLinksIn)
+    } else if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(
+            Object.entries(value).map(([name, held]) => [
+                withoutLinks(name),
+                withoutLinksIn(held)
+            ])
+        )
+    } else {
+        return value
     }
 }
