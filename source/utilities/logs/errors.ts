@@ -293,15 +293,16 @@ export function saidTo(
     text: string,
     work = lineWork()
 ) {
-    const kept = scrubbedTo(most, text, work)
     if (!isFailedQuery(error) && !isPostgresError(error)) {
-        return kept
+        return scrubbedTo(most, text, work)
     }
-    const own = text.endsWith(messageOf(error))
-        ? kept.lastIndexOf(FAILED_QUERY)
-        : -1
-    const words = own === -1 ? kept.length : own
-    return `${withoutLinks(kept.slice(0, words))}${kept.slice(words)}`
+    const message = messageOf(error)
+    const own = isFailedQuery(error) && text.endsWith(message) ? message : ""
+    const before = text.slice(0, text.length - own.length)
+    const words = withoutLinks(scrubbedTo(most, before, work))
+    return own === "" || words.length >= most
+        ? words
+        : `${words}${scrubbedTo(most - words.length, own, work)}`
 }
 
 /** Postgres's code for an error of its own. */

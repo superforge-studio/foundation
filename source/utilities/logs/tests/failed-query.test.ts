@@ -322,6 +322,28 @@ describe("a failed query", () => {
         }
     })
 
+    test("says none of a link after words like its own", () => {
+        const quoted = "Failed query: https://meet.example.com/k3y"
+        for (const length of [0, 9000]) {
+            const error = refused(
+                'select "id" from "texts" where "body" = $1',
+                [quoted],
+                {
+                    message: `no operand in tsquery: "${" ".repeat(length)}${quoted}"`,
+                    code: "42601"
+                }
+            )
+            for (const said of [
+                explained(error).message,
+                logLine("error", ["It failed", { error }]),
+                logLine("error", ["It failed", { error: error.cause }]),
+                logLine("error", [error.cause])
+            ]) {
+                expect(said).not.toContain("k3y")
+            }
+        }
+    })
+
     test("is explained on a trace, with Postgres's words first", () => {
         const { name, message } = explained(taken)
         expect(name).toBe(taken.name)
