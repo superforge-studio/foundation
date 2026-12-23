@@ -190,11 +190,7 @@ function Waiting({ request }: { request: JobRequestShown }) {
                     {failure.message}
                 </p>
             )}
-            <DryRun
-                review={review.data}
-                stopped={request.retry_of !== null}
-                busy={review.isFetching}
-            />
+            <DryRun review={review.data} busy={review.isFetching} />
             <div className="flex flex-col gap-3 sm:flex-row">
                 <Button
                     data-track="job-approval-approve"
@@ -211,18 +207,11 @@ function Waiting({ request }: { request: JobRequestShown }) {
     )
 }
 
+type ReadyReview = Extract<JobReviewShown, { ready: true }>
+
 // What it would do, in the job's own words, then its numbers
-function DryRun({
-    review,
-    stopped,
-    busy
-}: {
-    review: Extract<JobReviewShown, { ready: true }>
-    /** Whether it runs a stopped run again, rather than starting one */
-    stopped: boolean
-    busy: boolean
-}) {
-    const { plan, outside, carries_on } = review
+function DryRun({ review, busy }: { review: ReadyReview; busy: boolean }) {
+    const { plan, outside, stopped } = review
     return (
         <Card
             className={cn(
@@ -231,11 +220,9 @@ function DryRun({
             )}
         >
             <div aria-busy={busy || undefined} className="flex flex-col">
-                {stopped && (
+                {stopped !== null && (
                     <p className="max-w-prose text-pretty px-4 pt-4 text-sm leading-relaxed sm:px-5">
-                        {carries_on
-                            ? "This one stopped part way. Approving it carries on from there, with what it had already picked. The numbers here are for starting it over now, so what it does may be different."
-                            : "This one stopped before it did anything, so approving it starts it from the beginning."}
+                        {STOPPED_WORDS[stopped]}
                     </p>
                 )}
                 <p className="max-w-prose text-pretty px-4 py-4 leading-relaxed sm:px-5">
@@ -265,6 +252,18 @@ function DryRun({
             </div>
         </Card>
     )
+}
+
+// What approving a stopped run does, by how far it had got
+// (backend/jobs/again.ts). Only one that stopped at its check is sure to
+// have done nothing
+const STOPPED_WORDS: Record<NonNullable<ReadyReview["stopped"]>, string> = {
+    "nothing-done":
+        "The last time this ran, it stopped before it did anything, so approving it starts it from the beginning.",
+    "nothing-finished":
+        "This one stopped before it had saved anything to carry on from, so approving it starts its work from the beginning. It may already have done some of that work before it stopped.",
+    "part-way":
+        "This one stopped part way. Approving it carries on from there, with whatever it had already picked or done. The numbers here are for starting it over now, so what it does may be different."
 }
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
@@ -309,7 +308,7 @@ function Decided({ request }: { request: JobRequestShown }) {
                 {state === "declined"
                     ? "Declined. It never started."
                     : run?.stopped_at_check
-                      ? CHANGED_FIRST
+                      ? DID_NOTHING[run.stopped_at_check]
                       : `Approved. ${RUN_WORDS[run?.status ?? "gone"]}`}
             </p>
             <p className="pt-1 text-muted-foreground text-sm">
@@ -335,10 +334,18 @@ const RUN_WORDS: Record<
     gone: "It ran."
 }
 
-// In place of that, for one that found something else to do by the time it
-// started than what was approved (backend/jobs/check.ts)
-const CHANGED_FIRST =
-    "Approved, but what it would do changed before it started, so it stopped without doing anything. Ask for it again to approve what it would do now."
+// In place of that, for one that stopped before it did anything, by why
+// (backend/jobs/again.ts, `stoppedAtCheck`): it says what it would do changed
+// only when it did
+const DID_NOTHING: Record<
+    NonNullable<NonNullable<JobRequestShown["run"]>["stopped_at_check"]>,
+    string
+> = {
+    changed:
+        "Approved, but what it would do changed before it started, so it stopped without doing anything. Ask for it again to approve what it would do now.",
+    "not-checked":
+        "Approved, but it couldn't check that it would still do the same, so it stopped without doing anything. Ask for it again to see what it would do now."
+}
 
 // What has to happen before one that waits starts, for whoever's looking
 function whenItStarts(may_approve: boolean) {

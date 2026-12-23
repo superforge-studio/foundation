@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm"
 import { beforeAll, beforeEach, expect, test, vi } from "vitest"
 import { z } from "zod"
 import { testApi } from "@/backend/tests/support/api"
+import { StopRun } from "@/backend/workflows/define"
 import { dbosWorkflows, stopWorkflows } from "@/backend/workflows/engine"
 import { workflowsProcess } from "@/backend/workflows/process"
 import type { Database } from "@/database"
@@ -139,7 +140,7 @@ async function pageOf(setup: Setup, browser: As, request_id: string) {
                 ready: z.literal(true),
                 plan: z.object({ changes: z.number() }),
                 why: z.string().nullable(),
-                carries_on: z.boolean().optional(),
+                stopped: z.string().nullable(),
                 seen: z.string()
             })
         })
@@ -199,18 +200,126 @@ test(
             `/api/jobs/requests/${request_id}`
         )
         expect(await answered.json()).toMatchObject({
-            request: { run: { status: "failed", stopped_at_check: true } }
+            request: { run: { status: "failed", stopped_at_check: "changed" } }
         })
 
         // Nothing was done, so the page's numbers are what it would do
         const asked = await heldBy(await again(setup, token, run_id))
         expect(await pageOf(setup, browser, asked.request_id)).toMatchObject({
             plan: { changes: 5 },
-            carries_on: false
+            stopped: "nothing-done"
         })
         expect(await approved(setup, browser, asked.request_id)).toBe(run_id)
         await until(run_id, "succeeded")
         expect(world.mailed).toEqual([[1, 2, 3, 4, 5]])
+    }
+)
+
+test(
+    "one whose check can't be made stops too, and isn't said to have changed",
+    LONG,
+    async () => {
+        const { setup, world, browser, token } = await withLetters()
+        let unreachable = false
+        const job = defineJob({
+            name: "mail-through-a-printer",
+            description: "Mails the letters that are ready.",
+            input: z.object({}),
+            plan: async (from) => {
+                const count = await countReady(from)
+                return { summary: `${count} letters.`, changes: count }
+            },
+            outside: () => {
+                if (unreachable) {
+                    // At once, where a database that's down takes 21 minutes
+                    throw new StopRun("The printer can't be reached")
+                }
+                return { reaches_people: true, cost: 0 }
+            },
+            run: (_input, context) => mailThem(world, context)
+        })
+        listJobs([job])
+        await run([job])
+        await stopWorkflows()
+
+        await ready(1, 2)
+        const { request_id } = await heldBy(await start(setup, token, job.name))
+        const run_id = await approved(setup, browser, request_id)
+        unreachable = true
+        await run([job])
+        const stopped = await until(run_id, "failed")
+        expect(world.mailed).toEqual([])
+        expect(stopped?.error).toBe("The printer can't be reached")
+        const answered = await send(
+            setup,
+            browser,
+            "GET",
+            `/api/jobs/requests/${request_id}`
+        )
+        expect(await answered.json()).toMatchObject({
+            request: {
+                run: { status: "failed", stopped_at_check: "not-checked" }
+            }
+        })
+
+        // It did nothing either way, so it starts from the beginning
+        unreachable = false
+        const asked = await heldBy(await again(setup, token, run_id))
+        expect(await pageOf(setup, browser, asked.request_id)).toMatchObject({
+            plan: { changes: 2 },
+            stopped: "nothing-done"
+        })
+        await approved(setup, browser, asked.request_id)
+        await until(run_id, "succeeded")
+        expect(world.mailed).toEqual([[1, 2]])
+    }
+)
+
+test(
+    "one that stopped in its first step has nothing to carry on with, and isn't said to have done nothing",
+    LONG,
+    async () => {
+        const { setup, browser, token } = await withLetters()
+        const mailed: number[] = []
+        let jammed = true
+        const job = defineJob({
+            name: "mail-in-one-step",
+            description: "Mails the letters that are ready, in one step.",
+            input: z.object({}),
+            plan: async (from) => {
+                const count = await countReady(from)
+                return { summary: `${count} letters.`, changes: count }
+            },
+            outside: () => ({ reaches_people: true, cost: 0 }),
+            run: async (_input, context) =>
+                await context.step("mail", async () => {
+                    for (const id of [1, 2, 3]) {
+                        if (id === 2 && jammed) {
+                            throw new StopRun("The printer jammed")
+                        }
+                        mailed.push(...(await pick(database, { most: 1 })))
+                    }
+                    return null
+                })
+        })
+        listJobs([job])
+        await run([job])
+
+        await ready(1, 2, 3)
+        const { request_id } = await heldBy(await start(setup, token, job.name))
+        const run_id = await approved(setup, browser, request_id)
+        await until(run_id, "failed")
+        expect(mailed).toEqual([1])
+
+        jammed = false
+        const asked = await heldBy(await again(setup, token, run_id))
+        expect(await pageOf(setup, browser, asked.request_id)).toMatchObject({
+            plan: { changes: 2 },
+            stopped: "nothing-finished"
+        })
+        await approved(setup, browser, asked.request_id)
+        await until(run_id, "succeeded")
+        expect(mailed).toEqual([1, 2, 3])
     }
 )
 
@@ -265,7 +374,7 @@ test(
             const page = await pageOf(setup, browser, asked.request_id)
             expect(page).toMatchObject({
                 plan: { changes: 0 },
-                carries_on: true
+                stopped: "part-way"
             })
             expect(page.why).not.toBeNull()
             expect(world.mailed).toEqual([])

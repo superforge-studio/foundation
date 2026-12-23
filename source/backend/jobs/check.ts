@@ -15,6 +15,14 @@ import type { PreparedJob } from "./define"
 export const CHECK_STEP = "check-approval"
 
 /**
+ * How the check begins to say that the numbers changed, which tells it from
+ * a check that couldn't be made (./again.ts). Runs that stopped keep it, so
+ * never reword it.
+ */
+export const CHANGED =
+    "What this would do changed between its approval and its start"
+
+/**
  * Stops a job's run that would no longer do what a person approved, or
  * that nobody approved and now would need it. Made once a run: one that
  * goes on after a restart, or is run again from part way, has made it, and
@@ -58,5 +66,5 @@ async function whyStop(
     return dryRunName(plan, outside) ===
         dryRunName(approval.plan, approval.outside)
         ? null
-        : `What this would do changed between its approval and its start, so it stopped before doing anything. It was approved for: “${approval.plan.summary}” Run it again to approve what it would do now.`
+        : `${CHANGED}, so it stopped before doing anything. It was approved for: “${approval.plan.summary}” Run it again to approve what it would do now.`
 }

@@ -137,8 +137,10 @@ export async function answeredRequests(
                         : {
                               id: run.id,
                               status: run.status,
-                              // Whether it did nothing, since what it would
-                              // do had changed by the time it started
+                              // Why it stopped before it did anything, null
+                              // when it didn't: what it would do had
+                              // `changed` by the time it started, or that was
+                              // `not-checked`, since the check couldn't be made
                               stopped_at_check: stoppedAtCheck(run)
                           },
                 run_id: request.run_id,

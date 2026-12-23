@@ -7,8 +7,9 @@ import type { JobOutside, JobPlan, PreparedJob } from "./define"
 
 // Which starts of a job need a person's approval (README.md, "Approval"):
 // one that reaches people, whatever it costs, one expected to cost more
-// than the app's limit, and one that doesn't say, or can't. Which stopped
-// runs do, to run again, is ./again.ts's.
+// than the app's limit, and one that doesn't say, or can't. And the most
+// one that starts with nobody asked may do. Which stopped runs need
+// approval, to run again, is ./again.ts's.
 
 /**
  * What a job says it does outside the app, checked as it's answered: a cost
@@ -45,6 +46,37 @@ export function whyApproval(outside: JobOutside | null, limit: number) {
     } else {
         return null
     }
+}
+
+/**
+ * How many a job may do with nobody asked: the most whose cost is within
+ * `limit`, in US dollars (`setting("job_approval_limit")`). `costOf` is the
+ * sum the job's own `outside` makes, so that whatever starts by itself is
+ * done in full, and nothing past it: dividing the limit by a price comes out
+ * one to either side at some limits, like $4.01 at $0.002 each. It takes a
+ * sum that never falls as the count grows.
+ */
+export function mostFor(limit: number, costOf: (count: number) => number) {
+    const pays = (count: number) => costOf(count) <= limit
+    // Doubled until it's too many, then narrowed to the last that isn't
+    let most = 0
+    let over = 1
+    while (pays(over)) {
+        if (over === Number.MAX_SAFE_INTEGER) {
+            return over
+        }
+        most = over
+        over = Math.min(over * 2, Number.MAX_SAFE_INTEGER)
+    }
+    while (over - most > 1) {
+        const between = most + Math.floor((over - most) / 2)
+        if (pays(between)) {
+            most = between
+        } else {
+            over = between
+        }
+    }
+    return most
 }
 
 /**

@@ -11,7 +11,7 @@ import { queueWorkflow } from "@/backend/workflows/queue"
 import { job_requests, setting_changes } from "@/database/schema"
 import { api_failure } from "@/utilities/schemas/failures"
 import { LIVE_SETTINGS } from "@/utilities/settings/live"
-import { whyApproval } from "../approval"
+import { mostFor, whyApproval } from "../approval"
 import { defineJob, type JobOutside, NOTHING_OUTSIDE } from "../define"
 import { JOBS } from "../index"
 import {
@@ -71,13 +71,11 @@ async function reasonOf(response: Response) {
     return api_failure.parse(await response.json()).error.reason
 }
 
+const spends = (cost: JobOutside["cost"]) => ({ reaches_people: false, cost })
+
 describe("which jobs need approval", () => {
     const reaches = (cost: JobOutside["cost"]) => ({
         reaches_people: true,
-        cost
-    })
-    const spends = (cost: JobOutside["cost"]) => ({
-        reaches_people: false,
         cost
     })
 
@@ -191,6 +189,50 @@ describe("which jobs need approval", () => {
 
 describe("the limit", () => {
     const LIMIT = "/api/settings/job_approval_limit"
+
+    test("pays for all that starts by itself, by the job's own sum, and not one more", () => {
+        const sums: [string, (count: number) => number][] = [
+            ["a price each", (count) => count * 0.002],
+            ["cents, in dollars", (count) => (count * 10) / 100],
+            ["to the cent", (count) => Math.ceil(count * 0.05) / 100],
+            ["and a price to begin", (count) => 1 + count * 0.73]
+        ]
+        for (const [name, cost_of] of sums) {
+            for (let cents = 0; cents <= 1000; cents++) {
+                const limit = cents / 100
+                const most = mostFor(limit, cost_of)
+                const why = (count: number) =>
+                    whyApproval(spends(cost_of(count)), limit)
+                const said = `${most} at $${limit}, ${name}`
+                expect(most === 0 || why(most) === null, said).toBe(true)
+                expect(why(most + 1), said).not.toBeNull()
+            }
+        }
+    })
+
+    test("pays for one more, or one fewer, than dividing by the price says", () => {
+        const at = (limit: number, price: number) => [
+            Math.floor(limit / price),
+            mostFor(limit, (count) => count * price)
+        ]
+        expect(at(5, 0.002)).toEqual([2500, 2500])
+        expect(at(4.01, 0.002)).toEqual([2004, 2005])
+        expect(at(1.15, 0.002)).toEqual([575, 574])
+        // Rounded up to the cent, as a job may, before it's compared
+        const to_the_cent = (count: number) =>
+            Math.ceil(count * 0.0005 * 100 - 1e-6) / 100
+        expect(Math.floor(0.35 / 0.0005)).toBe(699)
+        expect(mostFor(0.35, to_the_cent)).toBe(700)
+    })
+
+    test("pays for nothing at a limit of nothing, and for any number of what's free", () => {
+        expect(mostFor(0, (count) => count * 0.002)).toBe(0)
+        expect(mostFor(5, () => Number.NaN)).toBe(0)
+        expect(mostFor(5, () => 0)).toBe(Number.MAX_SAFE_INTEGER)
+        expect(mostFor(1e300, (count) => count * 0.002)).toBe(
+            Number.MAX_SAFE_INTEGER
+        )
+    })
 
     test("is $5 until a person changes it, which takes effect at once", async () => {
         const setup = await testApi()

@@ -1,5 +1,5 @@
 import { describeError, type RunWithSteps } from "../workflows/runs"
-import { GOES_ON, hadBegun } from "./again"
+import { GOES_ON, howFar, type Stopped } from "./again"
 import { approvalLimit, dryRunName, whyApproval } from "./approval"
 import type { JobOutside, JobPlan, PreparedJob } from "./define"
 import { JOBS } from "./index"
@@ -20,10 +20,11 @@ export type JobReview =
           /** Why it needs approval, null if it no longer would */
           why: string | null
           /**
-           * Whether it would go on with a run that stopped part way, so
-           * these numbers are a new start's and not what it would do
+           * How far the stopped run it would run again had got, null for a
+           * new start. One that's `part-way` goes on from there, so these
+           * numbers are a new start's and not what it would do
            */
-          carries_on: boolean
+          stopped: Stopped | null
           /** Names these numbers, which approving sends back */
           seen: string
       }
@@ -54,7 +55,7 @@ export async function reviewRequest(
             plan: { summary, changes },
             outside,
             why: whyApproval(outside, limit) ?? (run === null ? null : GOES_ON),
-            carries_on: run !== null && hadBegun(run),
+            stopped: run === null ? null : howFar(run),
             seen: dryRunName({ summary, changes }, outside)
         }
     } catch (error) {
