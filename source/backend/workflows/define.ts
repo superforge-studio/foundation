@@ -139,8 +139,22 @@ const STEP: StepConfig = {
     maxAttempts: 8,
     intervalSeconds: 10,
     backoffRate: 2,
-    timeoutMS: 10 * MINUTE
+    timeoutMS: 10 * MINUTE,
+    // By its name, not `instanceof`: a dev server evaluates this module again
+    // as it changes, which makes the class anew
+    shouldRetry: (error) => !(error instanceof Error && error.name === STOP_RUN)
 }
+
+/**
+ * What a step throws when trying again can't change the answer, like a job
+ * nobody has approved: the run fails at once, with this as why, rather than
+ * after STEP's 21 minutes of tries.
+ */
+export class StopRun extends Error {
+    override name = STOP_RUN
+}
+
+const STOP_RUN = "StopRun"
 
 /**
  * What a scheduled workflow's run takes: the moment its schedule fired, as

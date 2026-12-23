@@ -81,12 +81,11 @@ exactly that:
   a restart, a deploy or a higher limit, until someone approves or declines
   it. Asking for it again under a limit that would now let it through
   answers its link still.
-- **Running a stopped run again** (`POST /api/workflows/runs/:id/retry`)
-  needs what starting it does, since it goes on reaching people or spending
-  from where it stopped: approval, when the job needs it, and a role that
-  may change `jobs`, beside the route's own `workflows`. Anyone else is
-  refused as starting it refuses them, 403 `not-permitted` or `read-only`,
-  and no request is saved.
+- **What was approved is what runs.** Each run checks, once, before it does
+  anything, that it would still do what was approved
+  ([Keeping to what was approved](#keeping-to-what-was-approved)).
+- **Running a stopped run again** needs approval again
+  ([Running one again](#running-one-again)).
 
 | Route                                 | Who                                                  | What it does                                                                        |
 | ------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -102,6 +101,33 @@ for or decided on the live kind `job-requests` (`backend/live/`). The event
 `job-request-asked` (`backend/workflows/events.ts`) carries a new one's
 `request_id`, queued as it's saved, for a workflow that notifies someone.
 The template lists them nowhere and notifies no one.
+
+### Running one again
+
+A stopped run that's run again (`POST /api/workflows/runs/:id/retry`) goes
+on from the step it stopped at, with what the steps before it saved. A job
+that picks its letters, then mails them, mails the ones it had picked, even
+if none would be picked now. So what the job says of a new start settles
+nothing, and running it again needs a person's approval (`again.ts`):
+
+- **whenever starting it now would**,
+- **whenever it was ever held before**, however often it's run again, and
+- **whenever its `outside` looks in the database**, since what's there now
+  isn't what the run picked. That holds a run nobody was asked about too,
+  like one from before the app had approvals.
+
+What's left runs again at once, for whoever may start it: a job whose
+`outside` answers from its input alone, and says it does nothing that needs
+approval, like a cleanup's `() => NOTHING_OUTSIDE`, or a preview.
+
+The page says which it is. For a run that stopped part way, it says that
+approving carries it on, and that the numbers are for starting it over,
+since nothing can say what's left of it. For one that stopped before it did
+anything, the numbers are what it would do.
+
+It takes a role that may change `jobs`, beside the route's own `workflows`.
+Anyone else is refused as starting it refuses them, 403 `not-permitted` or
+`read-only`, and no request is saved.
 
 ### From a route of the app's own
 
@@ -145,6 +171,78 @@ starts a workflow that isn't a job's, isn't covered, and can't be: what
 approval starts is a job with its saved input. To hold that work, make it a
 job, and have the route call `startJob`.
 
+## Keeping to what was approved
+
+A person says yes to what the page shows, and the run picks what it acts on
+a moment later, or minutes later when a deploy comes in between. More can
+come in meanwhile. Two things keep a run to the yes.
+
+**Every run checks first** (`check.ts`), for every job, with nothing to
+write: before the job's own first step, it works its dry run out again.
+
+- One a person approved stops unless it's the same as the one they
+  approved, word for word and number for number.
+- One nobody was asked about stops if it would need approval by now.
+
+It has done nothing by then, so running it again asks for approval of what
+it would do now. The step is `check-approval`, in the run's list of steps,
+and a run makes it once: its own work moves the numbers from then on, so one
+that goes on after a restart isn't checked again.
+
+**A run can ask what was approved**, with `context.approval()`, for what
+comes in after the check. It answers null when nobody has approved the run,
+and otherwise:
+
+| `context.approval()` | What it is                                                                       |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `at`                 | When they pressed Approve, just before the numbers were worked out the last time |
+| `plan`               | The dry run they read: `{ summary, changes }`                                    |
+| `outside`            | What it said it would do outside the app: `{ reaches_people, cost }`             |
+
+A run that's been approved more than once, to run again, gets the last.
+
+**A job that reaches people or spends, and picks what it acts on, bounds its
+pick with it**, inside the step that picks:
+
+```typescript
+run: async ({ batch }, context) => {
+    const ids = picked.parse(
+        await context.step("pick", async () => {
+            const approval = await context.approval()
+            if (approval === null) {
+                throw new StopRun(
+                    "Nobody has approved this, so it mails nothing"
+                )
+            }
+            return await readyToMail(context.database, {
+                batch,
+                // None that came in since the yes, and no more than it said
+                by: approval.at,
+                most: approval.plan.changes
+            })
+        })
+    )
+    // A step for each few of `ids`, which mails them
+}
+```
+
+- **Both bounds**, since neither is enough alone. `by` leaves out what came
+  in after the yes. `most` holds the count when something from before it was
+  still being saved as the page was worked out. `plan.changes` has to count
+  what the pick counts.
+- **Pick everything in one step**, then act on it. A job that takes the next
+  few until none are left goes on taking whatever comes in as it runs, so it
+  needs the bounds at each turn, and `most` less what it has done.
+- **Null is an answer to handle.** A job that only sometimes needs approval,
+  like one that spends little enough, runs with null: it picks no more than
+  the limit pays for (`setting("job_approval_limit")`). One that always
+  needs it stops, as above. `StopRun` (`backend/workflows/define.ts`) fails
+  the run at once, where any other error is tried again for 21 minutes.
+- **Ask inside a step**, never beside one, and don't choose which steps run
+  by it, since the answer changes when a stopped run is approved again.
+
+A cleanup needs none of this.
+
 ## Writing one
 
 A feature defines its jobs in its own `jobs.ts` with `defineJob`
@@ -156,7 +254,12 @@ registers each one's workflow (`backend/workflows/index.ts`):
   runs are recorded under it (its workflow is `job-<name>`).
 - **`description`**, for the person or Claude choosing it, saying what it
   takes.
-- **`input`**, a zod schema, checked before anything runs.
+- **`input`**, a zod schema, checked before anything runs. A run reads its
+  input again as it starts, so the schema has to read what it answers as the
+  same: `.trim()`, `.default()` and `z.coerce` do, and a `.transform()` that
+  turns `"one,two"` into a list, or cents into dollars, doesn't. The dry run
+  refuses such a job, 400 `invalid`, and says why. Take the input as it
+  comes, and change it in `plan`, `outside` and `run`.
 - **`plan`**, the dry run: it reads, never writes, and answers what the job
   would change, in a sentence and a count. A person approves a job on that
   sentence, so say who it reaches and with what. Leave out what moves by
@@ -169,6 +272,8 @@ registers each one's workflow (`backend/workflows/index.ts`):
   without one.
 - **`run`**, the workflow's body: a step per batch, through operations,
   every step safe to run again (`backend/workflows/README.md`, "Steps").
+  One that reaches people or spends keeps to what was approved
+  ([above](#keeping-to-what-was-approved)).
 
 ### Saying what it does outside the app
 
@@ -199,6 +304,22 @@ outside: async (database, { batch, preview }) =>
 // It spends money, and there's no telling how much
 outside: () => ({ reaches_people: false, cost: "unknown" })
 ```
+
+**Say `reaches_people` from the input, not from what's there now.** A job
+that mails whatever is ready reaches people, even while nothing is:
+
+```typescript
+// Wrong: with none ready it starts with nobody asked, and more come in
+outside: async (database) => {
+    const ready = await countReady(database)
+    return { reaches_people: ready > 0, cost: ready * POSTAGE }
+}
+```
+
+**Answer before looking in the database** when the input settles it, as the
+preview above does. A stopped run of a job that had to look needs approval to
+run again ([Running one again](#running-one-again)). Look only in the
+database it's handed, never one it gets another way.
 
 Typecheck requires it. A job that gets past typecheck without it, or whose
 `outside` throws, needs approval every time. Say `"unknown"` rather than

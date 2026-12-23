@@ -4,6 +4,7 @@ import type { Database } from "@/database"
 import { api_tokens, job_requests, users } from "@/database/schema"
 import type { JobRequestState } from "@/utilities/schemas/jobs"
 import type { ApiEnvironment } from "../context"
+import { stoppedAtCheck } from "./again"
 import { approvalLink } from "./ask"
 import { JOBS } from "./index"
 
@@ -130,7 +131,16 @@ export async function answeredRequests(
                 decided_by: each?.decided_by ?? null,
                 decided_at: request.decided_at,
                 // What approving it started, and where that's got to
-                run: run === null ? null : { id: run.id, status: run.status },
+                run:
+                    run === null
+                        ? null
+                        : {
+                              id: run.id,
+                              status: run.status,
+                              // Whether it did nothing, since what it would
+                              // do had changed by the time it started
+                              stopped_at_check: stoppedAtCheck(run)
+                          },
                 run_id: request.run_id,
                 link: approvalLink(origin, request)
             }

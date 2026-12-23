@@ -230,3 +230,32 @@ test("a route of the app's own is held to it too, and so is a token that may onl
     expect((await again(ada.token, "failed-prune")).status).toBe(200)
     expect(setup.retried).toEqual(["failed-telling", "failed-prune"])
 })
+
+test("a run a person approved is asked about again, even once its cost would need nobody", async () => {
+    const setup = await testApi()
+    const { token } = await owner(setup)
+    sampleJobs()
+    // Three dollars, under the limit now, of the same job: one that was
+    // approved, as its ID says, one asked for again and declined, and one
+    // nobody was ever asked about
+    const held = [`job-request-${crypto.randomUUID()}`, "asked-again"]
+    for (const id of [...held, "never-held"]) {
+        failedRun(setup, {
+            id,
+            workflow: "job-sum-up-pages",
+            input: { pages: 3 }
+        })
+    }
+    await setup.database.insert(job_requests).values({
+        job: "sum-up-pages",
+        input: { pages: 3 },
+        retry_of: "asked-again",
+        state: "declined",
+        asked_with: "token"
+    })
+    for (const id of held) {
+        await heldBy(await retry(setup, token, id))
+    }
+    expect((await retry(setup, token, "never-held")).status).toBe(200)
+    expect(setup.retried).toEqual(["never-held"])
+})

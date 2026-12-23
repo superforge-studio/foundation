@@ -1,27 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises"
-import { DBOS } from "@dbos-inc/dbos-sdk"
-import {
-    afterAll,
-    beforeAll,
-    beforeEach,
-    expect,
-    inject,
-    test,
-    vi
-} from "vitest"
+import { beforeEach, expect, test, vi } from "vitest"
 import { testApi } from "@/backend/tests/support/api"
-import {
-    dbosWorkflows,
-    startWorkflows,
-    stopWorkflows
-} from "@/backend/workflows/engine"
-import type { WorkflowDependencies } from "@/backend/workflows/process"
-import { connect } from "@/database"
+import { dbosWorkflows, stopWorkflows } from "@/backend/workflows/engine"
 import { job_requests } from "@/database/schema"
-import { Storage } from "@/database/storage"
-import { newDatabaseName } from "@/database/tests/support/database"
-import { databaseUrl, onServer, quoted } from "@/database/tests/support/server"
-import { memoryStore } from "@/database/tests/support/storage"
+import { jobsEngine } from "./support/engine"
 import {
     approve,
     heldBy,
@@ -39,29 +21,11 @@ import {
 // once, through another restart. DBOS is one per process, so this file has
 // a worker of its own (vitest.config.ts, `ISOLATED`).
 
-const name = newDatabaseName()
-const url = databaseUrl(name)
-const database = connect(url, 2)
-
-beforeAll(async () => {
-    await onServer((client) =>
-        client.query(
-            `create database ${quoted(name)} template ${quoted(inject("database_template"))}`
-        )
-    )
-})
+const { database, run, until } = jobsEngine()
 
 beforeEach(() => {
     vi.spyOn(console, "info").mockImplementation(() => {})
     vi.spyOn(console, "error").mockImplementation(() => {})
-})
-
-afterAll(async () => {
-    await stopWorkflows()
-    await database.$client.end()
-    await onServer((client) =>
-        client.query(`drop database ${quoted(name)} with (force)`)
-    )
 })
 
 // Long enough for DBOS to have picked up anything on a queue, which it
@@ -73,19 +37,11 @@ test("nothing held starts until a person approves it, then it runs once", {
 }, async () => {
     const setup = await testApi({ database, workflows: dbosWorkflows })
     const { world, jobs, mail_letters } = sampleJobs()
-    const dependencies: WorkflowDependencies = {
-        database,
-        storage: new Storage(memoryStore().store),
-        database_url: url,
-        workflows: jobs.map((job) => job.workflow),
-        dbos_pool_size: 4
-    }
     const restart = async () => {
         await stopWorkflows()
-        await startWorkflows(dependencies)
-        expect(DBOS.isInitialized()).toBe(true)
+        await run(jobs)
     }
-    await startWorkflows(dependencies)
+    await run(jobs)
     const { browser, token } = await owner(setup)
 
     // A run from before, which stopped: someone turned it off on purpose
@@ -95,11 +51,7 @@ test("nothing held starts until a person approves it, then it runs once", {
         { batch: "On hold", preview: false },
         { from_jobs: true }
     )
-    await vi.waitFor(
-        async () =>
-            expect((await dbosWorkflows.run(on_hold))?.status).toBe("failed"),
-        { timeout: 15_000, interval: 100 }
-    )
+    await until(on_hold, "failed")
     world.fails = null
 
     // Two that are asked for and held, one of them only for its cost,
@@ -150,14 +102,7 @@ test("nothing held starts until a person approves it, then it runs once", {
         approve(setup, browser, letters.request_id, seen)
     ])
     expect(pressed.map(({ status }) => status).sort()).toEqual([200, 409])
-    await vi.waitFor(
-        async () =>
-            expect(
-                (await dbosWorkflows.run(`job-request-${letters.request_id}`))
-                    ?.status
-            ).toBe("succeeded"),
-        { timeout: 15_000, interval: 100 }
-    )
+    await until(`job-request-${letters.request_id}`, "succeeded")
     await restart()
     await sleep(LONG_ENOUGH)
     expect(world.mailed).toEqual([{ batch: "October", preview: false }])
@@ -170,13 +115,7 @@ test("nothing held starts until a person approves it, then it runs once", {
         again.request_id,
         await seenOn(setup, browser, again.request_id)
     )
-    await vi.waitFor(
-        async () =>
-            expect((await dbosWorkflows.run(on_hold))?.status).toBe(
-                "succeeded"
-            ),
-        { timeout: 15_000, interval: 100 }
-    )
+    await until(on_hold, "succeeded")
     expect(world.mailed).toEqual([
         { batch: "October", preview: false },
         { batch: "On hold", preview: false }

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto"
-import { describeError } from "../workflows/runs"
-import { approvalLimit, whyApproval } from "./approval"
+import { describeError, type RunWithSteps } from "../workflows/runs"
+import { GOES_ON, hadBegun } from "./again"
+import { approvalLimit, dryRunName, whyApproval } from "./approval"
 import type { JobOutside, JobPlan, PreparedJob } from "./define"
 import { JOBS } from "./index"
 import type { JobRequest } from "./read"
@@ -19,6 +19,11 @@ export type JobReview =
           outside: JobOutside | null
           /** Why it needs approval, null if it no longer would */
           why: string | null
+          /**
+           * Whether it would go on with a run that stopped part way, so
+           * these numbers are a new start's and not what it would do
+           */
+          carries_on: boolean
           /** Names these numbers, which approving sends back */
           seen: string
       }
@@ -38,17 +43,19 @@ export async function reviewRequest(
     if (!ready.ok) {
         return { ready: false, problem: ready.error }
     }
+    const { prepared, run } = ready.data
     try {
         const { database } = variables
-        const { summary, changes } = await ready.data.plan(database)
-        const outside = await ready.data.outside(database)
+        const { summary, changes } = await prepared.plan(database)
+        const outside = await prepared.outside(database)
         const limit = await approvalLimit(variables)
         return {
             ready: true,
             plan: { summary, changes },
             outside,
-            why: whyApproval(outside, limit),
-            seen: nameOf({ summary, changes }, outside)
+            why: whyApproval(outside, limit) ?? (run === null ? null : GOES_ON),
+            carries_on: run !== null && hadBegun(run),
+            seen: dryRunName({ summary, changes }, outside)
         }
     } catch (error) {
         console.error("The dry run of a job someone asked for failed", {
@@ -61,11 +68,15 @@ export async function reviewRequest(
     }
 }
 
-// The job with what it was asked with, checked, or why it can't start
+// The job with what it was asked with, checked, and the stopped run it was
+// asked to run again, if it was, or why it can't start
 async function readyToStart(
     { workflows }: Pick<JobVariables, "workflows">,
     request: JobRequest
-): AsyncOperationResult<PreparedJob, string> {
+): AsyncOperationResult<
+    { prepared: PreparedJob; run: RunWithSteps | null },
+    string
+> {
     const job = JOBS.find((listed) => listed.name === request.job)
     if (job === undefined) {
         return { ok: false, error: "This job isn't in the app any more." }
@@ -74,34 +85,24 @@ async function readyToStart(
     if (!prepared.ok) {
         return {
             ok: false,
-            error: "The job has changed since, and no longer takes what it was asked with. Ask for it again."
+            error: `The job doesn't take what it was asked with: ${prepared.error.map(({ message }) => message).join(" ")}`
         }
     }
-    if (request.retry_of !== null) {
-        const run = await workflows.run(request.retry_of)
-        if (run === null) {
-            return {
-                ok: false,
-                error: "The stopped run it would start again isn't there any more."
-            }
-        } else if (run.status !== "failed" && run.status !== "canceled") {
-            return {
-                ok: false,
-                error: "The run it would start again isn't stopped any more."
-            }
-        }
+    if (request.retry_of === null) {
+        return { ok: true, data: { prepared: prepared.data, run: null } }
     }
-    return { ok: true, data: prepared.data }
-}
-
-// A dry run's own name, the same for the same numbers and words, and
-// another as soon as any of them differs
-function nameOf({ summary, changes }: JobPlan, outside: JobOutside | null) {
-    const numbers = [
-        summary,
-        changes,
-        outside?.reaches_people ?? null,
-        outside?.cost ?? null
-    ]
-    return createHash("sha256").update(JSON.stringify(numbers)).digest("hex")
+    const run = await workflows.run(request.retry_of)
+    if (run === null) {
+        return {
+            ok: false,
+            error: "The stopped run it would start again isn't there any more."
+        }
+    } else if (run.status !== "failed" && run.status !== "canceled") {
+        return {
+            ok: false,
+            error: "The run it would start again isn't stopped any more."
+        }
+    } else {
+        return { ok: true, data: { prepared: prepared.data, run } }
+    }
 }

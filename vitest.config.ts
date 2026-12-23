@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config"
 // DBOS and OpenTelemetry register themselves once per process. A file
 // that changes a package's own state needs a worker to itself, too.
 const ISOLATED = [
+    "source/backend/jobs/tests/approved.test.ts",
     "source/backend/jobs/tests/held.test.ts",
     "source/backend/tests/hostile-bodies.test.ts",
     "source/backend/workflows/tests/engine.test.ts",
