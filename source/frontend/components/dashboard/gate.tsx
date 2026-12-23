@@ -1,6 +1,8 @@
+import { useLocation } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { BusinessMark } from "@/frontend/components/site/business-mark"
 import { LoginForm } from "@/frontend/components/site/login-form"
+import { ownPath } from "@/utilities/schemas/auth"
 
 // What the admin shows before its frame: while it finds out who's logged
 // in, and the way in for someone who isn't. Each shows at the address that
@@ -29,15 +31,20 @@ export function DashboardLoading() {
     )
 }
 
-/** Someone who opens the dashboard without logging in: the way in, here. */
+/**
+ * Someone who opens the dashboard without logging in: the way in, here.
+ * The code they type logs them in where they are, and the email's link
+ * brings them back to the same page.
+ */
 export function DashboardLogin({ heading }: { heading: string }) {
+    const { pathname, searchStr } = useLocation()
     return (
         <Notice heading={heading}>
             <p className="text-pretty text-muted-foreground leading-relaxed">
                 Enter your email and we'll send you a code and a link. There's
                 no password.
             </p>
-            <LoginForm />
+            <LoginForm to={ownPath(`${pathname}${searchStr}`) ?? undefined} />
         </Notice>
     )
 }

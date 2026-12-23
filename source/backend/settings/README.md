@@ -9,8 +9,9 @@ of configuration around them, like an ElevenLabs agent's ID, voice ID and
 the business's own instructions, kept together as one object.
 
 Every other setting is in code (`utilities/settings/index.ts`), changed
-by a pull request. The template lists no live setting of its own: none of
-its settings fits (below).
+by a pull request. The template lists one live setting of its own,
+`job_approval_limit`: the most a job may be expected to cost before a
+person has to approve it (`backend/jobs/README.md`, "Approval").
 
 ```text
  utilities/settings/live/app.ts        the code lists each one: key, description, zod schema, default
@@ -22,7 +23,8 @@ its settings fits (below).
 
 - **`utilities/settings/live/`**: `define.ts`, what a live setting is
   (`LiveSetting`, `liveSetting()`), and `index.ts`, `LIVE_SETTINGS`, the
-  template's (none) and then this app's own, in `app.ts`.
+  template's (`TEMPLATE_LIVE_SETTINGS`) and then this app's own, in
+  `app.ts`, which can't take the place of one of the template's.
 - **`values.ts`**: `LiveValues`, the values one process holds in memory;
   `setting(key)`, what the code reads one with; and `followSettings()`,
   which the server calls as it starts (`source/node.ts`, and a dev server
@@ -91,6 +93,15 @@ const { agent_id, voice_id } = setting("phone_agent")
   words in a prompt), a list of choices (`z.enum`) as a menu, and anything
   else as JSON. The schema mustn't transform what it's given, since what
   it answers is what's kept and read back through it.
+- **`name`** is what Preferences calls it, for whoever runs the business.
+  Without one, it shows its key.
+- **`unit: "dollars"`** is for a number that's an amount of money, which
+  reads as "$5" and is edited as one.
+- **`people_only: true`** is for one that holds Claude or an API token
+  back, like the approval limit: only a person logged in themselves may
+  change it or put it back to its default. Claude and an API token are
+  refused, 403 `browser-only`, and a browser logged in with a link one of
+  them made, 403 `email-login-needed`.
 - **A prompt's own words only.** Where a prompt has the business's own
   instructions, those can be live text; the frame around them, which
   matches the shape of the answer the code expects, stays in code, since
@@ -100,7 +111,7 @@ const { agent_id, voice_id } = setting("phone_agent")
 
 **A setting can be live only if changing it, and changing it back, is
 safe, and the server reads it at the moment it uses it.** So none of the
-template's own settings is:
+settings in `utilities/settings/index.ts` is:
 
 - The site's title, whom it remembers (`visitor_mode`) and the
   notifications prompt are read in the browser's bundle, built once.
@@ -124,7 +135,7 @@ request, and again the moment a change is announced on the `live` channel
 deployments side by side alike, as well as when the listener says it may
 have missed one and every minute regardless. A change also reads the
 values again at once in the process that saved it, so its next read has
-it. An app that lists none holds no connection for them.
+it.
 
 **A bad value never breaks the app.** A write that doesn't fit the
 setting's schema is refused, 400 `does-not-fit`, saying why. A stored
@@ -142,7 +153,7 @@ JSON, or null for a change back to the default; who (`user_id`) and how
 (`through`: `browser`, `claude` or `api-token`); when; and why (`note`).
 Changes to one key are made one at a time, each later than the one before
 even within a millisecond. Restoring an earlier value is a new row. It's
-unseeded, since the template lists no setting to have changed.
+unseeded, so a new checkout runs on the defaults.
 
 ## The routes
 
@@ -152,15 +163,16 @@ token act as the person who allowed them, and need `act` to change one.
 The app's MCP lists them like any other route.
 
 - **`GET /api/settings`**: each setting, in the order the code lists them,
-  with its `description`, its `schema` as JSON Schema, its `default`, its
-  `value` now, `is_default`, `problem` (why the value set isn't used, or
+  with its `name`, `description`, `unit` and `people_only`, its `schema`
+  as JSON Schema, its `default`, its `value` now, `is_default`, `problem` (why the value set isn't used, or
   null) and its `last_change`.
 - **`GET /api/settings/:key/changes`**: its changes, newest first, the last
   200, each with its `value` (null for the default), whether it `fits` the
   schema now, its `note`, `through`, `changed_at` and `changed_by`.
 - **`PUT /api/settings/:key`** with `{ "value": …, "note": "why" }`: sets
   it. 400 `does-not-fit` for a value its schema refuses, 404 `not-found`
-  for a key the code doesn't list.
+  for a key the code doesn't list, and 403 for one only a person may change
+  (`people_only`, above).
 - **`DELETE /api/settings/:key?note=why`**: puts it back to its default.
 
 ## On Settings
@@ -168,8 +180,8 @@ The app's MCP lists them like any other route.
 Settings calls them Preferences
 (`frontend/components/dashboard/settings/live.tsx`): each setting's value
 next to its default, with Edit for a role that may change it, and History,
-with Restore on any earlier value that still fits. With none listed, it
-says how to add one. Every admin open on it reads it again when one changes
+with Restore on any earlier value that still fits. Until the app lists one
+of its own, it has a prompt that adds one. Every admin open on it reads it again when one changes
 (`settings`, `frontend/live/queries.ts`).
 
 ## Tests

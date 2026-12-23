@@ -4,7 +4,7 @@ import { is } from "drizzle-orm"
 import { PgTransaction } from "drizzle-orm/pg-core"
 import pg from "pg"
 import { appDatabaseUrl, type Database } from "@/database"
-import type { Workflow } from "./define"
+import { type FromJobs, refuseJob, type Workflow } from "./define"
 import { APPLICATION, knownWorkflows } from "./engine"
 import { EVENTS, type EventData, type EventName } from "./events"
 import { workflowsProcess } from "./process"
@@ -24,14 +24,16 @@ import { workflowsProcess } from "./process"
  * and one that doesn't fit throws, which rolls the transaction back. An
  * `id` names the run after what it's for (`welcome-<contact id>`), so
  * queueing it again finds the run already there, as starting one does.
- * The workflow must be in WORKFLOWS (index.ts), or nothing would run it.
+ * The workflow must be in WORKFLOWS (index.ts), or nothing would run it,
+ * and a job's throws: `startJob` starts it (backend/jobs/start.ts).
  */
 export async function queueWorkflow<Input>(
     database: Database,
     workflow: Workflow<Input>,
     input: Input,
-    options: { id?: string } = {}
+    options: { id?: string } & FromJobs = {}
 ): Promise<string> {
+    refuseJob(workflow, options)
     if (!is(database, PgTransaction)) {
         return await database.transaction((transaction) =>
             queueWorkflow(transaction, workflow, input, options)

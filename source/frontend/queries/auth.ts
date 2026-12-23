@@ -95,10 +95,16 @@ export type SentLogin = InferResponseType<
     200
 >
 
-/** Emailing a login code and link. */
+/**
+ * Emailing a login code and link, which lands on `to`, a page of the app's
+ * own (`ownPath`), or on the admin.
+ */
 export const startLogin = mutationOptions({
     mutationKey: ["auth", "start"],
-    mutationFn: async (input: { email: string }): Promise<SentLogin> => {
+    mutationFn: async (input: {
+        email: string
+        to?: string
+    }): Promise<SentLogin> => {
         const response = await client.api.auth.start.$post({ json: input })
         if (response.status === 200) {
             return await response.json()

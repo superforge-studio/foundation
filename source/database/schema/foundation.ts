@@ -22,6 +22,10 @@ import {
 // Relative, since drizzle-kit reads this file without the app's `@/` paths
 import { API_TOKEN_SCOPES } from "../../utilities/schemas/api-tokens"
 import { FILE_STATES } from "../../utilities/schemas/files"
+import {
+    JOB_ASKED_WITH,
+    JOB_REQUEST_STATES
+} from "../../utilities/schemas/jobs"
 import { USER_SLUG_PATTERN } from "../../utilities/schemas/users"
 import { SETTING_CHANGE_THROUGH } from "../../utilities/settings/live"
 import { DEVICES, EVENT_SOURCES } from "../../utilities/visitors"
@@ -458,6 +462,61 @@ export const setting_changes = pgTable(
             table.changed_at
         ),
         index("setting_changes_user_id_index").on(table.user_id)
+    ]
+)
+
+// Each time someone asked for a job that needs a person's approval
+// (backend/jobs/): exactly what they asked for, kept until a person
+// approves it, which starts it, or declines it. It's a record and nothing
+// more: nothing reads it to start anything, on a timer, as the server starts
+// or ever, but the route behind the Approve button
+// (backend/jobs/approve.ts). Never deleted, so what was asked and who said
+// yes can always be read back.
+export const job_requests = pgTable(
+    "job_requests",
+    {
+        id: id(),
+        // The job's name, as the code lists it (`prune-sessions`)
+        job: text().notNull(),
+        // What it was asked for with, exactly as it came, or, to run a
+        // stopped run again, what that run was started with: null when that
+        // had something JSON here can't hold
+        input: jsonb(),
+        // The stopped run it was asked to run again, or null for a new start
+        retry_of: text(),
+        state: text({ enum: JOB_REQUEST_STATES }).notNull().default("waiting"),
+        // Who asked, one of the team, null only once their row is gone
+        asked_by: uuid().references(() => users.id, { onDelete: "set null" }),
+        // How they were logged in (`JOB_ASKED_WITH`, utilities/schemas/jobs.ts)
+        asked_with: text({ enum: JOB_ASKED_WITH }).notNull(),
+        // Which connected app or API token asked, by its ID, or which one
+        // made the link the browser that asked was logged in with; null for
+        // someone who logged in themselves
+        credential_id: text(),
+        // Everyone else who asked for the same while it waited, who may read
+        // what came of it as whoever asked first may
+        also_asked_by: uuid().array().notNull().default(sql`'{}'::uuid[]`),
+        asked_at: timestamp().notNull().defaultNow(),
+        // Who approved or declined it, and when
+        decided_by: uuid().references(() => users.id, { onDelete: "set null" }),
+        decided_at: timestamp(),
+        // The run approving it started, or started again
+        run_id: text()
+    },
+    (table) => [
+        oneOf("job_requests_state_check", table.state, JOB_REQUEST_STATES),
+        oneOf(
+            "job_requests_asked_with_check",
+            table.asked_with,
+            JOB_ASKED_WITH
+        ),
+        // The ones waiting, newest first, and the same one asked for again
+        index("job_requests_state_asked_at_index").on(
+            table.state,
+            table.asked_at
+        ),
+        index("job_requests_asked_by_index").on(table.asked_by),
+        index("job_requests_decided_by_index").on(table.decided_by)
     ]
 )
 

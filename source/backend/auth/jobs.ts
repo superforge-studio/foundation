@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { defineJob } from "@/backend/jobs/define"
+import { defineJob, NOTHING_OUTSIDE } from "@/backend/jobs/define"
 import { countExpiredSessions, deleteExpiredSessions } from "./sessions"
 
 // How many sessions each step deletes
@@ -29,6 +29,7 @@ export const pruneSessions = defineJob({
             changes: expired
         }
     },
+    outside: () => NOTHING_OUTSIDE,
     title: () => "Delete the sessions that have run out",
     run: async (_input, context) => {
         let deleted = 0

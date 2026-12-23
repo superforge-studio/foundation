@@ -1,14 +1,14 @@
-import { Hono } from "hono"
+import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { permitted } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
-import { failure, validated } from "../failures"
-import { WORKFLOWS } from "./index"
+import { failure, needsApproval, validated } from "../failures"
+import { requestOrigin } from "../infra"
+import { type RunNotRetried, retryRun } from "../jobs/retry"
 import {
     MOST_RUNS,
     MOST_STEPS,
-    onlyPeopleRetry,
     placeOf,
     placeText,
     RUN_STATUSES,
@@ -55,7 +55,8 @@ const steps_query = z.object({
  * The workflows' runs, under /api/workflows, for whoever's role may
  * (`permitted("workflows")`): reading them, and retrying one, which
  * writes, from a screen of the app's own, a script or Claude, unless the
- * run is one only a person may (`only_people_retry`). They're read
+ * run is one only a person may (`only_people_retry`), or a job's that needs
+ * a person's approval (backend/jobs/retry.ts). They're read
  * through `context.var.workflows`, so through DBOS's own functions, never
  * its tables (engine.ts).
  */
@@ -131,42 +132,45 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .post(
         "/workflows/runs/:id/retry",
         described(
-            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only."
+            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
         ),
         permitted("workflows"),
         validated("param", run_path),
         async (context) => {
             const { id } = context.req.valid("param")
-            // Claude and a script are asked of first: a session isn't
-            const run =
-                context.var.logged_in_with === "session"
-                    ? null
-                    : await context.var.workflows.run(id)
-            if (run !== null && onlyPeopleRetry(run, WORKFLOWS)) {
-                return failure(
-                    context,
-                    403,
-                    "browser-only",
-                    "Only a person logged in on the dashboard can run this one again"
-                )
-            }
-            const retried = await context.var.workflows.retry(id)
-            if (retried.ok) {
-                console.info("A run was retried", {
-                    run_id: id,
-                    user_id: context.var.user.id,
-                    user_email: context.var.user.email
-                })
-                return context.json({ retried: true as const }, 200)
-            } else if (retried.error === "not-stopped") {
-                return failure(
-                    context,
-                    409,
-                    retried.error,
-                    "Only a run that failed or was canceled can run again"
-                )
-            } else {
-                return failure(context, 404, retried.error, "No such run")
-            }
+            const retried = await retryRun(context.var, {
+                id,
+                origin: requestOrigin(context.req.url)
+            })
+            return retried.ok
+                ? context.json({ retried: true as const }, 200)
+                : notRetried(context, retried.error)
         }
     )
+
+/**
+ * Answers a run that didn't run again (`retryRun`, backend/jobs/retry.ts):
+ * a job's that needs a person's approval with the link that approves it.
+ */
+export function notRetried(context: Context, error: RunNotRetried) {
+    switch (error.reason) {
+        case "needs-approval":
+            return needsApproval(context, error.held)
+        case "browser-only":
+            return failure(
+                context,
+                403,
+                "browser-only",
+                "Only a person logged in on the dashboard can run this one again"
+            )
+        case "not-stopped":
+            return failure(
+                context,
+                409,
+                "not-stopped",
+                "Only a run that failed or was canceled can run again"
+            )
+        case "not-found":
+            return failure(context, 404, "not-found", "No such run")
+    }
+}

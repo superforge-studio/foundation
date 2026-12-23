@@ -1,7 +1,7 @@
 import { eq, max, sql } from "drizzle-orm"
 import type { Database } from "@/database"
 import { setting_changes, users } from "@/database/schema"
-import { isStorable } from "@/utilities/schemas/text"
+import { isStorableJson } from "@/utilities/schemas/text"
 import type {
     LiveSettings,
     SettingChangeThrough
@@ -65,7 +65,7 @@ export async function changeSetting(
                     message: `A value of ${change.key} can't be null: restore its default instead`
                 }
             }
-        } else if (!storableJson(read.data)) {
+        } else if (!isStorableJson(read.data)) {
             return {
                 ok: false,
                 error: {
@@ -133,20 +133,4 @@ export async function changeSetting(
         return kept
     })
     return { ok: true, data: answeredChange(definition, row) }
-}
-
-// Whether Postgres's jsonb can keep every string in `value`, its keys too
-// (utilities/schemas/text.ts)
-function storableJson(value: unknown): boolean {
-    if (typeof value === "string") {
-        return isStorable(value)
-    } else if (Array.isArray(value)) {
-        return value.every(storableJson)
-    } else if (typeof value === "object" && value !== null) {
-        return Object.entries(value).every(
-            ([key, each]) => isStorable(key) && storableJson(each)
-        )
-    } else {
-        return true
-    }
 }

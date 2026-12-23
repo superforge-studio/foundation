@@ -42,6 +42,10 @@ export type Workflow<Input = unknown> = {
     // of it again (routes.ts), from what it was started with as DBOS kept
     // it: always so when that no longer fits a workflow that asks
     only_people_retry: (stored: unknown) => boolean
+    // Whether it's a job's (backend/jobs/define.ts), whose runs only the
+    // jobs' own code starts and runs again, since some need a person's
+    // approval first (`FromJobs`, below)
+    job: boolean
 }
 
 /** What a workflow's body runs with. */
@@ -61,6 +65,14 @@ export type WorkflowContext = {
 }
 
 /**
+ * What the jobs' own code, and nothing else, says as it starts a job's
+ * workflow or runs one again (backend/jobs/start.ts, retry.ts, approve.ts):
+ * that whether it needs a person's approval has been settled. Anything else
+ * that tries is refused, so no route can start one around the approval.
+ */
+export type FromJobs = { from_jobs?: true }
+
+/**
  * How a route starts workflows, and reads and retries their runs:
  * `context.var.workflows` (engine.ts's, through DBOS's own functions, never
  * its tables).
@@ -70,12 +82,13 @@ export type Workflows = {
      * Puts a run of `workflow` on its queue, and answers its id. Starting
      * one under an id that's taken, running or finished, finds the one
      * there rather than starting another (DBOS's rule), so a route that
-     * names the run after what it's for can start it twice harmlessly.
+     * names the run after what it's for can start it twice harmlessly. A
+     * job's workflow throws: `startJob` starts it (backend/jobs/start.ts).
      */
     start<Input>(
         workflow: Workflow<Input>,
         input: Input,
-        options?: { id?: string }
+        options?: { id?: string } & FromJobs
     ): Promise<string>
     /**
      * The latest runs, newest first, of every workflow: only those with
@@ -92,9 +105,28 @@ export type Workflows = {
     /**
      * Runs a failed or canceled run again under its id, from the step it
      * stopped at: the steps before it keep what they returned, and aren't
-     * run again.
+     * run again. A job's run is left as it is, answered `a-job`: `retryRun`
+     * runs any run again (backend/jobs/retry.ts).
      */
-    retry(id: string): AsyncOperationResult<null, "not-found" | "not-stopped">
+    retry(
+        id: string,
+        options?: FromJobs
+    ): AsyncOperationResult<null, "not-found" | "not-stopped" | "a-job">
+}
+
+/**
+ * Throws for a job's workflow that something but the jobs' own code is
+ * starting: a mistake in the code, since it would start with no one asked.
+ */
+export function refuseJob(
+    workflow: Pick<Workflow, "name" | "job">,
+    { from_jobs }: FromJobs
+) {
+    if (workflow.job && from_jobs !== true) {
+        throw new Error(
+            `The ${workflow.name} workflow is a job's: start it with startJob (backend/jobs/start.ts), which asks for a person's approval when it needs one`
+        )
+    }
 }
 
 // How a step is tried: again after 10 seconds when it throws, then twice as
@@ -144,6 +176,8 @@ export function defineWorkflow<Input, Output>(definition: {
     // Which of its runs only a person logged in on the dashboard may run
     // again, by what it was started with: one that texts a customer, say
     only_people_retry?: (input: Input) => boolean
+    // Only `defineJob` says so (backend/jobs/define.ts)
+    job?: true
     run: (input: Input, context: WorkflowContext) => Promise<Output>
 }): Workflow<Input> {
     const { name, input, run, title, schedule, only_people_retry } = definition
@@ -194,7 +228,8 @@ export function defineWorkflow<Input, Output>(definition: {
                 const parsed = input.safeParse(fromStored(stored))
                 return !parsed.success || only_people_retry(parsed.data)
             }
-        }
+        },
+        job: definition.job ?? false
     }
 }
 

@@ -128,8 +128,12 @@ export async function listSettings(
         const default_value = json(definition.default)
         return {
             key,
+            name: definition.name ?? null,
             description: definition.description,
             lines: definition.lines ?? null,
+            unit: definition.unit ?? null,
+            // Whether only a person logged in themselves may change it
+            people_only: definition.people_only ?? false,
             schema: json(
                 z.toJSONSchema(definition.schema, { unrepresentable: "any" })
             ),

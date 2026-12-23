@@ -3,9 +3,10 @@ import { appDatabaseUrl } from "@/database"
 import { LIVE_CHANNEL, type LiveChange, live_change } from "./announce"
 
 // Hearing changes (./announce.ts) in this process: one connection of its
-// own, `LISTEN`ing on the channel, made when the first browser's stream
-// subscribes (./routes.ts) and kept from then on, and each change handed to
-// every stream. A lost connection is made again, and every stream told it
+// own, `LISTEN`ing on the channel, made when the first thing here
+// subscribes, the live settings as the server starts (settings/values.ts),
+// and kept from then on, and each change handed to them and to every
+// browser's stream (./routes.ts). A lost connection is made again, and every stream told it
 // may have missed something. It's the one connection the app holds beside
 // its pool and DBOS's, counted in database/index.ts's budget.
 

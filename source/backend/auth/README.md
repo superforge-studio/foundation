@@ -44,8 +44,12 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
 3. **The email.** `context.var.infra.startLogin`, with the address, the
    visitor's IP address (`visitorIp`, from Railway's `X-Real-IP`), which
    Infra's limits count by, and `link_to`, this request's own origin with
-   `/login`. Infra emails a six-digit code and a link to
-   `/login#<token>` when that origin is one of the project's domains, or
+   `/login`. A login asked for on a page of the admin, like one a job's
+   approval link opened, sends that page as `to`, and the link carries it
+   (`/login?to=<page>`), so the link lands where the code typed there would.
+   Only a path of this app's own is taken (`own_path`), and `/login` checks
+   it again before it follows it. Infra emails a six-digit code and a link
+   to `/login#<token>` when that origin is one of the project's domains, or
    localhost. The route answers the address as Infra keeps it, whether
    the email holds a link, and when the two stop working.
    `development` is the code and the link themselves, for the page to
@@ -56,8 +60,9 @@ each may be. The pages call them through `frontend/queries/auth.ts`, whose
    only once the visitor presses "Finish logging in". So the token stays
    out of addresses and logs, and a mail scanner that opens the link
    spends nothing. Infra answers whose address it was. That press is the
-   only one: the page then lands on the admin, or the page a login link
-   says (`?to=`, [A login link for someone](#a-login-link-for-someone)).
+   only one: the page then lands on the admin, or the page the link says
+   (`?to=`, the one the login was asked for on, or a
+   [login link for someone](#a-login-link-for-someone)'s).
    Someone logged in on this browser already who opens a link that was used
    or has run out lands there too, as who they are, since that's all they
    wanted of it (`landingAfterFailedLink`, `utilities/schemas/auth.ts`).

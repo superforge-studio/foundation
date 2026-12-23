@@ -16,6 +16,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccountRouteImport } from './routes/admin/account'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as ConnectRequest_idRouteImport } from './routes/connect.$request_id'
+import { Route as AdminApproveRequest_idRouteImport } from './routes/admin/approve.$request_id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const ConnectRequest_idRoute = ConnectRequest_idRouteImport.update({
   path: '/connect/$request_id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminApproveRequest_idRoute = AdminApproveRequest_idRouteImport.update({
+  id: '/approve/$request_id',
+  path: '/approve/$request_id',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AdminSettingsRoute
   '/connect/$request_id': typeof ConnectRequest_idRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/approve/$request_id': typeof AdminApproveRequest_idRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminSettingsRoute
   '/connect/$request_id': typeof ConnectRequest_idRoute
   '/admin': typeof AdminIndexRoute
+  '/admin/approve/$request_id': typeof AdminApproveRequest_idRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/admin/settings': typeof AdminSettingsRoute
   '/connect/$request_id': typeof ConnectRequest_idRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/approve/$request_id': typeof AdminApproveRequest_idRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/connect/$request_id'
     | '/admin/'
+    | '/admin/approve/$request_id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/connect/$request_id'
     | '/admin'
+    | '/admin/approve/$request_id'
   id:
     | '__root__'
     | '/'
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/connect/$request_id'
     | '/admin/'
+    | '/admin/approve/$request_id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -167,6 +179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectRequest_idRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/approve/$request_id': {
+      id: '/admin/approve/$request_id'
+      path: '/approve/$request_id'
+      fullPath: '/admin/approve/$request_id'
+      preLoaderRoute: typeof AdminApproveRequest_idRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
   }
 }
 
@@ -174,12 +193,14 @@ interface AdminRouteRouteChildren {
   AdminAccountRoute: typeof AdminAccountRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminApproveRequest_idRoute: typeof AdminApproveRequest_idRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAccountRoute: AdminAccountRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminApproveRequest_idRoute: AdminApproveRequest_idRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

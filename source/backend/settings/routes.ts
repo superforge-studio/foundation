@@ -5,7 +5,11 @@ import {
     type SettingChangeThrough,
     setting_change_note
 } from "@/utilities/settings/live"
-import { type LoggedInWith, permitted } from "../auth/logged-in"
+import {
+    type LoggedInWith,
+    permitted,
+    refuseUnlessThemselves
+} from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
 import { failure, validated } from "../failures"
@@ -42,7 +46,9 @@ const THROUGH: Record<LoggedInWith, SettingChangeThrough> = {
  * reaches the `settings` area: each one the code lists, its value and its
  * history, and setting one, or putting it back to its default, which takes
  * effect in every server process at once. Claude and an API token set one
- * as the person who allowed it, with `act`.
+ * as the person who allowed it, with `act`, but for one only a person may
+ * change (`people_only`), like the limit that says which jobs they need a
+ * person's approval for.
  */
 export const settingRoutes = new Hono<ApiEnvironment>()
     // Every live setting: what it does, its type as JSON Schema, its
@@ -95,7 +101,7 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     .put(
         "/settings/:key",
         described(
-            "Sets a live setting, checked against its schema, with why. It takes effect at once, with no deploy."
+            "Sets a live setting, checked against its schema, with why. It takes effect at once, with no deploy. One listed as people_only is changed only by a person on the dashboard: 403 browser-only."
         ),
         permitted("settings"),
         validated("param", key_path),
@@ -103,6 +109,12 @@ export const settingRoutes = new Hono<ApiEnvironment>()
         async (context) => {
             const { key } = context.req.valid("param")
             const { value, note } = context.req.valid("json")
+            const refused = isPeopleOnly(context.var, key)
+                ? refuseUnlessThemselves(context, context.var)
+                : null
+            if (refused !== null) {
+                return refused
+            }
             const changed = await change(context.var, { key, value, note })
             if (changed.ok) {
                 return context.json({ change: changed.data }, 200)
@@ -128,7 +140,7 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     .delete(
         "/settings/:key",
         described(
-            "Puts a live setting back to its default, with why (`note`)."
+            "Puts a live setting back to its default, with why (`note`). One listed as people_only is changed only by a person on the dashboard: 403 browser-only."
         ),
         permitted("settings"),
         validated("param", key_path),
@@ -136,6 +148,12 @@ export const settingRoutes = new Hono<ApiEnvironment>()
         async (context) => {
             const { key } = context.req.valid("param")
             const { note } = context.req.valid("query")
+            const refused = isPeopleOnly(context.var, key)
+                ? refuseUnlessThemselves(context, context.var)
+                : null
+            if (refused !== null) {
+                return refused
+            }
             const changed = await change(context.var, {
                 key,
                 value: null,
@@ -153,6 +171,18 @@ export const settingRoutes = new Hono<ApiEnvironment>()
             }
         }
     )
+
+// Whether only a person logged in themselves may change the setting at `key`
+function isPeopleOnly(
+    { live_settings }: Pick<ApiEnvironment["Variables"], "live_settings">,
+    key: string
+) {
+    const { definitions } = live_settings
+    return (
+        Object.hasOwn(definitions, key) &&
+        definitions[key]?.people_only === true
+    )
+}
 
 // A change, as whoever's asking, then read into this process's values at
 // once, so its next read has it, rather than once the announcement comes

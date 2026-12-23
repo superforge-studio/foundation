@@ -188,6 +188,8 @@ function sample(table: string, column: Column, variant: number) {
             return `sample-${variant}`
         case "_text":
             return [`sample-${variant}`]
+        case "_uuid":
+            return [randomUUID()]
         case "int2":
         case "int4":
         case "int8":

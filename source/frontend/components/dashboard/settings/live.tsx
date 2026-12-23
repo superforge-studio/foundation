@@ -7,6 +7,10 @@ import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import { Textarea } from "@/frontend/components/primitives/textarea"
+import {
+    EmailLoginNeeded,
+    needsEmailLogin
+} from "@/frontend/components/site/email-login-needed"
 import { useSession } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
 import {
@@ -17,7 +21,9 @@ import {
     settingChangesQuery
 } from "@/frontend/queries/settings"
 import { allows } from "@/utilities/permissions"
-import { card, EmptyCard, Skeleton } from "../layout"
+import { dollars } from "@/utilities/primitives/dollars"
+import { TEMPLATE_LIVE_SETTINGS } from "@/utilities/settings/live"
+import { card, Skeleton } from "../layout"
 import { useNow } from "../marks"
 import { CopyPrompt } from "../prompt"
 import { CouldNotLoad, textButton } from "../shell"
@@ -32,6 +38,7 @@ import { PartSection } from "./part"
 // area, and changed by one that writes it.
 
 // The prompt that has Claude Code list a live setting, for an app with none
+// of its own yet
 const FIRST_SETTING_PROMPT =
     "Add a live setting to this app, in source/utilities/settings/live/app.ts, as backend/settings/README.md says: <what it is, like the model a feature asks>. Read it with setting(key) where it's used."
 
@@ -42,8 +49,6 @@ export function PreferencesLine() {
     const count = settings.data?.length
     if (count === undefined || session.status !== "logged-in") {
         return null
-    } else if (count === 0) {
-        return "None yet"
     } else {
         return allows(session.permissions, "settings", "write")
             ? `${count} you can change here`
@@ -60,13 +65,21 @@ export function LiveSettings() {
         return null
     }
     const may_change = allows(session.permissions, "settings", "write")
+    const listed = settings.data ?? []
+    // Whether there's one a connected app may change too
+    const shared = listed.some((setting) => !setting.people_only)
+    const none_of_its_own = listed.every((setting) =>
+        Object.hasOwn(TEMPLATE_LIVE_SETTINGS, setting.key)
+    )
     return (
         <PartSection
             title="Preferences"
             note={
-                may_change
-                    ? "What you can change here yourself. A change takes effect at once, and an app you've connected, like Claude, can make one too, as you."
-                    : "How the app is set to work. Your role can see these, and not change them."
+                !may_change
+                    ? "How the app is set to work. Your role can see these, and not change them."
+                    : shared
+                      ? "What you can change here yourself. A change takes effect at once, and an app you've connected, like Claude, can make one too, as you, unless it says otherwise."
+                      : "What you can change here yourself. A change takes effect at once."
             }
         >
             {settings.isPending ? (
@@ -76,33 +89,32 @@ export function LiveSettings() {
                     what="The list of preferences"
                     onRetry={() => settings.refetch()}
                 />
-            ) : settings.data.length === 0 ? (
+            ) : (
                 <div className="flex flex-col gap-3">
-                    <EmptyCard>
-                        None yet. A preference is something the app looks up as
-                        it works, like which AI model a feature asks.
-                        {may_change &&
-                            " Claude Code adds one, and then you change it here."}
-                    </EmptyCard>
-                    {may_change && (
-                        <CopyPrompt
-                            track="settings-live-first"
-                            prompt={FIRST_SETTING_PROMPT}
-                            look="text"
-                        />
+                    <ul className={cn(card, "flex flex-col divide-y")}>
+                        {listed.map((setting) => (
+                            <SettingRow
+                                key={setting.key}
+                                setting={setting}
+                                may_change={may_change}
+                                now={now}
+                            />
+                        ))}
+                    </ul>
+                    {may_change && none_of_its_own && (
+                        <div className="flex flex-col gap-2">
+                            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                                Claude Code can add more, like which AI model a
+                                feature asks, and then you change it here.
+                            </p>
+                            <CopyPrompt
+                                track="settings-live-first"
+                                prompt={FIRST_SETTING_PROMPT}
+                                look="text"
+                            />
+                        </div>
                     )}
                 </div>
-            ) : (
-                <ul className={cn(card, "flex flex-col divide-y")}>
-                    {settings.data.map((setting) => (
-                        <SettingRow
-                            key={setting.key}
-                            setting={setting}
-                            may_change={may_change}
-                            now={now}
-                        />
-                    ))}
-                </ul>
             )}
         </PartSection>
     )
@@ -124,11 +136,18 @@ function SettingRow({
         <li className="flex flex-col gap-3 px-4 py-4">
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                 <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-                    <span className="font-medium font-mono text-sm">
-                        {setting.key}
+                    <span
+                        className={cn(
+                            "font-medium text-sm",
+                            setting.name === null && "font-mono"
+                        )}
+                    >
+                        {setting.name ?? setting.key}
                     </span>
                     <p className="max-w-prose text-pretty text-muted-foreground text-sm">
                         {setting.description}
+                        {setting.people_only &&
+                            " Only a person can change this, never an app you've connected."}
                     </p>
                 </div>
                 <div className="flex items-center gap-4">
@@ -168,7 +187,7 @@ function SettingRow({
                 />
             ) : (
                 <div className="flex flex-col gap-2">
-                    <ValueView value={setting.value} lines={setting.lines} />
+                    <ValueView value={setting.value} setting={setting} />
                     {setting.is_default ? (
                         <p className="text-muted-foreground text-sm">
                             Its default
@@ -184,7 +203,7 @@ function SettingRow({
                             <div className="pt-2">
                                 <ValueView
                                     value={setting.default}
-                                    lines={setting.lines}
+                                    setting={setting}
                                 />
                             </div>
                         </details>
@@ -213,17 +232,19 @@ function SettingRow({
     )
 }
 
-// A value as it reads: a string as text, anything else as JSON, an object
-// laid out as deep as it goes
+// A value as it reads: an amount of money as one, a string as text,
+// anything else as JSON, an object laid out as deep as it goes
 function ValueView({
     value,
-    lines
+    setting
 }: {
     value: unknown
-    lines: LiveSettingShown["lines"]
+    setting: Pick<LiveSettingShown, "lines" | "unit">
 }) {
-    if (typeof value === "string") {
-        return lines === "many" || value.includes("\n") ? (
+    if (typeof value === "number" && setting.unit === "dollars") {
+        return <p className="font-medium tabular-nums">{dollars(value)}</p>
+    } else if (typeof value === "string") {
+        return setting.lines === "many" || value.includes("\n") ? (
             <p className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm">
                 {value}
             </p>
@@ -244,11 +265,13 @@ function ValueView({
 // A string schema's choices, when its JSON Schema lists them
 const choices_schema = z.object({ enum: z.array(z.string()).min(1) })
 
-// How a value is edited: as text on one line or many, as one of a list's
-// choices, or as JSON
+// How a value is edited: as an amount of money, as text on one line or many,
+// as one of a list's choices, or as JSON
 function editorFor(setting: LiveSettingShown) {
     const choices = choices_schema.safeParse(setting.schema)
-    if (choices.success) {
+    if (setting.unit === "dollars") {
+        return { kind: "dollars" as const }
+    } else if (choices.success) {
         return { kind: "choice" as const, choices: choices.data.enum }
     } else if (typeof setting.value === "string") {
         const many =
@@ -277,7 +300,7 @@ function SettingEditor({
             : JSON.stringify(setting.value, null, 2)
     )
     const [note, setNote] = useState("")
-    const [not_json, setNotJson] = useState<string | null>(null)
+    const [unread, setUnread] = useState<string | null>(null)
     const changing = useMutation({
         ...changeSetting,
         onSuccess: async () => {
@@ -289,16 +312,30 @@ function SettingEditor({
         changing.error === null ? null : failureOf(changing.error).message
 
     function save() {
+        if (editor.kind === "dollars") {
+            // As someone types an amount: "5", "$1,200", "12.50"
+            const amount = text.replace(/[$,\s]/g, "")
+            const value = amount === "" ? Number.NaN : Number(amount)
+            setUnread(
+                Number.isFinite(value) && value >= 0
+                    ? null
+                    : "Enter an amount in dollars, like 5 or 12.50."
+            )
+            if (Number.isFinite(value) && value >= 0) {
+                changing.mutate({ key: setting.key, value, note })
+            }
+            return
+        }
         if (editor.kind !== "json") {
             changing.mutate({ key: setting.key, value: text, note })
             return
         }
         try {
             const value: unknown = JSON.parse(text)
-            setNotJson(null)
+            setUnread(null)
             changing.mutate({ key: setting.key, value, note })
         } catch (error) {
-            setNotJson(
+            setUnread(
                 error instanceof Error
                     ? `That isn't JSON: ${error.message}`
                     : "That isn't JSON"
@@ -306,11 +343,26 @@ function SettingEditor({
         }
     }
 
+    if (needsEmailLogin(changing.error)) {
+        // Logged in with a link a connected app or an API token made, which
+        // can't change what only a person may
+        return <EmailLoginNeeded to="change this" />
+    }
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-                <Label htmlFor={`${ids}-value`}>Value</Label>
-                {editor.kind === "choice" ? (
+                <Label htmlFor={`${ids}-value`}>
+                    {editor.kind === "dollars" ? "Dollars" : "Value"}
+                </Label>
+                {editor.kind === "dollars" ? (
+                    <Input
+                        id={`${ids}-value`}
+                        inputMode="decimal"
+                        value={text}
+                        onChange={(event) => setText(event.target.value)}
+                        className="w-32 tabular-nums"
+                    />
+                ) : editor.kind === "choice" ? (
                     <select
                         id={`${ids}-value`}
                         value={text}
@@ -359,12 +411,12 @@ function SettingEditor({
                     className="max-w-md"
                 />
             </div>
-            {(not_json ?? failure) !== null && (
+            {(unread ?? failure) !== null && (
                 <p
                     role="alert"
                     className="whitespace-pre-wrap text-pretty font-medium text-destructive text-sm"
                 >
-                    {not_json ?? failure}
+                    {unread ?? failure}
                 </p>
             )}
             <div className="flex flex-wrap items-center gap-3">
@@ -469,10 +521,7 @@ function SettingHistory({
                         {change.value === null ? (
                             <p className="text-sm">Back to its default</p>
                         ) : (
-                            <ValueView
-                                value={change.value}
-                                lines={setting.lines}
-                            />
+                            <ValueView value={change.value} setting={setting} />
                         )}
                         {!change.fits && (
                             <p className="text-pretty text-muted-foreground text-sm">
