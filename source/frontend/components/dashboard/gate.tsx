@@ -50,7 +50,7 @@ export function DashboardLogin({ heading }: { heading: string }) {
 }
 
 // A page of its own, under the business's mark: a heading and what's under it
-function Notice({
+export function Notice({
     heading,
     children
 }: {

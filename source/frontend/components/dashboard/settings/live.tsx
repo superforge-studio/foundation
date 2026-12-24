@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cn } from "cn"
 import { History, Pencil } from "lucide-react"
-import { useId, useState } from "react"
+import { Activity, useId, useState } from "react"
 import { z } from "zod"
 import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
@@ -62,11 +62,21 @@ export function LiveSettings() {
     const session = useSession()
     const settings = useQuery(liveSettingsQuery)
     const now = useNow()
+    // The query can leave the cache while the admin is hidden. Keep the
+    // same rows mounted with their editors until both checks succeed.
+    const [last, setLast] = useState(settings.data)
+    if (settings.isSuccess && last !== settings.data) {
+        setLast(settings.data)
+    }
     if (session.status !== "logged-in") {
         return null
     }
     const may_change = allows(session.permissions, "settings", "write")
-    const listed = settings.data ?? []
+    const listed = settings.data ?? last ?? []
+    const keep_editors =
+        last !== undefined &&
+        (!settings.isError ||
+            failureOf(settings.error).reason === "unavailable")
     // Whether there's one a connected app may change too
     const shared = listed.some((setting) => !setting.people_only)
     const none_of_its_own = listed.every((setting) =>
@@ -83,39 +93,42 @@ export function LiveSettings() {
                       : "What you can change here yourself. A change takes effect at once."
             }
         >
-            {settings.isPending ? (
-                <Skeleton className="h-28" />
-            ) : settings.isError ? (
+            {settings.isPending && <Skeleton className="h-28" />}
+            {settings.isError && (
                 <CouldNotLoad
                     what="The list of preferences"
                     onRetry={() => settings.refetch()}
                 />
-            ) : (
-                <div className="flex flex-col gap-3">
-                    <ul className={cn(card, "flex flex-col divide-y")}>
-                        {listed.map((setting) => (
-                            <SettingRow
-                                key={setting.key}
-                                setting={setting}
-                                may_change={may_change}
-                                now={now}
-                            />
-                        ))}
-                    </ul>
-                    {may_change && none_of_its_own && (
-                        <div className="flex flex-col gap-2">
-                            <p className="max-w-prose text-pretty text-muted-foreground text-sm">
-                                Claude Code can add more, like which AI model a
-                                feature asks, and then you change it here.
-                            </p>
-                            <CopyPrompt
-                                track="settings-live-first"
-                                prompt={FIRST_SETTING_PROMPT}
-                                look="text"
-                            />
-                        </div>
-                    )}
-                </div>
+            )}
+            {keep_editors && (
+                <Activity mode={settings.isSuccess ? "visible" : "hidden"}>
+                    <div className="flex flex-col gap-3">
+                        <ul className={cn(card, "flex flex-col divide-y")}>
+                            {listed.map((setting) => (
+                                <SettingRow
+                                    key={setting.key}
+                                    setting={setting}
+                                    may_change={may_change}
+                                    now={now}
+                                />
+                            ))}
+                        </ul>
+                        {may_change && none_of_its_own && (
+                            <div className="flex flex-col gap-2">
+                                <p className="max-w-prose text-pretty text-muted-foreground text-sm">
+                                    Claude Code can add more, like which AI
+                                    model a feature asks, and then you change it
+                                    here.
+                                </p>
+                                <CopyPrompt
+                                    track="settings-live-first"
+                                    prompt={FIRST_SETTING_PROMPT}
+                                    look="text"
+                                />
+                            </div>
+                        )}
+                    </div>
+                </Activity>
             )}
         </PartSection>
     )

@@ -407,9 +407,12 @@ them where they meant to go.
 - **The admin is wrapped in `data-private`**, so the pages' script never
   keeps the text of what's clicked inside it (`frontend/visitors/README.md`).
 - **A screen reads who's logged in with `useSession()`**
-  (`frontend/queries/auth.ts`), which answers `loading` and `logged-out`
-  inside the frame too, though `route.tsx` has dealt with both: a screen
-  returns null for them. **A button that writes** shows only to a role
+  (`frontend/queries/auth.ts`). Only draw the screen for `logged-in`.
+  If a check fails, `route.tsx` shows Retry and `SessionContent` hides
+  the frame, keeping edits in memory with its effects stopped. It opens
+  again for the same person with the same access. Expiry, a refusal or
+  a change of person or permissions discards that screen and its drafts.
+  **A button that writes** shows only to a role
   that may: `allows(session.permissions, "team", "write")`, as Add
   someone does.
 

@@ -1,14 +1,18 @@
 import {
+    hashKey,
     matchQuery,
     mutationOptions,
+    type QueryClient,
     queryOptions,
     useQuery
 } from "@tanstack/react-query"
 import { useHydrated } from "@tanstack/react-router"
 import type { InferResponseType } from "hono/client"
+import { createContext, useContext } from "react"
+import { z } from "zod"
 import { client } from "@/backend/client"
 import { turnOffPush } from "@/frontend/notifications/push"
-import type { Permissions } from "@/utilities/permissions"
+import { LEVELS, type Permissions } from "@/utilities/permissions"
 import type { LoginProof } from "@/utilities/schemas/auth"
 import { FailedRequest, readFailure } from "./failures"
 
@@ -30,6 +34,13 @@ export type SessionAnswer = InferResponseType<
 /** Who's logged in, as the API answers them: one of the team. */
 export type SessionUser = NonNullable<SessionAnswer["user"]>
 
+// A proxy can answer a failed request with a successful status. Require
+// the parts that identify a team member and their access.
+const session_access = z.object({
+    user: z.object({ id: z.string().min(1), role: z.string() }).nullable(),
+    permissions: z.record(z.string(), z.enum(LEVELS)).nullable()
+})
+
 /**
  * Who's logged in: GET /api/auth/session, as it answered, or null once
  * this browser has logged out. `useSession()` reads the team member from
@@ -37,20 +48,73 @@ export type SessionUser = NonNullable<SessionAnswer["user"]>
  */
 export const sessionQuery = queryOptions({
     queryKey: ["session"],
-    queryFn: async (): Promise<SessionAnswer | null> => {
-        const response = await client.api.auth.session.$get()
+    // An offline check must reach the retry screen, even on the first load.
+    networkMode: "always",
+    refetchOnReconnect: true,
+    retry: false,
+    queryFn: async ({
+        client: cache,
+        queryKey,
+        signal
+    }): Promise<SessionAnswer | null> => {
+        const response = await client.api.auth.session.$get(
+            {},
+            { init: { signal } }
+        )
+        let answer: SessionAnswer | null
         if (response.ok) {
-            return await response.json()
+            answer = await response.json()
+            if (!session_access.safeParse(answer).success) {
+                throw new Error("The server didn't confirm the login")
+            }
+        } else if ([401, 403].includes(response.status)) {
+            answer = null
         } else {
             throw new FailedRequest(await readFailure(response))
         }
+        // Expiry or a change of account or access in another tab must
+        // discard the previous person's cached answers as logout does.
+        const previous = cache.getQueryData<SessionAnswer | null>(queryKey)
+        if (
+            !signal.aborted &&
+            previous?.user &&
+            sessionKey(previous) !== sessionKey(answer)
+        ) {
+            forgetOtherQueries(cache)
+        }
+        return answer
     }
 })
+
+/** A draft belongs to just one person with the same access. */
+export function sessionKey(
+    answer: Pick<SessionAnswer, "user" | "permissions"> | null
+) {
+    return hashKey([answer?.user?.id, answer?.user?.role, answer?.permissions])
+}
+
+function forgetOtherQueries(cache: QueryClient) {
+    const session = { queryKey: sessionQuery.queryKey, exact: true }
+    cache.removeQueries({
+        predicate: (query) => !matchQuery(session, query)
+    })
+}
 
 export type Session =
     | { status: "loading" }
     | { status: "logged-out" }
-    | { status: "logged-in"; user: SessionUser; permissions: Permissions }
+    | { status: "unavailable"; retry: () => void; retrying: boolean }
+    | LoggedInSession
+
+export type LoggedInSession = {
+    status: "logged-in"
+    user: SessionUser
+    permissions: Permissions
+}
+
+// Within the admin, read the frame's answer. It hides the entire screen
+// together on a failed check so individual editors don't unmount first.
+export const FrameSession = createContext<LoggedInSession | null>(null)
 
 /**
  * Which of the team is logged in, for any component. A prerendered page is
@@ -60,17 +124,35 @@ export type Session =
  * the root's, whose toolbar may have its answer already, and a page drawn
  * logged in over a visitor's HTML doesn't match it. Treat "loading" like a
  * visitor, and hide only what would jump. Anyone who isn't one of the team
- * is "logged-out" here.
+ * is "logged-out" here. A check that got no answer is "unavailable",
+ * even if an earlier check had found someone logged in.
  */
 export function useSession(): Session {
-    const session = useQuery(sessionQuery)
+    const frame = useContext(FrameSession)
+    const session = useQuery({
+        ...sessionQuery,
+        enabled: frame === null,
+        subscribed: frame === null
+    })
     // False while React draws over the HTML the server drew, and true from
     // then on, for anything drawn after it too
     const hydrated = useHydrated()
-    if (!hydrated || session.isPending) {
+    if (frame !== null) {
+        return frame
+    } else if (!hydrated) {
         return { status: "loading" }
     } else if (
         session.isError ||
+        (session.isPending && session.errorUpdateCount > 0)
+    ) {
+        return {
+            status: "unavailable",
+            retry: () => void session.refetch({ cancelRefetch: false }),
+            retrying: session.isFetching
+        }
+    } else if (session.isPending) {
+        return { status: "loading" }
+    } else if (
         session.data === null ||
         session.data.user === null ||
         session.data.permissions === null
@@ -178,8 +260,6 @@ export const logOut = mutationOptions({
         context.client.setQueryData(sessionQuery.queryKey, null)
         // Then everything else goes, with anything still being fetched for
         // them, whose answer is dropped when it comes
-        context.client.removeQueries({
-            predicate: (query) => !matchQuery(session, query)
-        })
+        forgetOtherQueries(context.client)
     }
 })

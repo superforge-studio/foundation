@@ -25,7 +25,9 @@ secret key, nor while Infra isn't answering. The server asks Infra once
 which project its key is for, and again a minute after a failure. The
 page asks once (`commentBoardQuery`, `queries/comments.ts`), so the
 toolbar never goes from under a comment being written, and the next page
-loaded asks again.
+loaded asks again. A failed login check hides the toolbar and pauses
+picking. It brings back a draft only if the same person with the same
+access returns in that page.
 
 ## How it works
 

@@ -22,6 +22,7 @@ import {
     PopoverTitle,
     PopoverTrigger
 } from "@/frontend/components/primitives/popover"
+import { SessionContent } from "@/frontend/components/site/session"
 import { useSession } from "@/frontend/queries/auth"
 import { commentBoardQuery } from "@/frontend/queries/comments"
 import type { CommentedElement } from "@/utilities/schemas/comments"
@@ -86,11 +87,18 @@ export function Toolbar() {
     const mouse = useMouse()
     const asking = session.status === "logged-in" && mouse
     const board = useQuery({ ...commentBoardQuery, enabled: asking })
-    if (asking && board.data !== undefined && board.data !== null) {
-        return <LoggedInToolbar />
-    } else {
+    if (
+        !mouse ||
+        board.data === undefined ||
+        board.data === null ||
+        session.status === "loading" ||
+        session.status === "logged-out"
+    ) {
         return null
     }
+    return (
+        <SessionContent session={session} render={() => <LoggedInToolbar />} />
+    )
 }
 
 // A pointer that can hover and point precisely, as a mouse or a trackpad
