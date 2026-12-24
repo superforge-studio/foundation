@@ -128,24 +128,39 @@ describe("a push", () => {
         )
     })
 
-    test("isn't shown while the app is in front, except in Safari, and a test always is", async () => {
-        const in_front = [appWindow("/admin", true)]
+    test.each(["/pricing", "/administrator", "/login?to=/admin"])(
+        "shows in Chrome with %s in front and an admin tab behind",
+        async (path) => {
+            const chrome = worker(CHROME, [
+                appWindow(path, true),
+                appWindow("/admin/orders")
+            ])
+            await chrome.push(MESSAGE)
+            expect(chrome.shown).toHaveBeenCalledOnce()
+        }
+    )
 
-        const chrome = worker(CHROME, in_front)
-        await chrome.push(MESSAGE)
-        expect(chrome.shown).not.toHaveBeenCalled()
-        await chrome.push({ ...MESSAGE, tag: "test" })
-        expect(chrome.shown).toHaveBeenCalledOnce()
+    test.each(["/admin", "/admin/orders?sort=newest"])(
+        "isn't shown with %s in front, except in Safari, and a test always is",
+        async (path) => {
+            const in_front = [appWindow(path, true)]
 
-        const safari = worker(SAFARI, in_front)
-        await safari.push(MESSAGE)
-        expect(safari.shown).toHaveBeenCalledOnce()
+            const chrome = worker(CHROME, in_front)
+            await chrome.push(MESSAGE)
+            expect(chrome.shown).not.toHaveBeenCalled()
+            await chrome.push({ ...MESSAGE, tag: "test" })
+            expect(chrome.shown).toHaveBeenCalledOnce()
 
-        // Open, but behind something else
-        const behind = worker(CHROME, [appWindow("/admin", false)])
-        await behind.push(MESSAGE)
-        expect(behind.shown).toHaveBeenCalledOnce()
-    })
+            const safari = worker(SAFARI, in_front)
+            await safari.push(MESSAGE)
+            expect(safari.shown).toHaveBeenCalledOnce()
+
+            // Open, but behind something else
+            const behind = worker(CHROME, [appWindow("/admin", false)])
+            await behind.push(MESSAGE)
+            expect(behind.shown).toHaveBeenCalledOnce()
+        }
+    )
 
     test("puts its number on the app's icon, clears it at 0, and leaves it without one", async () => {
         const sw = worker(CHROME)

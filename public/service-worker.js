@@ -44,7 +44,16 @@ function read(data) {
     }
 }
 
-// Shows a message, unless the app is open and in front, where whoever's
+// A public page, even in front, doesn't show the team's updates.
+function isAdminWindow(window) {
+    const { origin, pathname } = new URL(window.url)
+    return (
+        origin === self.location.origin &&
+        (pathname === HOME || pathname.startsWith(`${HOME}/`))
+    )
+}
+
+// Shows a message unless the admin is open and in front, where whoever's
 // looking sees it already. A test always shows, since it's sent from the
 // app (backend/push/routes.ts), and so does every push in Safari.
 async function show(message) {
@@ -59,7 +68,7 @@ async function show(message) {
     if (
         !WEBKIT &&
         message.tag !== "test" &&
-        windows.some((window) => window.focused)
+        windows.some((window) => window.focused && isAdminWindow(window))
     ) {
         return
     }
@@ -130,13 +139,7 @@ async function open(url) {
         type: "window",
         includeUncontrolled: true
     })
-    const admin = windows.find((window) => {
-        const { origin, pathname } = new URL(window.url)
-        return (
-            origin === self.location.origin &&
-            (pathname === HOME || pathname.startsWith(`${HOME}/`))
-        )
-    })
+    const admin = windows.find(isAdminWindow)
     if (admin === undefined) {
         await self.clients.openWindow(url)
     } else {

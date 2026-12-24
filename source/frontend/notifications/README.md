@@ -63,7 +63,7 @@ everywhere they had them (`backend/push/README.md`, "What's kept").
   kept in step, and a clicked notification taking the admin where it
   points without loading again.
 - `public/service-worker.js`, at the site's root: shows each push, unless
-  the app is open and in front, where whoever's looking sees it already
+  an admin page is in front. A public page never hides a team notification
   (Safari always shows one, since it takes notifications away from a site
   whose push shows nothing, and the test always shows), puts a push's
   `badge` on the app's icon, and opens where a clicked one points, only
