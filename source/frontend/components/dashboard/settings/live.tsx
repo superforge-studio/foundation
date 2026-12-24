@@ -28,6 +28,7 @@ import { useNow } from "../marks"
 import { CopyPrompt } from "../prompt"
 import { CouldNotLoad, textButton } from "../shell"
 import { moment, since } from "../words"
+import { saveAmount } from "./amount"
 import { PartSection } from "./part"
 
 // Settings' Preferences: the live settings, what the app reads while it
@@ -313,17 +314,11 @@ function SettingEditor({
 
     function save() {
         if (editor.kind === "dollars") {
-            // As someone types an amount: "5", "$1,200", "12.50"
-            const amount = text.replace(/[$,\s]/g, "")
-            const value = amount === "" ? Number.NaN : Number(amount)
             setUnread(
-                Number.isFinite(value) && value >= 0
-                    ? null
-                    : "Enter an amount in dollars, like 5 or 12.50."
+                saveAmount(text, (value) =>
+                    changing.mutate({ key: setting.key, value, note })
+                )
             )
-            if (Number.isFinite(value) && value >= 0) {
-                changing.mutate({ key: setting.key, value, note })
-            }
             return
         }
         if (editor.kind !== "json") {
@@ -358,8 +353,15 @@ function SettingEditor({
                     <Input
                         id={`${ids}-value`}
                         inputMode="decimal"
+                        aria-invalid={unread !== null}
+                        aria-describedby={
+                            unread === null ? undefined : `${ids}-problem`
+                        }
                         value={text}
-                        onChange={(event) => setText(event.target.value)}
+                        onChange={(event) => {
+                            setText(event.target.value)
+                            setUnread(null)
+                        }}
                         className="w-32 tabular-nums"
                     />
                 ) : editor.kind === "choice" ? (
@@ -413,6 +415,7 @@ function SettingEditor({
             </div>
             {(unread ?? failure) !== null && (
                 <p
+                    id={`${ids}-problem`}
                     role="alert"
                     className="whitespace-pre-wrap text-pretty font-medium text-destructive text-sm"
                 >

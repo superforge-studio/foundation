@@ -257,6 +257,9 @@ under its name, then the part is, with the way back (`Panes`' `slim`).
 | This app      | **Preferences** (`preferences`): the live settings, the approval limit for jobs among them (`settings/live.tsx`) |
 | Add pages     | **Build a new page** (`build`): the prompts that build one (`overview/building.tsx`)                             |
 
+- **Dollar amounts in Preferences** accept a period for decimals and
+  commas between groups of thousands, as in `$1,200.50`. With `5,00`,
+  the editor keeps the text for correction and sends no change.
 - **A role sees only the parts whose area it may read**, and a group with
   none left isn't drawn. With one part to read, there's no list: it's the
   screen (`PartAlone`). Leaving a part out of the list protects nothing:
