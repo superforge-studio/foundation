@@ -42,7 +42,10 @@ loaded asks again.
    **Save**, or **⌘↵**, posts it to the app's own `POST /api/comments`
    (`backend/comments/routes.ts`), which sends it on to Infra with the
    key and who's logged in (`backend/infra/README.md`, "Comments").
-   Comment mode ends, and the toolbar names the note it became on the
+   While the toolbar says **Saving…**, it keeps the element and text
+   together. Clicks on the page, Escape and a second Save have no effect
+   until the request finishes.
+   Once saved, comment mode ends and the toolbar names the note on the
    app's board, copied with **Copy name** checked: **Copied Atomic
    Wraps #6** (below).
 4. **Escape**, which the Comment button shows while comment mode is
