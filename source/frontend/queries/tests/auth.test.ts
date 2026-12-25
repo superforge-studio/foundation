@@ -3,7 +3,13 @@ import {
     QueryClient,
     QueryClientProvider
 } from "@tanstack/react-query"
-import { act, createElement, useLayoutEffect, useState } from "react"
+import {
+    act,
+    createElement,
+    type ReactNode,
+    useLayoutEffect,
+    useState
+} from "react"
 import { createRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { expect, onTestFinished, test, vi } from "vitest"
@@ -17,7 +23,8 @@ import {
     type Session,
     type SessionAnswer,
     sessionQuery,
-    useSession
+    useSession,
+    verifyLogin
 } from "../auth"
 
 // What useSession() tells a page drawn over the HTML the server drew for a
@@ -42,6 +49,9 @@ const LOGGED_IN: SessionAnswer = {
     scopes: null
 }
 
+// And no one, as it answers a visitor
+const VISITOR: SessionAnswer = { user: null, permissions: null, scopes: null }
+
 function Status() {
     return useSession().status
 }
@@ -64,7 +74,10 @@ test("a page that hydrates is drawn for a visitor, though the browser already kn
 // A browser root for React in Node. The screen draws no host elements,
 // so only the root needs to take events. Its layout effect stands in for
 // a keyboard shortcut, and lets the test edit only a visible screen.
-function openPage(client: QueryClient) {
+function openPage(
+    client: QueryClient,
+    draw: (props: { page: PageState }) => ReactNode = Page
+) {
     vi.stubGlobal(
         "document",
         Object.assign(new EventTarget(), {
@@ -93,7 +106,7 @@ function openPage(client: QueryClient) {
         createElement(
             QueryClientProvider,
             { client },
-            createElement(Page, { page })
+            createElement(draw, { page })
         )
     )
     return page
@@ -135,6 +148,18 @@ function Page({ page }: { page: PageState }) {
     })
 }
 
+// Stands in for the login form, which every page draws for "logged-out"
+// and which forgets the code it's waiting for once it's gone
+function WayIn({ page }: { page: PageState }) {
+    const session = useSession()
+    useLayoutEffect(() => {
+        page.session = session
+    }, [page, session])
+    return session.status === "logged-out"
+        ? createElement(Editor, { page })
+        : null
+}
+
 function unavailable() {
     return Response.json(
         { error: { reason: "unavailable", message: "Try later" } },
@@ -156,9 +181,7 @@ test("a first check that fails offers Retry without opening an editor", async ()
         createElement(RetrySession, { session: page.session })
     )
     expect(retry).toContain("Keep this page open and choose Retry")
-    request.mockResolvedValueOnce(
-        Response.json({ user: null, permissions: null, scopes: null })
-    )
+    request.mockResolvedValueOnce(Response.json(VISITOR))
     page.session.retry()
     await vi.waitFor(() => expect(page.session.status).toBe("logged-out"))
     expect(page.editor).toBeNull()
@@ -196,11 +219,7 @@ test("a failed recheck hides the screen and stops its effects until the same per
 })
 
 test.each([
-    [
-        "expired",
-        () => Response.json({ user: null, permissions: null, scopes: null }),
-        "logged-out"
-    ],
+    ["expired", () => Response.json(VISITOR), "logged-out"],
     ["no login", () => new Response(null, { status: 401 }), "logged-out"],
     ["forbidden", () => new Response(null, { status: 403 }), "logged-out"],
     [
@@ -270,5 +289,69 @@ test("a login check that finishes after logout cannot put the editor back", asyn
     await vi.waitFor(() => expect(page.session.status).toBe("logged-out"))
     expect(page.editor).toBeNull()
     expect(client.getQueryData(sessionQuery.queryKey)).toBeNull()
+    expect(client.getQueryData(["private"])).toBeUndefined()
+})
+
+test("a visitor keeps the code they're typing when a recheck fails", async () => {
+    const request = vi.fn(async () => Response.json(VISITOR))
+    vi.stubGlobal("fetch", request)
+    const client = new QueryClient()
+    const page = openPage(client, WayIn)
+    await vi.waitFor(() => expect(page.editor?.text).toBe(""))
+    page.editor?.type("123 456")
+    await vi.waitFor(() => expect(page.editor?.text).toBe("123 456"))
+    // Back from their inbox, on a connection that isn't there yet
+    request.mockRejectedValueOnce(new TypeError("Offline"))
+    await client.refetchQueries({ queryKey: sessionQuery.queryKey })
+    expect(client.getQueryState(sessionQuery.queryKey)?.status).toBe("error")
+    // Long enough for the page to have drawn the failure
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(page.session.status).toBe("logged-out")
+    expect(page.editor?.text).toBe("123 456")
+})
+
+test("a login whose check fails offers Retry, not the code just used", async () => {
+    const request = vi.fn(async () => Response.json(VISITOR))
+    vi.stubGlobal("fetch", request)
+    const client = new QueryClient()
+    const page = openPage(client, WayIn)
+    await vi.waitFor(() => expect(page.session.status).toBe("logged-out"))
+    request.mockResolvedValueOnce(Response.json({ user: LOGGED_IN.user }))
+    request.mockResolvedValueOnce(unavailable())
+    await new MutationObserver(client, verifyLogin).mutate({
+        email: "ada@example.com",
+        code: "123456"
+    })
+    await vi.waitFor(() => expect(page.session.status).toBe("unavailable"))
+    expect(page.editor).toBeNull()
+    if (page.session.status !== "unavailable") {
+        throw new Error("Expected a retry")
+    }
+    request.mockResolvedValueOnce(Response.json(LOGGED_IN))
+    page.session.retry()
+    await vi.waitFor(() => expect(page.session.status).toBe("logged-in"))
+})
+
+test("another person's login link discards the first person's data and draft, even after a failed check", async () => {
+    const request = vi.fn(async () => Response.json(LOGGED_IN))
+    vi.stubGlobal("fetch", request)
+    const client = new QueryClient()
+    const page = openPage(client)
+    await vi.waitFor(() => expect(page.editor?.text).toBe(""))
+    client.setQueryData(["private"], "Earlier data")
+    page.editor?.type("Unsent draft")
+    await vi.waitFor(() => expect(page.editor?.text).toBe("Unsent draft"))
+    const user = {
+        ...LOGGED_IN.user,
+        id: "00000000-0000-4000-8000-000000000002"
+    }
+    request.mockResolvedValueOnce(Response.json({ user }))
+    request.mockResolvedValueOnce(unavailable())
+    await new MutationObserver(client, verifyLogin).mutate({ token: "link" })
+    await vi.waitFor(() => expect(page.session.status).toBe("unavailable"))
+    expect(page.editor).toBeNull()
+    request.mockResolvedValueOnce(Response.json({ ...LOGGED_IN, user }))
+    await client.refetchQueries({ queryKey: sessionQuery.queryKey })
+    await vi.waitFor(() => expect(page.editor?.text).toBe(""))
     expect(client.getQueryData(["private"])).toBeUndefined()
 })

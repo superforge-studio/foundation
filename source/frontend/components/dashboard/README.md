@@ -398,6 +398,7 @@ them where they meant to go.
 | --------------------------------------------- | ------------------------------------------------ | ----------- |
 | Anyone, while the session is asked for        | `DashboardLoading`, the frame's shape in gray    | `gate.tsx`  |
 | Someone logged out                            | `DashboardLogin`, the login form under a heading | `gate.tsx`  |
+| Anyone whose login can't be checked just now  | `RetrySession`, in a `Notice`                    | `route.tsx` |
 | A role that can't read the section            | `NotPermitted`, in the frame                     | `shell.tsx` |
 | One of the team, at an address that's no page | `AdminNotFound`, in the frame                    | `shell.tsx` |
 
@@ -407,14 +408,16 @@ them where they meant to go.
 - **The admin is wrapped in `data-private`**, so the pages' script never
   keeps the text of what's clicked inside it (`frontend/visitors/README.md`).
 - **A screen reads who's logged in with `useSession()`**
-  (`frontend/queries/auth.ts`). Only draw the screen for `logged-in`.
-  If a check fails, `route.tsx` shows Retry and `SessionContent` hides
-  the frame, keeping edits in memory with its effects stopped. It opens
-  again for the same person with the same access. Expiry, a refusal or
-  a change of person or permissions discards that screen and its drafts.
-  **A button that writes** shows only to a role
-  that may: `allows(session.permissions, "team", "write")`, as Add
-  someone does.
+  (`frontend/queries/auth.ts`), and is drawn only for `logged-in`.
+- **A check that fails keeps what's being edited.** `route.tsx` shows Retry,
+  and `SessionContent` (`components/site/session.tsx`) hides the frame, its
+  edits in memory and its effects stopped. It opens again for the same
+  person with the same access. A login that has run out, a refusal, or a
+  change of person or of what they may do discards the screen and its
+  drafts. Someone still logging in keeps the login form, and the code
+  they're typing in it.
+- **A button that writes** shows only to a role that may:
+  `allows(session.permissions, "team", "write")`, as Add someone does.
 
 ## Adding a section
 

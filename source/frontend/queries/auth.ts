@@ -125,7 +125,9 @@ export const FrameSession = createContext<LoggedInSession | null>(null)
  * logged in over a visitor's HTML doesn't match it. Treat "loading" like a
  * visitor, and hide only what would jump. Anyone who isn't one of the team
  * is "logged-out" here. A check that got no answer is "unavailable",
- * even if an earlier check had found someone logged in.
+ * even if an earlier check had found someone logged in. If the last answer
+ * was no one, it's still "logged-out": there's nothing to hide, and the
+ * login form keeps the code they're typing.
  */
 export function useSession(): Session {
     const frame = useContext(FrameSession)
@@ -137,27 +139,27 @@ export function useSession(): Session {
     // False while React draws over the HTML the server drew, and true from
     // then on, for anything drawn after it too
     const hydrated = useHydrated()
+    const unavailable: Session = {
+        status: "unavailable",
+        retry: () => void session.refetch({ cancelRefetch: false }),
+        retrying: session.isFetching
+    }
     if (frame !== null) {
         return frame
     } else if (!hydrated) {
         return { status: "loading" }
-    } else if (
-        session.isError ||
-        (session.isPending && session.errorUpdateCount > 0)
-    ) {
-        return {
-            status: "unavailable",
-            retry: () => void session.refetch({ cancelRefetch: false }),
-            retrying: session.isFetching
-        }
-    } else if (session.isPending) {
-        return { status: "loading" }
+    } else if (session.data === undefined) {
+        return session.errorUpdateCount > 0
+            ? unavailable
+            : { status: "loading" }
     } else if (
         session.data === null ||
         session.data.user === null ||
         session.data.permissions === null
     ) {
         return { status: "logged-out" }
+    } else if (session.isError) {
+        return unavailable
     } else {
         return {
             status: "logged-in",
@@ -221,8 +223,16 @@ export const verifyLogin = mutationOptions({
         // would put the visitor back; and who's logged in is asked again,
         // rather than worked out here, since the app may say more of them
         // than this answer does
-        await context.client.cancelQueries({ queryKey: sessionQuery.queryKey })
-        await context.client.refetchQueries({ queryKey: sessionQuery.queryKey })
+        const session = { queryKey: sessionQuery.queryKey, exact: true }
+        await context.client.cancelQueries(session)
+        // A visitor's answer goes first, so if this check fails the page
+        // offers Retry, not the code just used. Another person's stays, for
+        // the check to forget what this browser held for them
+        const asked = context.client.getQueryCache().find(session)
+        if (!context.client.getQueryData(sessionQuery.queryKey)?.user) {
+            asked?.setState({ data: undefined, status: "pending" })
+        }
+        await context.client.refetchQueries(session)
     }
 })
 

@@ -26,9 +26,11 @@ how someone comes to be logged in:
 
 All four are in `ANYONE` (`backend/tests/routes.test.ts`), with why
 each may be. The pages call them through `frontend/queries/auth.ts`, whose
-`useSession()` is how a screen knows who's logged in. It answers
-`unavailable` when the check fails temporarily, with a way to retry.
-A visitor answer or an explicit 401 or 403 ends access to the admin.
+`useSession()` is how a screen knows who's logged in. For someone who was,
+or before the first answer, a check that fails for now is `unavailable`,
+with a way to retry. An answer that nobody's logged in, or a 401 or a 403,
+is `logged-out`, which ends access to the admin, and a check that fails
+after it changes nothing.
 
 ## A login, from the page to the session
 
