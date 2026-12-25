@@ -43,6 +43,8 @@ export function Composer({
     element,
     described,
     draft,
+    saving,
+    submit,
     toolbar_at_top,
     onDraftChange,
     onFiled,
@@ -51,6 +53,8 @@ export function Composer({
     element: Element
     described: CommentedElement
     draft: string
+    saving: boolean
+    submit: (file: () => Promise<void>) => Promise<void>
     toolbar_at_top: boolean
     onDraftChange: (draft: string) => void
     onFiled: (note: FiledNote) => void
@@ -63,10 +67,7 @@ export function Composer({
     const [problem, setProblem] = useState<string | null>(null)
     const [copy_name, setCopyName] = useState(readCopyName)
     const label = useId()
-    const filing = useMutation({
-        ...fileComment,
-        onError: (error) => setProblem(failureMessage(error))
-    })
+    const filing = useMutation(fileComment)
 
     // The field takes the keyboard as the box opens, which it does again
     // for each element picked (the toolbar keys it by the pick)
@@ -95,33 +96,33 @@ export function Composer({
             field.current?.focus()
             return
         }
-        setProblem(null)
-        // Started here, in the click or the keypress, before the server
-        // answers: Safari allows the clipboard nowhere else
-        const copying = copy_name ? copyWhenNamed() : null
-        filing.mutate(
-            {
-                body: checked.data,
-                path: pagePath(window.location.pathname),
-                query: pageQuery(window.location.search),
-                title: document.title.trim().slice(0, 200) || null,
-                element: described,
-                viewport: {
-                    width: window.innerWidth,
-                    height: window.innerHeight
-                }
-            },
-            {
-                onSuccess: ({ item }) => {
-                    copying?.named(item.name)
-                    onFiled({
-                        name: item.name,
-                        copied: copying?.copied ?? null
-                    })
-                },
-                onError: () => copying?.named(null)
+        void submit(async () => {
+            setProblem(null)
+            // Started here, in the click or the keypress, before the server
+            // answers: Safari allows the clipboard nowhere else
+            const copying = copy_name ? copyWhenNamed() : null
+            try {
+                const { item } = await filing.mutateAsync({
+                    body: checked.data,
+                    path: pagePath(window.location.pathname),
+                    query: pageQuery(window.location.search),
+                    title: document.title.trim().slice(0, 200) || null,
+                    element: described,
+                    viewport: {
+                        width: window.innerWidth,
+                        height: window.innerHeight
+                    }
+                })
+                copying?.named(item.name)
+                onFiled({
+                    name: item.name,
+                    copied: copying?.copied ?? null
+                })
+            } catch (error) {
+                copying?.named(null)
+                setProblem(failureMessage(error))
             }
-        )
+        })
     }
 
     const position = placed(rect, height, toolbar_at_top)
@@ -166,7 +167,7 @@ export function Composer({
                 aria-describedby={
                     problem === null ? undefined : `${label}-problem`
                 }
-                disabled={filing.isPending}
+                disabled={saving}
                 rows={3}
                 className="max-h-48 min-h-20 resize-none"
             />
@@ -191,7 +192,7 @@ export function Composer({
                             setCopyName(event.target.checked)
                             keepCopyName(event.target.checked)
                         }}
-                        disabled={filing.isPending}
+                        disabled={saving}
                         className="size-3.5 cursor-[inherit] accent-primary"
                     />
                     Copy name
@@ -201,17 +202,17 @@ export function Composer({
                     variant="ghost"
                     size="sm"
                     onClick={onCancel}
-                    disabled={filing.isPending}
+                    disabled={saving}
                 >
                     Cancel
                 </Button>
                 <Button
                     type="submit"
                     size="sm"
-                    disabled={filing.isPending}
+                    disabled={saving}
                     className="gap-2"
                 >
-                    {filing.isPending ? "Saving…" : "Save"}
+                    {saving ? "Saving…" : "Save"}
                     <ButtonKeys keys={[modifierKey(), "↵"]} />
                 </Button>
             </div>
@@ -260,11 +261,11 @@ function modifierKey() {
 }
 
 // What to say when a save failed, by what the server answered
-function failureMessage(error: Error) {
-    const failure = failureOf(error)
-    if (failure.reason === "logged-out") {
+function failureMessage(error: unknown) {
+    const failure = error instanceof Error ? failureOf(error) : null
+    if (failure?.reason === "logged-out") {
         return "You've been logged out. Log in again to comment."
-    } else if (failure.reason === "invalid") {
+    } else if (failure?.reason === "invalid") {
         return "That comment can't be sent as it is."
     } else {
         return "Couldn't save the comment. Try again in a moment."

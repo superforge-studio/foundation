@@ -44,24 +44,46 @@ function read(data) {
     }
 }
 
-// Shows a message, unless the app is open and in front, where whoever's
-// looking sees it already. A test always shows, since it's sent from the
-// app (backend/push/routes.ts), and so does every push in Safari.
+// How long the page in front has to answer, in milliseconds
+const ANSWER_MS = 500
+
+// Whether a window is showing the admin, which only its page can say: its
+// `url` is the address it was opened at, whatever page it has moved on to
+// since without loading again. The admin answers
+// (source/frontend/notifications/index.ts), and a public page never does.
+function showsAdmin(window) {
+    return new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel()
+        const answered = (shows) => {
+            clearTimeout(waiting)
+            port1.close()
+            resolve(shows)
+        }
+        const waiting = setTimeout(() => answered(false), ANSWER_MS)
+        port1.onmessage = () => answered(true)
+        window.postMessage({ type: "in-front" }, [port2])
+    })
+}
+
+// Shows a message unless the admin is open and in front, where whoever's
+// looking sees it already: a public page, even in front, doesn't show the
+// team's updates. A test always shows, since it's sent from the app
+// (backend/push/routes.ts), and so does every push in Safari.
 async function show(message) {
     if (message === null) {
         return
     }
     await setBadge(message.badge)
-    const windows = await self.clients.matchAll({
-        type: "window",
-        includeUncontrolled: true
-    })
-    if (
-        !WEBKIT &&
-        message.tag !== "test" &&
-        windows.some((window) => window.focused)
-    ) {
-        return
+    if (!WEBKIT && message.tag !== "test") {
+        const windows = await self.clients.matchAll({
+            type: "window",
+            includeUncontrolled: true
+        })
+        const in_front = windows.filter((window) => window.focused)
+        const answers = await Promise.all(in_front.map(showsAdmin))
+        if (answers.includes(true)) {
+            return
+        }
     }
     // Showing one again with the same tag alerts again, rather than
     // replacing it silently; Chrome refuses that without a tag, and would

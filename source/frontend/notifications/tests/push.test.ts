@@ -374,6 +374,18 @@ describe("a clicked notification", () => {
     })
 })
 
+test("the admin answers the service worker only when it asks what's in front", async () => {
+    const { answerInFront } = await push()
+    const port = { postMessage: vi.fn() }
+
+    for (const data of [{ type: "open", url: "/admin" }, "in-front", null]) {
+        answerInFront({ data, ports: [port] })
+    }
+    expect(port.postMessage).not.toHaveBeenCalled()
+    answerInFront({ data: { type: "in-front" }, ports: [port] })
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith(true)
+})
+
 test("the server's key reads as the bytes it was made from", async () => {
     const { keyBytes } = await push()
 

@@ -8,6 +8,7 @@ import {
     TeamCause,
     whatWentWrong
 } from "@/frontend/components/site/login-form"
+import { RetrySession } from "@/frontend/components/site/session"
 import {
     logOut,
     sessionQuery,
@@ -177,6 +178,11 @@ function LoginPage() {
                         >
                             {finishing ? "Logging in…" : "Finish logging in"}
                         </Button>
+                    </>
+                ) : session.status === "unavailable" ? (
+                    <>
+                        <h1 className={heading}>Check your login</h1>
+                        <RetrySession session={session} />
                     </>
                 ) : session.status === "logged-in" ? (
                     <>

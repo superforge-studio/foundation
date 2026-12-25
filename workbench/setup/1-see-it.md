@@ -6,13 +6,24 @@ and logging in shows its code on the page rather than emailing it.
 
 ## Whose history this is
 
-Before changing anything: is this folder a git repository (`[ -d .git ] &&
-echo yes`)? A download, from superforge.studio's start page, isn't, and
-that's as it should be: `3-ship.md` starts the copy's own history, in a
-private repository of the business's. If it is one, and `git remote
-get-url origin` names `superforge-studio/foundation`, it's a clone of the
-template, whose history is the template's, not the business's: with
-nothing of the owner's in `git status`, delete it (`rm -rf .git`).
+Before changing anything, check for a `.git` directory or file. For an
+ordinary download from superforge.studio's start page, continue here.
+`3-ship.md` starts the copy's history in the business's private repository.
+An existing repository of the business's keeps its history too. If it's
+unclear whose repository this is, check with the owner before continuing.
+
+If this is a clone or worktree of `superforge-studio/foundation`, leave it
+untouched, including its Git history, branches, stashes and local files.
+Even a clean working tree can have unpublished work. Start the copy in a
+new, empty folder outside any repository. Download the source ZIP for the
+chosen release tag of `superforge-studio/foundation` from GitHub and extract
+it there. Use only the release files. Never copy the clone's working tree,
+local settings, credentials or `.env` files.
+
+Open the extracted folder containing `START-HERE.md` and confirm it has no
+`.git` entry. Continue this step and all later work in that folder. If the
+download or switch to the new folder fails, stop before editing either
+folder.
 
 ## Who you're working with
 

@@ -1,7 +1,8 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router"
 import {
     DashboardLoading,
-    DashboardLogin
+    DashboardLogin,
+    Notice
 } from "@/frontend/components/dashboard/gate"
 import {
     ADMIN_NAVIGATION,
@@ -17,6 +18,10 @@ import {
     shownTo
 } from "@/frontend/components/dashboard/shell"
 import { roleName } from "@/frontend/components/dashboard/words"
+import {
+    RetrySession,
+    SessionContent
+} from "@/frontend/components/site/session"
 import { useLive } from "@/frontend/live"
 import { useAppNotifications } from "@/frontend/notifications"
 import { type SessionUser, useSession } from "@/frontend/queries/auth"
@@ -62,11 +67,23 @@ function Admin() {
         return <DashboardLogin heading="Log in to the admin" />
     }
     return (
-        <LoggedIn
-            user={session.user}
-            permissions={session.permissions}
-            pathname={pathname}
-        />
+        <>
+            <SessionContent
+                session={session}
+                render={({ user, permissions }) => (
+                    <LoggedIn
+                        user={user}
+                        permissions={permissions}
+                        pathname={pathname}
+                    />
+                )}
+            />
+            {session.status === "unavailable" && (
+                <Notice heading="Check your login">
+                    <RetrySession session={session} />
+                </Notice>
+            )}
+        </>
     )
 }
 

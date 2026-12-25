@@ -22,6 +22,7 @@ import {
     PopoverTitle,
     PopoverTrigger
 } from "@/frontend/components/primitives/popover"
+import { SessionContent } from "@/frontend/components/site/session"
 import { useSession } from "@/frontend/queries/auth"
 import { commentBoardQuery } from "@/frontend/queries/comments"
 import type { CommentedElement } from "@/utilities/schemas/comments"
@@ -32,6 +33,7 @@ import { elementFacts } from "./element"
 import { Outline, usePicker } from "./picker"
 import { PIN_NAMES } from "./pins"
 import { usePlacement } from "./placement"
+import { commentSave } from "./saving"
 
 // The toolbar on every page for the business's own people, listed in code
 // (backend/auth/app.ts), on a computer with a mouse, wherever Infra
@@ -85,11 +87,18 @@ export function Toolbar() {
     const mouse = useMouse()
     const asking = session.status === "logged-in" && mouse
     const board = useQuery({ ...commentBoardQuery, enabled: asking })
-    if (asking && board.data !== undefined && board.data !== null) {
-        return <LoggedInToolbar />
-    } else {
+    if (
+        !mouse ||
+        board.data === undefined ||
+        board.data === null ||
+        session.status === "loading" ||
+        session.status === "logged-out"
+    ) {
         return null
     }
+    return (
+        <SessionContent session={session} render={() => <LoggedInToolbar />} />
+    )
 }
 
 // A pointer that can hover and point precisely, as a mouse or a trackpad
@@ -113,6 +122,8 @@ function useMouse() {
 function LoggedInToolbar() {
     const [mode, setMode] = useState<Mode>({ kind: "idle" })
     const [draft, setDraft] = useState("")
+    const [saving, setSaving] = useState(false)
+    const [save] = useState(() => commentSave(setSaving))
     const [filed, setFiled] = useState<Filed | null>(null)
     // Whether the ⓘ's note on what the toolbar is for is open
     const [about, setAbout] = useState(false)
@@ -149,23 +160,25 @@ function LoggedInToolbar() {
 
     const hovered = usePicker({
         active: mode.kind !== "idle",
-        onPick: (element) => {
-            picks.current += 1
-            setMode({
-                kind: "writing",
-                element,
-                described: describeElement(elementFacts(element)),
-                pick: picks.current
-            })
-        },
+        onPick: (element) =>
+            save.whileIdle(() => {
+                picks.current += 1
+                setMode({
+                    kind: "writing",
+                    element,
+                    described: describeElement(elementFacts(element)),
+                    pick: picks.current
+                })
+            }),
         // Out of writing back to picking, and out of picking altogether
-        onEscape: () => {
-            if (mode.kind === "writing") {
-                setMode({ kind: "picking" })
-            } else {
-                stop()
-            }
-        }
+        onEscape: () =>
+            save.whileIdle(() => {
+                if (mode.kind === "writing") {
+                    setMode({ kind: "picking" })
+                } else {
+                    stop()
+                }
+            })
     })
 
     // The note's name shows a moment, then the toolbar's as it was
@@ -184,7 +197,7 @@ function LoggedInToolbar() {
     const at_top = placement.pin.startsWith("top")
     return (
         <>
-            {mode.kind !== "idle" && hovered !== null && (
+            {!saving && mode.kind !== "idle" && hovered !== null && (
                 <Outline
                     element={
                         mode.kind === "writing" && hovered === mode.element
@@ -202,13 +215,19 @@ function LoggedInToolbar() {
                         described={mode.described}
                         draft={draft}
                         toolbar_at_top={at_top}
-                        onDraftChange={setDraft}
+                        saving={saving}
+                        submit={save.submit}
+                        onDraftChange={(text) =>
+                            save.whileIdle(() => setDraft(text))
+                        }
                         onFiled={(note) => {
                             setDraft("")
                             named(note)
                             stop()
                         }}
-                        onCancel={() => setMode({ kind: "picking" })}
+                        onCancel={() =>
+                            save.whileIdle(() => setMode({ kind: "picking" }))
+                        }
                     />
                 </>
             )}
@@ -244,8 +263,9 @@ function LoggedInToolbar() {
                     ref={comment_button}
                     type="button"
                     aria-pressed={active}
-                    aria-keyshortcuts={active ? "Escape" : undefined}
-                    onClick={active ? stop : start}
+                    aria-keyshortcuts={active && !saving ? "Escape" : undefined}
+                    aria-disabled={saving}
+                    onClick={() => save.whileIdle(active ? stop : start)}
                     className={cn(
                         PILL_BUTTON,
                         "gap-2 px-3",
@@ -261,11 +281,13 @@ function LoggedInToolbar() {
                     <span aria-live="polite" className="max-w-80 truncate">
                         {filed !== null
                             ? `${filed.copy === "copied" ? "Copied" : "Saved"} ${filed.name}`
-                            : active
-                              ? "Pick an element"
-                              : "Comment"}
+                            : saving
+                              ? "Saving…"
+                              : active
+                                ? "Pick an element"
+                                : "Comment"}
                     </span>
-                    {active && (
+                    {active && !saving && (
                         <Keys
                             keys={["Esc"]}
                             className="[&_kbd]:bg-foreground/10 [&_kbd]:text-foreground/70"

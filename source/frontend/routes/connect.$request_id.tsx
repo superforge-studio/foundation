@@ -12,6 +12,7 @@ import {
     needsEmailLogin
 } from "@/frontend/components/site/email-login-needed"
 import { LoginForm } from "@/frontend/components/site/login-form"
+import { RetrySession } from "@/frontend/components/site/session"
 import {
     allowAgent,
     connectRequestQuery,
@@ -50,6 +51,15 @@ function Connect() {
     const session = useSession()
     if (session.status === "loading") {
         return <Frame>{null}</Frame>
+    } else if (session.status === "unavailable") {
+        return (
+            <Frame>
+                <h1 className="text-balance font-heading font-semibold text-3xl tracking-tight">
+                    Check your login
+                </h1>
+                <RetrySession session={session} />
+            </Frame>
+        )
     } else if (session.status === "logged-out") {
         return (
             <Frame>

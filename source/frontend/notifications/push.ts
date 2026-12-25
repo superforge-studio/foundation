@@ -170,6 +170,28 @@ export async function sendTestPush(): AsyncOperationResult<
 }
 
 /**
+ * Answers the service worker (public/service-worker.js), which asks the
+ * page in front whether it's showing the admin before it keeps a
+ * notification back. Any other message gets no answer.
+ */
+export function answerInFront({
+    data,
+    ports
+}: {
+    data: unknown
+    ports: readonly Pick<MessagePort, "postMessage">[]
+}) {
+    if (
+        typeof data === "object" &&
+        data !== null &&
+        "type" in data &&
+        data.type === "in-front"
+    ) {
+        ports[0]?.postMessage(true)
+    }
+}
+
+/**
  * Where a notification clicked while the admin was open said to go, from
  * the service worker's message (public/service-worker.js), as a path on
  * this site, or null for a message that isn't one, or an address

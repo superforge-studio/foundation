@@ -51,6 +51,8 @@ export type FiledComment = InferResponseType<
 /** Filing a comment on an element of the page: POST /api/comments. */
 export const fileComment = mutationOptions({
     mutationKey: ["comments", "file"],
+    // Fail offline so the editor can reopen, without queuing a later send.
+    networkMode: "always",
     mutationFn: async (comment: PageComment): Promise<FiledComment> => {
         const response = await client.api.comments.$post({ json: comment })
         if (response.status === 201) {

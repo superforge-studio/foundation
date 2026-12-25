@@ -25,7 +25,9 @@ secret key, nor while Infra isn't answering. The server asks Infra once
 which project its key is for, and again a minute after a failure. The
 page asks once (`commentBoardQuery`, `queries/comments.ts`), so the
 toolbar never goes from under a comment being written, and the next page
-loaded asks again.
+loaded asks again. A failed login check hides the toolbar and pauses
+picking. It brings back a draft only if the same person with the same
+access returns in that page.
 
 ## How it works
 
@@ -42,7 +44,10 @@ loaded asks again.
    **Save**, or **⌘↵**, posts it to the app's own `POST /api/comments`
    (`backend/comments/routes.ts`), which sends it on to Infra with the
    key and who's logged in (`backend/infra/README.md`, "Comments").
-   Comment mode ends, and the toolbar names the note it became on the
+   While the toolbar says **Saving…**, it keeps the element and text
+   together. Clicks on the page, Escape and a second Save have no effect
+   until the request finishes.
+   Once saved, comment mode ends and the toolbar names the note on the
    app's board, copied with **Copy name** checked: **Copied Atomic
    Wraps #6** (below).
 4. **Escape**, which the Comment button shows while comment mode is
