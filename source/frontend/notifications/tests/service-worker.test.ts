@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { runInNewContext } from "node:vm"
 import { beforeEach, describe, expect, test, vi } from "vitest"
+import { answerInFront } from "../push"
 
 // The service worker (public/service-worker.js), run as a browser runs
 // it, in a worker of the test's own: what a push shows, and when it
@@ -18,6 +19,8 @@ const CHROME =
 const SAFARI =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
 
+type Port = Pick<MessagePort, "postMessage">
+
 type Window = {
     url: string
     focused: boolean
@@ -25,13 +28,31 @@ type Window = {
     postMessage: ReturnType<typeof vi.fn>
 }
 
-function appWindow(path: string, focused = false): Window {
+// A window opened at `path`, which a browser goes on calling its `url`
+// though it's `showing` another page by now, moved to without loading
+// again. The admin hears the worker as useAppNotifications() has it hear
+function appWindow(path: string, focused = false, showing = path): Window {
+    const admin = /^\/admin(?:[/?]|$)/.test(showing)
     return {
         url: `${ORIGIN}${path}`,
         focused,
         focus: vi.fn(async () => {}),
-        postMessage: vi.fn()
+        postMessage: vi.fn((data: unknown, ports: Port[] = []) => {
+            if (admin) {
+                answerInFront({ data, ports })
+            }
+        })
     }
+}
+
+// A channel that hands over a message at once, so a page that answers
+// always does before the worker stops waiting, which it does at once too
+class Channel {
+    port1: { onmessage: (() => void) | null; close: () => void } = {
+        onmessage: null,
+        close: () => {}
+    }
+    port2: Port = { postMessage: () => this.port1.onmessage?.() }
 }
 
 // The worker, in a browser of `user_agent`, with these windows open
@@ -57,7 +78,14 @@ function worker(user_agent: string, windows: Window[] = []) {
         addEventListener: (type: string, listener: (event: unknown) => void) =>
             listeners.set(type, listener)
     }
-    runInNewContext(SCRIPT, { self, URL, console })
+    runInNewContext(SCRIPT, {
+        self,
+        URL,
+        console,
+        MessageChannel: Channel,
+        setTimeout: (stop: () => void) => setTimeout(stop, 0),
+        clearTimeout
+    })
 
     // Fires an event, and waits for what it said to wait for
     async function fire(type: string, event: object) {
@@ -128,11 +156,16 @@ describe("a push", () => {
         )
     })
 
-    test.each(["/pricing", "/administrator", "/login?to=/admin"])(
-        "shows in Chrome with %s in front and an admin tab behind",
-        async (path) => {
+    test.each([
+        ["/pricing", "/pricing"],
+        ["/administrator", "/administrator"],
+        ["/login?to=/admin", "/login?to=/admin"],
+        ["/admin", "/"]
+    ])(
+        "shows in Chrome with a tab opened at %s in front, showing %s, and an admin tab behind",
+        async (path, showing) => {
             const chrome = worker(CHROME, [
-                appWindow(path, true),
+                appWindow(path, true, showing),
                 appWindow("/admin/orders")
             ])
             await chrome.push(MESSAGE)
@@ -140,10 +173,14 @@ describe("a push", () => {
         }
     )
 
-    test.each(["/admin", "/admin/orders?sort=newest"])(
-        "isn't shown with %s in front, except in Safari, and a test always is",
-        async (path) => {
-            const in_front = [appWindow(path, true)]
+    test.each([
+        ["/admin", "/admin"],
+        ["/admin/orders?sort=newest", "/admin/orders?sort=newest"],
+        ["/login", "/admin"]
+    ])(
+        "isn't shown with a tab opened at %s in front, showing %s, except in Safari, and a test always is",
+        async (path, showing) => {
+            const in_front = [appWindow(path, true, showing)]
 
             const chrome = worker(CHROME, in_front)
             await chrome.push(MESSAGE)
@@ -156,7 +193,7 @@ describe("a push", () => {
             expect(safari.shown).toHaveBeenCalledOnce()
 
             // Open, but behind something else
-            const behind = worker(CHROME, [appWindow("/admin", false)])
+            const behind = worker(CHROME, [appWindow(path, false, showing)])
             await behind.push(MESSAGE)
             expect(behind.shown).toHaveBeenCalledOnce()
         }

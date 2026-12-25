@@ -60,12 +60,16 @@ everywhere they had them (`backend/push/README.md`, "What's kept").
   the front, with turning them on and off and the test, and
   `useAppNotifications()`, the admin's side, mounted once behind login
   (`routes/admin/route.tsx`): the service worker registered, this browser
-  kept in step, and a clicked notification taking the admin where it
-  points without loading again.
+  kept in step, a clicked notification taking the admin where it points
+  without loading again, and the service worker's question whether the
+  admin is in front answered (`answerInFront`, `push.ts`).
 - `public/service-worker.js`, at the site's root: shows each push, unless
-  an admin page is in front. A public page never hides a team notification
+  the admin is in front, where whoever's looking sees it already. It asks
+  the page in front, and only the admin answers: a tab's `url` is the
+  address it was opened at, so it can't say which page shows now. A public
+  page never hides one, and with no answer in half a second it's shown
   (Safari always shows one, since it takes notifications away from a site
-  whose push shows nothing, and the test always shows), puts a push's
+  whose push shows nothing, and the test always shows). It puts a push's
   `badge` on the app's icon, and opens where a clicked one points, only
   ever on this site. It has no `fetch` handler, so it never stands
   between the app and the network, and it's never cached

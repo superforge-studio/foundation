@@ -2,6 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import {
+    answerInFront,
     keepPushCurrent,
     openedAt,
     pushState,
@@ -81,8 +82,10 @@ export function usePush() {
 /**
  * The admin's side of notifications, mounted once, behind login: the
  * service worker registered, this browser's subscription kept in step
- * with who's logged in, and a notification clicked while the admin is
- * open taking it where it points, without loading again.
+ * with who's logged in, a notification clicked while the admin is open
+ * taking it where it points, without loading again, and the service
+ * worker told that the admin is what's in front, which it is for as long
+ * as this is mounted.
  */
 export function useAppNotifications() {
     const router = useRouter()
@@ -99,14 +102,15 @@ export function useAppNotifications() {
                     queryKey: pushStateQuery.queryKey
                 })
             )
-        const opened = (event: MessageEvent) => {
+        const heard = (event: MessageEvent) => {
+            answerInFront(event)
             const href = openedAt(event.data, window.location.origin)
             if (href !== null) {
                 void router.navigate({ href })
             }
         }
-        navigator.serviceWorker.addEventListener("message", opened)
+        navigator.serviceWorker.addEventListener("message", heard)
         return () =>
-            navigator.serviceWorker.removeEventListener("message", opened)
+            navigator.serviceWorker.removeEventListener("message", heard)
     }, [router, query_client])
 }
