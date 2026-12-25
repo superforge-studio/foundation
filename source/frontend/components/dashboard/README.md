@@ -416,6 +416,11 @@ them where they meant to go.
   change of person or of what they may do discards the screen and its
   drafts. Someone still logging in keeps the login form, and the code
   they're typing in it.
+- **A hidden screen's queries leave the cache after five minutes**, so an
+  editor drawn only once a query has data goes with it, and its draft too.
+  Hold what's typed above the query's loading state, as Add someone does,
+  or keep the last rows in an `Activity`, hidden until the query has
+  answered again, as `settings/team.tsx` and `settings/live.tsx` do.
 - **A button that writes** shows only to a role that may:
   `allows(session.permissions, "team", "write")`, as Add someone does.
 

@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { Link2, Plus, Undo2 } from "lucide-react"
-import { useId, useState } from "react"
+import { Activity, useId, useState } from "react"
 import type { TeamRole } from "@/backend/auth/access"
 import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
 import { useSession } from "@/frontend/queries/auth"
+import { failureOf } from "@/frontend/queries/failures"
 import { type Person, usersQuery } from "@/frontend/queries/users"
 import { allows, covers } from "@/utilities/permissions"
 import { card, Section, Skeleton, sectionHeading } from "../layout"
@@ -54,6 +55,16 @@ export function Team() {
     // Whose login link is being made, or who's being brought back, by
     // their user's ID: one at a time
     const [open, setOpen] = useState<string | null>(null)
+    // The query can leave the cache while the admin is hidden. Keep the
+    // same rows mounted, with a login link just made, which is shown only
+    // once, until the team has been read again.
+    const [last, setLast] = useState(users.data)
+    if (users.isSuccess && last !== users.data) {
+        setLast(users.data)
+    }
+    const keep_rows =
+        last !== undefined &&
+        (!users.isError || failureOf(users.error).reason === "unavailable")
     if (session.status !== "logged-in") {
         return null
     }
@@ -64,7 +75,7 @@ export function Team() {
         may_add &&
         person.permissions !== null &&
         covers(session.permissions, person.permissions)
-    const people = [...(users.data ?? [])].sort(
+    const people = [...(users.data ?? last ?? [])].sort(
         (a, b) =>
             rank(a) - rank(b) ||
             (a.name ?? a.email).localeCompare(b.name ?? b.email)
@@ -102,35 +113,37 @@ export function Team() {
                     )
                 }
             >
-                {users.isPending ? (
-                    <Skeleton className="h-40" />
-                ) : users.isError ? (
+                {users.isPending && <Skeleton className="h-40" />}
+                {users.isError && (
                     <CouldNotLoad
                         what="The team"
                         onRetry={() => users.refetch()}
                     />
-                ) : (
-                    <ul className={cn(card, "flex flex-col divide-y")}>
-                        {people.map((person) => (
-                            <TeamRow
-                                key={person.id}
-                                person={person}
-                                you={person.id === session.user.id}
-                                now={now}
-                                offer={
-                                    person.role === null && may_add
-                                        ? "bring-back"
-                                        : mayLink(person)
-                                          ? "login-link"
-                                          : null
-                                }
-                                open={open === person.id}
-                                onOpen={(opening) =>
-                                    setOpen(opening ? person.id : null)
-                                }
-                            />
-                        ))}
-                    </ul>
+                )}
+                {keep_rows && (
+                    <Activity mode={users.isSuccess ? "visible" : "hidden"}>
+                        <ul className={cn(card, "flex flex-col divide-y")}>
+                            {people.map((person) => (
+                                <TeamRow
+                                    key={person.id}
+                                    person={person}
+                                    you={person.id === session.user.id}
+                                    now={now}
+                                    offer={
+                                        person.role === null && may_add
+                                            ? "bring-back"
+                                            : mayLink(person)
+                                              ? "login-link"
+                                              : null
+                                    }
+                                    open={open === person.id}
+                                    onOpen={(opening) =>
+                                        setOpen(opening ? person.id : null)
+                                    }
+                                />
+                            ))}
+                        </ul>
+                    </Activity>
                 )}
                 {adding && (
                     <AddSomeone
@@ -139,7 +152,7 @@ export function Team() {
                     />
                 )}
             </PartSection>
-            {roles.length > 0 && (
+            {users.data !== undefined && roles.length > 0 && (
                 <Section
                     title="What each role can do"
                     note="It holds for the apps they connect too, like Claude."
