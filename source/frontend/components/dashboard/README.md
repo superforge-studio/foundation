@@ -416,11 +416,14 @@ them where they meant to go.
   change of person or of what they may do discards the screen and its
   drafts. Someone still logging in keeps the login form, and the code
   they're typing in it.
-- **A hidden screen's queries leave the cache after five minutes**, so an
-  editor drawn only once a query has data goes with it, and its draft too.
-  Hold what's typed above the query's loading state, as Add someone does,
-  or keep the last rows in an `Activity`, hidden until the query has
-  answered again, as `settings/team.tsx` and `settings/live.tsx` do.
+- **A screen hidden by a failed check loses its queries after five
+  minutes**, TanStack Query's `gcTime`, so an editor drawn only once a
+  query has data goes with them, with its draft, or a login link that's
+  shown only once. Hold what's typed above the query's loading state, as
+  Add someone does, or keep the last rows in an `Activity`, hidden until
+  the query has answered again, as `settings/team.tsx` and
+  `settings/live.tsx` do. Keep them only while it's loading or
+  `unavailable`: a refusal takes them out.
 - **A button that writes** shows only to a role that may:
   `allows(session.permissions, "team", "write")`, as Add someone does.
 
