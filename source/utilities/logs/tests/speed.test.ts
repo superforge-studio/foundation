@@ -6,8 +6,8 @@ import { isSecretName } from "../names"
 // What anyone can send is read for its secrets on the server's one thread,
 // so nothing they write may take long: a pattern that goes back over what
 // it's read costs a text's length squared, minutes for a body the API takes.
-// Each has a second, far more than any needs, so a busy machine passes and
-// one of those doesn't
+// Each text has a second, far more than any needs, so a busy machine passes
+// and one of those doesn't
 
 const LENGTH = 100_000
 
@@ -87,18 +87,34 @@ describe("a text made to be slow takes no longer than any other", () => {
     })
 })
 
+// Read against itself, not the clock: the same characters in names a tenth as
+// long, ten times as many of them, so how fast the machine is doesn't matter.
+// Time that grows with a name's length takes both about the same, the short
+// ones a little longer, and time that grows with its square takes the long
+// ones several times as long. The least of a few turns each, since the first
+// ones compile what they run.
 test.each(["[]", "[1]", "[123456789]", "[", "a["])(
-    "a name made of %j is as quick to read as any other",
+    "a name made of %j is as quick to read as the same in short names",
     (part) => {
-        const name = `${part.repeat(390 / part.length)}-`
-        const taken = milliseconds(() => {
-            for (let read = 0; read < 30_000; read++) {
-                isSecretName(name)
-            }
-        })
-        expect(taken).toBeLessThan(1000)
+        const long = `${part.repeat(390 / part.length)}-`
+        const short = `${part.repeat(39 / part.length)}-`
+        let of_long = Number.POSITIVE_INFINITY
+        let of_short = Number.POSITIVE_INFINITY
+        for (let turn = 0; turn < 10; turn++) {
+            of_long = Math.min(of_long, reading(long, 500))
+            of_short = Math.min(of_short, reading(short, 5000))
+        }
+        expect(of_long / of_short).toBeLessThan(2)
     }
 )
+
+function reading(name: string, times: number) {
+    return milliseconds(() => {
+        for (let read = 0; read < times; read++) {
+            isSecretName(name)
+        }
+    })
+}
 
 test("a line costs what's kept of it, not what was sent", () => {
     // As large a body as the API takes, in one text, in many, and in many
