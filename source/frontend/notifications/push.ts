@@ -170,9 +170,10 @@ export async function sendTestPush(): AsyncOperationResult<
 }
 
 /**
- * Answers the service worker (public/service-worker.js), which asks the
- * page in front whether it's showing the admin before it keeps a
- * notification back. Any other message gets no answer.
+ * Answers the service worker (public/service-worker.js), which asks a
+ * page whether it's showing the admin: the page in front, before it keeps
+ * a notification back, and every one, to pick the tab a clicked one opens
+ * in. Any other message gets no answer.
  */
 export function answerInFront({
     data,

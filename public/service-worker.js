@@ -44,13 +44,15 @@ function read(data) {
     }
 }
 
-// How long the page in front has to answer, in milliseconds
+// How long a page has to answer, in milliseconds
 const ANSWER_MS = 500
 
 // Whether a window is showing the admin, which only its page can say: its
 // `url` is the address it was opened at, whatever page it has moved on to
-// since without loading again. The admin answers
-// (source/frontend/notifications/index.ts), and a public page never does.
+// since without loading again, so a tab that logged in still says
+// `/login`, and one that went on to a public page still says `/admin`.
+// The admin answers (source/frontend/notifications/index.ts), and a public
+// page never does.
 function showsAdmin(window) {
     return new Promise((resolve) => {
         const { port1, port2 } = new MessageChannel()
@@ -63,6 +65,20 @@ function showsAdmin(window) {
         port1.onmessage = () => answered(true)
         window.postMessage({ type: "in-front" }, [port2])
     })
+}
+
+// The first of these windows to answer that it's showing the admin, all
+// asked at once, so the admin answering never waits on a page that won't,
+// or undefined once none has in time
+function showingAdmin(windows) {
+    return Promise.any(
+        windows.map(async (window) => {
+            if (await showsAdmin(window)) {
+                return window
+            }
+            throw new Error("Not the admin")
+        })
+    ).catch(() => undefined)
 }
 
 // Shows a message unless the admin is open and in front, where whoever's
@@ -80,8 +96,7 @@ async function show(message) {
             includeUncontrolled: true
         })
         const in_front = windows.filter((window) => window.focused)
-        const answers = await Promise.all(in_front.map(showsAdmin))
-        if (answers.includes(true)) {
+        if ((await showingAdmin(in_front)) !== undefined) {
             return
         }
     }
@@ -144,21 +159,18 @@ function destination(url) {
     return target.href
 }
 
-// The admin's window, brought forward and told where to go, which it does
-// without loading again (frontend/notifications/index.ts), or a new
-// window there, when none is open
+// The window showing the admin, brought forward and told where to go,
+// which it does without loading again (frontend/notifications/index.ts),
+// or a new window there, when none says it's showing the admin: a tab
+// that logged in since it opened is the admin's, and one that went on to a
+// public page isn't, whatever its address says, so a public page is never
+// taken anywhere
 async function open(url) {
     const windows = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true
     })
-    const admin = windows.find((window) => {
-        const { origin, pathname } = new URL(window.url)
-        return (
-            origin === self.location.origin &&
-            (pathname === HOME || pathname.startsWith(`${HOME}/`))
-        )
-    })
+    const admin = await showingAdmin(windows)
     if (admin === undefined) {
         await self.clients.openWindow(url)
     } else {

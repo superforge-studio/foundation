@@ -84,8 +84,8 @@ export function usePush() {
  * service worker registered, this browser's subscription kept in step
  * with who's logged in, a notification clicked while the admin is open
  * taking it where it points, without loading again, and the service
- * worker told that the admin is what's in front, which it is for as long
- * as this is mounted.
+ * worker told that this tab is showing the admin, which it is for as long
+ * as this is mounted, whatever address the tab was opened at.
  */
 export function useAppNotifications() {
     const router = useRouter()

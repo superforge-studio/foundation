@@ -45,6 +45,17 @@ function appWindow(path: string, focused = false, showing = path): Window {
     }
 }
 
+// What the worker told a window to open, as the admin hears it
+function told(window: Window) {
+    return window.postMessage.mock.calls.filter(
+        ([data]) =>
+            typeof data === "object" &&
+            data !== null &&
+            "type" in data &&
+            data.type === "open"
+    )
+}
+
 // A channel that hands over a message at once, so a page that answers
 // always does before the worker stops waiting, which it does at once too
 class Channel {
@@ -232,22 +243,87 @@ describe("a click", () => {
 
         expect(close).toHaveBeenCalledOnce()
         expect(admin.focus).toHaveBeenCalledOnce()
-        expect(admin.postMessage).toHaveBeenCalledWith({
-            type: "open",
-            url: `${ORIGIN}/admin/orders/1?from=push`
-        })
-        expect(public_page.postMessage).not.toHaveBeenCalled()
+        expect(told(admin)).toEqual([
+            [{ type: "open", url: `${ORIGIN}/admin/orders/1?from=push` }]
+        ])
+        expect(public_page.focus).not.toHaveBeenCalled()
+        expect(told(public_page)).toEqual([])
         expect(sw.opened).not.toHaveBeenCalled()
     })
 
-    test("opens a window there when the admin isn't open", async () => {
-        const sw = worker(CHROME, [appWindow("/pricing")])
+    test("takes a tab that logged in since it opened there, rather than opening another", async () => {
+        const logged_in = appWindow("/login?to=/admin", false, "/admin")
+        const sw = worker(CHROME, [appWindow("/pricing"), logged_in])
 
         await sw.click("/admin/orders/1")
 
-        expect(sw.opened).toHaveBeenCalledWith(
+        expect(logged_in.focus).toHaveBeenCalledOnce()
+        expect(told(logged_in)).toEqual([
+            [{ type: "open", url: `${ORIGIN}/admin/orders/1?from=push` }]
+        ])
+        expect(sw.opened).not.toHaveBeenCalled()
+    })
+
+    test("leaves a tab opened at the admin that's on a public page now where it is, and opens a window there", async () => {
+        const moved_on = appWindow("/admin/orders", true, "/pricing")
+        const sw = worker(CHROME, [moved_on])
+
+        await sw.click("/admin/orders/1")
+
+        expect(moved_on.focus).not.toHaveBeenCalled()
+        expect(told(moved_on)).toEqual([])
+        expect(sw.opened).toHaveBeenCalledExactlyOnceWith(
             `${ORIGIN}/admin/orders/1?from=push`
         )
+    })
+
+    test.each([
+        ["no window", []],
+        ["only public pages", ["/pricing", "/login"]]
+    ])(
+        "opens a window there when the admin isn't open: %s",
+        async (_, paths) => {
+            const windows = paths.map((path) => appWindow(path))
+            const sw = worker(CHROME, windows)
+
+            await sw.click("/admin/orders/1")
+
+            expect(sw.opened).toHaveBeenCalledExactlyOnceWith(
+                `${ORIGIN}/admin/orders/1?from=push`
+            )
+            for (const window of windows) {
+                expect(window.focus).not.toHaveBeenCalled()
+                expect(told(window)).toEqual([])
+            }
+        }
+    )
+
+    test("takes only one of two admin tabs there, the first to answer", async () => {
+        const first = appWindow("/admin/account")
+        const second = appWindow("/login", false, "/admin/orders")
+        const sw = worker(CHROME, [first, second])
+
+        await sw.click("/admin/orders/1")
+
+        expect(first.focus).toHaveBeenCalledOnce()
+        expect(told(first)).toHaveLength(1)
+        expect(second.focus).not.toHaveBeenCalled()
+        expect(told(second)).toEqual([])
+        expect(sw.opened).not.toHaveBeenCalled()
+    })
+
+    test("in Safari too, the tab showing the admin is the one taken there", async () => {
+        const logged_in = appWindow("/login", false, "/admin")
+        const moved_on = appWindow("/admin", false, "/")
+        const sw = worker(SAFARI, [moved_on, logged_in])
+
+        await sw.click("/admin/orders/1")
+
+        expect(logged_in.focus).toHaveBeenCalledOnce()
+        expect(told(logged_in)).toHaveLength(1)
+        expect(moved_on.focus).not.toHaveBeenCalled()
+        expect(told(moved_on)).toEqual([])
+        expect(sw.opened).not.toHaveBeenCalled()
     })
 
     test("keeps the address's own query beside `from`", async () => {
