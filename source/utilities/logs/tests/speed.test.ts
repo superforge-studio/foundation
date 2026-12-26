@@ -87,8 +87,9 @@ describe("a text made to be slow takes no longer than any other", () => {
     })
 })
 
-// Read against itself, not the clock: the same characters in names a tenth as
-// long, ten times as many of them, so how fast the machine is doesn't matter.
+// Read against itself, not the clock: the same characters in names about a
+// tenth as long, each read as many times more as it's shorter, so both read
+// the same number of characters, and how fast the machine is doesn't matter.
 // Time that grows with a name's length takes both about the same, the short
 // ones a little longer, and time that grows with its square takes the long
 // ones several times as long. The least of a few turns each, since the first
@@ -98,11 +99,17 @@ test.each(["[]", "[1]", "[123456789]", "[", "a["])(
     (part) => {
         const long = `${part.repeat(390 / part.length)}-`
         const short = `${part.repeat(39 / part.length)}-`
+        // Not always ten times as many: of "[123456789]", 386 characters
+        // long and 34 short
+        const long_reads = 500
+        const short_reads = Math.round(
+            (long_reads * long.length) / short.length
+        )
         let of_long = Number.POSITIVE_INFINITY
         let of_short = Number.POSITIVE_INFINITY
         for (let turn = 0; turn < 10; turn++) {
-            of_long = Math.min(of_long, reading(long, 500))
-            of_short = Math.min(of_short, reading(short, 5000))
+            of_long = Math.min(of_long, reading(long, long_reads))
+            of_short = Math.min(of_short, reading(short, short_reads))
         }
         expect(of_long / of_short).toBeLessThan(2)
     }
