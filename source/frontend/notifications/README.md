@@ -61,8 +61,8 @@ everywhere they had them (`backend/push/README.md`, "What's kept").
   `useAppNotifications()`, the admin's side, mounted once behind login
   (`routes/admin/route.tsx`): the service worker registered, this browser
   kept in step, a clicked notification taking the admin where it points
-  without loading again, and the service worker's question whether the
-  admin is in front answered (`answerInFront`, `push.ts`).
+  without loading again, and the service worker's question whether this
+  tab is showing the admin answered (`answerInFront`, `push.ts`).
 - `public/service-worker.js`, at the site's root: shows each push, unless
   the admin is in front, where whoever's looking sees it already. It asks
   the page in front, and only the admin answers: a tab's `url` is the
@@ -71,8 +71,12 @@ everywhere they had them (`backend/push/README.md`, "What's kept").
   (Safari always shows one, since it takes notifications away from a site
   whose push shows nothing, and the test always shows). It puts a push's
   `badge` on the app's icon, and opens where a clicked one points, only
-  ever on this site. It has no `fetch` handler, so it never stands
-  between the app and the network, and it's never cached
+  ever on this site: in the tab that's showing the admin, asking every
+  open tab the same way, or in a new one when none answers in half a
+  second. A tab that logged in since it opened says `/login` but is the
+  admin's, and one that went on to a public page says `/admin` but isn't,
+  so a public page is never taken anywhere. It has no `fetch` handler, so
+  it never stands between the app and the network, and it's never cached
   (`source/node.ts`), so a new one reaches every browser.
 
 ## Trying it
