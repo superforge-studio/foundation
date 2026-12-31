@@ -36,8 +36,42 @@ afterEach(() => {
     vi.clearAllMocks()
 })
 
+// A realistic browser window for getRouter(), so copies whose getRouter()
+// reads window.location (pathname, search, hash) or history don't crash on
+// a bare stub.
+function stubBrowser(pathname = "/admin/settings") {
+    const reload = vi.fn()
+    const url = new URL(pathname, "http://localhost:3000")
+    const target = Object.assign(new EventTarget(), {
+        location: {
+            href: url.href,
+            origin: url.origin,
+            protocol: url.protocol,
+            host: url.host,
+            hostname: url.hostname,
+            port: url.port,
+            pathname: url.pathname,
+            search: url.search,
+            hash: url.hash,
+            assign: vi.fn(),
+            replace: vi.fn(),
+            reload
+        },
+        history: {
+            replaceState: vi.fn(),
+            pushState: vi.fn()
+        }
+    })
+    vi.stubGlobal("window", target)
+    vi.stubGlobal("navigator", {
+        userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
+        onLine: true
+    })
+    return { target, reload }
+}
+
 it("makes no router until testing mode has started", async () => {
-    vi.stubGlobal("window", new EventTarget())
+    stubBrowser()
     let start = () => {}
     startTestingMode.mockReturnValue(
         new Promise((resolve) => {
@@ -60,10 +94,7 @@ it("never asks on the server, where the pages are prerendered", async () => {
 })
 
 it("never reloads the page when a background hover preload fails", async () => {
-    const reload = vi.fn()
-    const target = Object.assign(new EventTarget(), { location: { reload } })
-    vi.stubGlobal("window", target)
-    vi.stubGlobal("navigator", { onLine: true })
+    const { target, reload } = stubBrowser("/admin/settings")
     vi.spyOn(performance, "now").mockReturnValue(30_000)
     startTestingMode.mockResolvedValue(undefined)
 
@@ -78,10 +109,7 @@ it("never reloads the page when a background hover preload fails", async () => {
 })
 
 it("reloads into the new build when a chunk fails while actually opening another page", async () => {
-    const reload = vi.fn()
-    const target = Object.assign(new EventTarget(), { location: { reload } })
-    vi.stubGlobal("window", target)
-    vi.stubGlobal("navigator", { onLine: true })
+    const { target, reload } = stubBrowser("/admin/account")
     vi.spyOn(performance, "now").mockReturnValue(30_000)
     startTestingMode.mockResolvedValue(undefined)
 
