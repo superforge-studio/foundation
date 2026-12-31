@@ -146,10 +146,12 @@ never handles a token.
 
 ## The team's own test links
 
-For every test or preview, give the tester a direct site page with
+For every test or preview, give the human tester a direct site page with
 `?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
-Open it first in your own test browser before checking a live site.
-Wait for the parameter to disappear. It grants no access. The site keeps
+Have the tester open that link first in their browser and wait for the
+parameter to disappear (agents use authorized API operations through MCP
+and never switch to a browser, public form, or session credentials, or
+delegate that workaround). It grants no access. The site keeps
 visits for audit but excludes this browser and its earlier visits under
 the same visitor ID from visitor reports. The team cookie renews for
 400 days on visits. Clearing cookies, expiry or a different browser may
@@ -219,10 +221,12 @@ instructions and `403 browser-only` responses also distinguish personal
 human decisions (approvals, personal security actions, `people_only`
 settings, and business choices) from blocked routine authorized work:
 before assuming a capability is missing, check broader `list_routes`
-results and `GET /api/auth/session`; if an authorized capability is still
-missing, report the evidence and propose the smallest reusable API and MCP
-fix the first time, keep the original request open, and resume it safely
-once verified, rather than telling the person to operate the app
-themselves. A feature that wants a tool of its own, with a name and a
-description Claude reads first, adds it in `index.ts`'s `registerTools`,
-calling its route the same way.
+results and `GET /api/auth/session` (which reports `user`, effective
+per-area `permissions`, and granted `scopes`); never switch to a browser,
+public form, or session credentials for app operations or delegate that
+workaround; if an authorized capability is still missing, report the
+evidence and propose the smallest reusable API and MCP fix the first time,
+keep the original request open, and resume it safely once verified, rather
+than telling the person to operate the app themselves. A feature that
+wants a tool of its own, with a name and a description Claude reads first,
+adds it in `index.ts`'s `registerTools`, calling its route the same way.

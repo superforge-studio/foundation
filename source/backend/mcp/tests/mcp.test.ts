@@ -109,17 +109,44 @@ describe("MCP instructions and tool metadata", () => {
         const client = await connectClient(setup)
         try {
             const instructions = client.getInstructions() ?? ""
-            expect(instructions).toContain("list_routes")
+            // The first guidance an MCP client sees is discovering and using the authorized API
+            const opening = instructions.split("\n\n")[0] ?? ""
+            expect(opening).toContain("list_routes")
+            expect(opening).toContain("call_api")
+            expect(instructions.indexOf("list_routes")).toBeLessThan(
+                instructions.indexOf("tracking_exclude=1")
+            )
+
+            // No conflicting instruction telling the MCP agent to open a browser
+            expect(instructions).not.toContain("Open one first")
+            expect(instructions).not.toContain("Open it first")
+            expect(instructions).toContain(
+                "Use authorized API operations through MCP only. Never switch to a browser, public form, or session credentials for app operations, and never delegate that workaround."
+            )
+
+            // Preserves tracking_exclude=1 rules for human testers
+            expect(instructions).toContain("tracking_exclude=1")
+            expect(instructions).toContain("before any # fragment")
+            expect(instructions).toContain(
+                "When the tester opens it first in their browser and waits for the parameter to disappear, it excludes that browser from visitor reports and ad conversions without granting access."
+            )
+            expect(instructions).toContain(
+                "Never use tracking_exclude=1 in ads, customer emails, or prospect links."
+            )
+
             expect(instructions).toContain("GET /api/auth/session")
+            expect(instructions).toContain(
+                "effective per-area permissions, and granted scopes"
+            )
             expect(instructions).toContain("POST dry runs")
             expect(instructions).toContain("403 browser-only")
+            expect(instructions).toContain("Keep real approvals")
             expect(instructions).toContain("reusable API and MCP fix")
             expect(instructions).toContain("keep the original request open")
             expect(instructions).toContain("never bypass restrictions")
             expect(instructions).toContain("never retry a pending request")
             expect(instructions).toContain("needs-approval")
             expect(instructions).toContain("always give the person that link")
-            expect(instructions).toContain("tracking_exclude=1")
             expect(instructions).toContain(
                 "A listed route alone never grants authority"
             )
@@ -174,6 +201,9 @@ describe("list_routes discovery and no-match behavior", () => {
                 await client.callTool({ name: "list_routes" })
             )
             expect(all_routes).toContain("GET /api/users (team: read)")
+            expect(all_routes).toContain(
+                "GET /api/auth/session\n  Who's logged in, their effective permissions in each area, and the granted connection or token scopes."
+            )
             expect(all_routes).toContain("POST /api/jobs/:name (jobs: write)")
             expect(all_routes).toContain(
                 "PATCH /api/files/:file_id (files: write)\n  Renames a file, or moves it into a folder, or both.\n  body: { name?: string, folder_id?: uuid | null }"
@@ -199,6 +229,20 @@ describe("list_routes discovery and no-match behavior", () => {
                 "POST /api/users/:slug/login-links (team: write)"
             )
             expect(users_routes).not.toContain("/api/files")
+
+            // GET /api/auth/session exposes both effective per-area permissions and granted scopes
+            const session = await client.callTool({
+                name: "call_api",
+                arguments: { method: "GET", path: "/api/auth/session" }
+            })
+            expect(session.isError).toBe(false)
+            const session_data = callApiAnswer(session)
+            expect(session_data.status).toBe(200)
+            expect(session_answer.parse(session_data.body)).toMatchObject({
+                user: { email: ADA },
+                permissions: { jobs: "write", team: "write" },
+                scopes: ["read", "act"]
+            })
 
             const dry_run = await client.callTool({
                 name: "call_api",
@@ -333,6 +377,20 @@ describe("list_routes discovery and no-match behavior", () => {
                 })
             )
             expect(hidden_write).toBe(unknown_path)
+
+            // Read-only scope narrows effective permissions to read and reports scopes: ["read"]
+            const session = await client.callTool({
+                name: "call_api",
+                arguments: { method: "GET", path: "/api/auth/session" }
+            })
+            expect(session.isError).toBe(false)
+            const session_data = callApiAnswer(session)
+            expect(session_data.status).toBe(200)
+            expect(session_answer.parse(session_data.body)).toMatchObject({
+                user: { email: ADA },
+                permissions: { jobs: "read", team: "read" },
+                scopes: ["read"]
+            })
 
             const dry_run = await client.callTool({
                 name: "call_api",

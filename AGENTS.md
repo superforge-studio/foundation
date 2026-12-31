@@ -14,10 +14,13 @@ Not said yet: `workbench/setup/1-see-it.md` asks the owner whether they've worke
 
 ## The team's own test links
 
-For every test or preview, give the tester a direct site page with
+For every test or preview, give the human tester a direct site page with
 `?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
-Open it first in your own test browser before checking a live site.
-Wait for the parameter to disappear. If the page says testing mode
+When a human tester checks a live site in a browser (or during an authorized
+browser visual check of a public page), open that link first in that browser
+and wait for the parameter to disappear. For app operations, agents use
+authorized MCP tools and never switch to a browser, public form, or session
+credentials, or delegate that workaround. If the page says testing mode
 couldn't start, do what it says: it stays closed until then, and records
 nothing. The link grants no access. The site keeps visits for audit but
 excludes this browser and its earlier visits under the same visitor ID
@@ -29,11 +32,13 @@ prevent real submissions, messages or payments.
 
 ## Operating the app through MCP
 
-Use authorized MCP tools (`list_routes` and `call_api`) for app operations
-rather than operating the app in a browser, using public forms, or relying on
-browser credentials. Before assuming an action is missing, check discovery
-(try a broader `list_routes` call), caller permissions and scopes
-(`GET /api/auth/session`), and actual route availability.
+Use authorized API operations through MCP (`list_routes` and `call_api`) for
+app operations. Never switch to a browser, public form, or session
+credentials for app operations, and never delegate that workaround. Before
+assuming an action is missing, check discovery (try a broader `list_routes`
+call), caller permissions and granted scopes (`GET /api/auth/session`, which
+reports `user`, effective per-area `permissions`, and granted `scopes`), and
+actual route availability.
 
 A listed route alone never grants authority: use the authority actually
 granted for the task, and honor all required human decisions and access
