@@ -165,6 +165,7 @@ describe("MCP instructions and tool metadata", () => {
             expect(instructions).not.toContain(
                 "Ask the person before anything that changes their data"
             )
+            expect(instructions).not.toContain("Every route answers JSON")
 
             const { tools } = await client.listTools()
             const list_routes = tools.find(
@@ -179,11 +180,8 @@ describe("MCP instructions and tool metadata", () => {
                 "omit `path` or broaden it"
             )
 
-            expect(call_api?.description).toContain(
-                "non-GET requests (including POST dry runs) require act scope"
-            )
-            expect(call_api?.description).not.toContain(
-                "anything else changes something"
+            expect(call_api?.description).toBe(
+                "Calls an authorized route as the person who allowed you in and returns its result. GET requests work with read access; non-GET requests (including POST dry runs) require act scope and the route's permissions."
             )
         } finally {
             await client.close()

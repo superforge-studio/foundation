@@ -256,7 +256,7 @@ function registerTools(
         {
             title: "Call the app's API",
             description:
-                "Calls one of the app's routes, as the person who allowed you in, and answers its status and its JSON. GET requests work with read access; non-GET requests (including POST dry runs) require act scope and the route's permissions.",
+                "Calls an authorized route as the person who allowed you in and returns its result. GET requests work with read access; non-GET requests (including POST dry runs) require act scope and the route's permissions.",
             inputSchema: {
                 method: z.enum(METHODS),
                 path: z
