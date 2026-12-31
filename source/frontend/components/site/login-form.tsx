@@ -165,6 +165,7 @@ function CodeStep({
             {
                 onSuccess: (sent_again) => {
                     setCode("")
+                    setInvalid(false)
                     setResent(true)
                     verify.reset()
                     onSentAgain(sent_again)

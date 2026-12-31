@@ -1,6 +1,10 @@
 import { expect, test } from "vitest"
 import { covers, every } from "@/utilities/permissions"
-import { landingAfterFailedLink, ownPath } from "@/utilities/schemas/auth"
+import {
+    landingAfterFailedLink,
+    login_code,
+    ownPath
+} from "@/utilities/schemas/auth"
 
 // Where a login link may land (`ownPath`), which the route that makes one
 // and the login page both read, and whom someone may make one for
@@ -60,4 +64,25 @@ test("someone covers another only when they reach every level the other does", (
             { ...every("none"), workflows: "read" }
         )
     ).toBe(false)
+})
+
+test("a login code is six digits, forgiving spaces in a pasted code", () => {
+    expect(login_code.safeParse("123456")).toEqual({
+        success: true,
+        data: "123456"
+    })
+    expect(login_code.safeParse("123 456")).toEqual({
+        success: true,
+        data: "123456"
+    })
+    for (const wrong of [
+        "",
+        "1234",
+        "12345",
+        "1234567",
+        "123456789012",
+        "12345a"
+    ]) {
+        expect(login_code.safeParse(wrong).success, wrong).toBe(false)
+    }
 })

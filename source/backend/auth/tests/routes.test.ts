@@ -297,6 +297,22 @@ test("an address that isn't one is refused before Infra is asked", async () => {
     expect(error.issues?.map((issue) => issue.path)).toEqual(["email"])
 })
 
+test.each(["1234", "12345", "1234567", "123456789012"])(
+    "a code that isn't six digits (%s) is refused 400 invalid before Infra is asked",
+    async (code) => {
+        const infra = standInInfra()
+        const verifyLogin = vi.spyOn(infra, "verifyLogin")
+        const { client } = await teamApi({ infra })
+        const response = await client.api.auth.verify.$post({
+            json: { email: EMAIL, code }
+        })
+        expect(response.status).toBe(400)
+        const { error } = api_failure.parse(await response.json())
+        expect(error.reason).toBe("invalid")
+        expect(verifyLogin).not.toHaveBeenCalled()
+    }
+)
+
 // An Infra that refuses every login the same way
 function refusing(
     start: Awaited<ReturnType<Infra["startLogin"]>>,
