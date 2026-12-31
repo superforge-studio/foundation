@@ -247,6 +247,8 @@ const TURNING_OFF_MS = 3_000
  */
 export const logOut = mutationOptions({
     mutationKey: ["auth", "logout"],
+    // An offline logout must fail rather than pause silently in the background.
+    networkMode: "always",
     mutationFn: async () => {
         await Promise.race([
             turnOffPush(),

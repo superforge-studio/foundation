@@ -137,7 +137,7 @@ export function useTemplatePalette(frame: PaletteFrame): PaletteGroup[] {
                     keywords: ["Sign out"],
                     icon: LogOut,
                     confirm: "Log out?",
-                    run: () => leave.mutate(),
+                    run: () => leave.mutateAsync(),
                     track: "palette-log-out"
                 }
             ]

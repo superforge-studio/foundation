@@ -33,8 +33,12 @@ export type PaletteItem = {
     confirm?: string
 } & PaletteAction
 
-/** What choosing an item does: opens an address in the app, or does it. */
-export type PaletteAction = { href: string } | { run: () => void }
+/**
+ * What choosing an item does: opens an address in the app, or does it.
+ * An async `run` keeps the palette open until it finishes, and shows a
+ * failure with Retry if it rejects.
+ */
+export type PaletteAction = { href: string } | { run: () => unknown }
 
 /** A heading over the items under it. */
 export type PaletteGroup = {
