@@ -133,7 +133,7 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .post(
         "/workflows/runs/:id/retry",
         described(
-            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run needs a role that may start jobs: 403 not-permitted. One that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
+            "Runs a failed or canceled run again, from the step it stopped at. Some runs require a browser session rather than a token or MCP connection (403 browser-only). A job's run needs a role that may start jobs: 403 not-permitted. One that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
         ),
         permitted("workflows"),
         validated("param", run_path),
@@ -166,7 +166,7 @@ export function notRetried(context: Context, error: RunNotRetried) {
                 context,
                 403,
                 "browser-only",
-                "Only a person logged in on the dashboard can run this one again"
+                "Retrying this run requires a browser session rather than a token or MCP connection. Leave personal retry decisions to the person; if routine authorized work should be supported, propose an API and MCP fix."
             )
         case "not-stopped":
             return failure(

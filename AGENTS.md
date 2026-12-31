@@ -27,6 +27,33 @@ link again. Never put it in an ad, a customer email or a real prospect's
 link. It can hide that person's visits and ad conversions. It does not
 prevent real submissions, messages or payments.
 
+## Operating the app through MCP
+
+Use authorized MCP tools (`list_routes` and `call_api`) for app operations
+rather than operating the app in a browser, using public forms, or relying on
+browser credentials. Before assuming an action is missing, check discovery
+(try a broader `list_routes` call), caller permissions and scopes
+(`GET /api/auth/session`), and actual route availability.
+
+A listed route alone never grants authority: use the authority actually
+granted for the task, and honor all required human decisions and access
+controls. For an already authorized action permitted directly by the app
+(including reads and dry runs, though non-GET calls such as `POST` dry runs
+still require `act` scope), proceed without adding another prompt. Keep
+protections for sends, deletions, reaching customers, and other
+consequential or unrequested actions; when further authorization or an app
+decision is required, ask only for that and then follow the same request.
+
+A missing route listing or a `403 browser-only` response alone does not mean
+the person must finish routine work in the app. Keep real human decisions
+(approvals such as `403 needs-approval` with the full link, personal
+security actions, `people_only` settings, and business choices) with the
+person, and never bypass restrictions or retry a pending approval request.
+When a capability for authorized routine work is missing, explain the
+evidence you checked and propose the smallest reusable API and MCP fix the
+first time, keep the original request open, and resume it safely after
+verification.
+
 ## Workbench
 
 Task-specific docs live as Markdown files at the top level of `workbench/`. Subfolders hold other kinds of things: helper scripts live in `workbench/scripts/`, and a new copy's setup, until it's done, in `workbench/setup/`. **Check this list before starting work — when a hook matches your task, read that doc first.** Match hooks on intent, not keywords. When several hooks match, read all of them.
