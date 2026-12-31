@@ -70,9 +70,51 @@ export type Level = (typeof LEVELS)[number]
 /** What someone may do: a level in every area. */
 export type Permissions = Readonly<Record<Area, Level>>
 
+/**
+ * Extra permission areas an operation or job requires beyond its own route's
+ * area: each listed area and the level (`read` or `write`) required to act.
+ */
+export type AreaRequirements = Readonly<
+    Partial<Record<Area, Exclude<Level, "none">>>
+>
+
 /** Whether `permissions` reach `level` in `area`. */
 export function allows(permissions: Permissions, area: Area, level: Level) {
     return LEVELS.indexOf(permissions[area]) >= LEVELS.indexOf(level)
+}
+
+/**
+ * The areas and levels `requirements` asks for, in canonical area order:
+ * `read` in every listed area when `mode` is `"read"` (for previews, dry runs,
+ * reviews and reading requests), or each area's declared level by default (for
+ * starting, approving, declining or retrying).
+ */
+export function requiredAreas(
+    requirements: AreaRequirements,
+    mode: "read" | "declared" = "declared"
+): [Area, Exclude<Level, "none">][] {
+    const needed: [Area, Exclude<Level, "none">][] = []
+    for (const area of AREA_NAMES) {
+        const level = requirements[area]
+        if (level !== undefined) {
+            needed.push([area, mode === "read" ? "read" : level])
+        }
+    }
+    return needed
+}
+
+/**
+ * Whether `permissions` reach every area in `requirements`: at least `read`
+ * when `mode` is `"read"`, or each area's declared level by default.
+ */
+export function allowsAreas(
+    permissions: Permissions,
+    requirements: AreaRequirements,
+    mode: "read" | "declared" = "declared"
+) {
+    return requiredAreas(requirements, mode).every(([area, level]) =>
+        allows(permissions, area, level)
+    )
 }
 
 /** `level` in every area. */

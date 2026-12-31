@@ -16,7 +16,9 @@ import {
     jobRequestQuery,
     jobReviewQuery
 } from "@/frontend/queries/jobs"
+import type { Permissions } from "@/utilities/permissions"
 import { dollars } from "@/utilities/primitives/dollars"
+import { mayApproveJob } from "@/utilities/schemas/jobs"
 import { Card, card, Screen, ScreenHeader, Skeleton } from "./layout"
 import { useNow } from "./marks"
 import { CouldNotLoad, textButton } from "./shell"
@@ -29,17 +31,17 @@ import { moment, since } from "./words"
 // pressing Approve was looking at.
 
 /**
- * One request, for `user_id`, whoever's looking, and whether their role may
- * approve it (`may_approve`).
+ * One request, for `user_id`, whoever's looking, with their `permissions`
+ * (checked against `jobs` and any extra areas the job declares).
  */
 export function JobApproval({
     request_id,
     user_id,
-    may_approve
+    permissions
 }: {
     request_id: string
     user_id: string
-    may_approve: boolean
+    permissions: Permissions
 }) {
     const request = useQuery(jobRequestQuery(request_id))
     const now = useNow()
@@ -70,6 +72,7 @@ export function JobApproval({
         )
     }
     const asked = request.data
+    const may_approve = mayApproveJob(permissions, asked.areas)
     return (
         <Screen>
             <ScreenHeader
@@ -77,7 +80,7 @@ export function JobApproval({
                 description={`${askedBy(asked, user_id)}, ${since(asked.asked_at, now)}.${asked.state === "waiting" ? ` ${whenItStarts(may_approve)}` : ""}`}
             />
             {asked.state === "waiting" ? (
-                <Waiting request={asked} />
+                <Waiting request={asked} may_approve={may_approve} />
             ) : (
                 <Decided request={asked} />
             )}
@@ -86,7 +89,13 @@ export function JobApproval({
 }
 
 // One that waits: its dry run, and the two buttons
-function Waiting({ request }: { request: JobRequestShown }) {
+function Waiting({
+    request,
+    may_approve
+}: {
+    request: JobRequestShown
+    may_approve: boolean
+}) {
     const { id } = request
     const query_client = useQueryClient()
     const review = useQuery(jobReviewQuery(id))
@@ -144,7 +153,7 @@ function Waiting({ request }: { request: JobRequestShown }) {
         return failureOf(review.error).reason === "not-permitted" ? (
             <p className="max-w-prose text-pretty text-sm leading-relaxed">
                 Your role can't approve this. Send this page's link to someone
-                who may start jobs, like the owner.
+                who may start this job, like the owner.
             </p>
         ) : (
             <CouldNotLoad what="This job" onRetry={() => review.refetch()} />
@@ -163,8 +172,14 @@ function Waiting({ request }: { request: JobRequestShown }) {
                         {review.data.problem}
                     </p>
                 </div>
+                {!may_approve && (
+                    <p className="max-w-prose text-pretty text-sm leading-relaxed">
+                        Your role can't approve this. Send this page's link to
+                        someone who may start this job, like the owner.
+                    </p>
+                )}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                    {declining}
+                    {may_approve && declining}
                     <button
                         data-track="job-approval-check-again"
                         type="button"
@@ -191,17 +206,24 @@ function Waiting({ request }: { request: JobRequestShown }) {
                 </p>
             )}
             <DryRun review={review.data} busy={review.isFetching} />
-            <div className="flex flex-col gap-3 sm:flex-row">
-                <Button
-                    data-track="job-approval-approve"
-                    className="h-11 px-6 max-sm:w-full"
-                    disabled={busy}
-                    onClick={() => approve.mutate({ id, seen })}
-                >
-                    {approve.isPending ? "Approving…" : "Approve"}
-                </Button>
-                {declining}
-            </div>
+            {may_approve ? (
+                <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button
+                        data-track="job-approval-approve"
+                        className="h-11 px-6 max-sm:w-full"
+                        disabled={busy}
+                        onClick={() => approve.mutate({ id, seen })}
+                    >
+                        {approve.isPending ? "Approving…" : "Approve"}
+                    </Button>
+                    {declining}
+                </div>
+            ) : (
+                <p className="max-w-prose text-pretty text-sm leading-relaxed">
+                    Your role can't approve this. Send this page's link to
+                    someone who may start this job, like the owner.
+                </p>
+            )}
             <Exactly input={request.input} />
         </div>
     )

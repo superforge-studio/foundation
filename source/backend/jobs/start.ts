@@ -1,6 +1,12 @@
 import type { Context } from "hono"
 import type { z } from "zod"
 import { isStorableJson } from "@/utilities/schemas/text"
+import {
+    type NotPermitted,
+    type PermissionVariables,
+    refuseNotPermitted,
+    whyJobNotPermitted
+} from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { needsApproval } from "../failures"
 import { requestFacts } from "../request-facts"
@@ -10,7 +16,8 @@ import type { Job } from "./define"
 
 // Starting a job (README.md, "Approval"): the one way there is, for the
 // jobs' own route and for a route of the app's own that starts one, so
-// each asks for a person's approval when the job needs it.
+// each enforces the job's declared areas and asks for a person's approval
+// when the job needs it.
 
 /** Why a job didn't start. */
 export type JobNotStarted =
@@ -18,9 +25,15 @@ export type JobNotStarted =
     | { reason: "invalid"; issues: z.core.$ZodIssue[] }
     // It waits for a person, saved, with its link
     | { reason: "needs-approval"; held: HeldJob }
+    // Whoever's asking doesn't reach the extra areas this job declares: their
+    // role, or the token they sent, doesn't let them. Nothing ran or was
+    // saved. It has no `reason` of its own, so a caller that reads one doesn't
+    // typecheck until it handles this
+    | { refused: NotPermitted }
 
 /** What the jobs' code reads of a request's `context.var`. */
 export type JobVariables = Asker &
+    PermissionVariables &
     Pick<
         ApiEnvironment["Variables"],
         "database" | "workflows" | "live_settings"
@@ -32,13 +45,19 @@ export type JobVariables = Asker &
  * it reaches people, costs more than the app's limit, or can't say
  * (./approval.ts). Whoever asks, a person in a browser too. `origin` is
  * where the app was reached (`requestOrigin`, ../infra/), which the link
- * goes back to. A route answers what didn't start with `notStarted`, and
- * says who may call it by its own area: this doesn't check.
+ * goes back to. Checks every extra area `job` declares before preparing
+ * input, weighing or saving a request; the route itself checks its own area
+ * (`jobs` on `/api/jobs/:name`, or the app's own route's area). A route
+ * answers what didn't start with `notStarted`.
  */
 export async function startJob(
     variables: JobVariables,
     { job, input, origin }: { job: Job; input: unknown; origin: string }
 ): AsyncOperationResult<string, JobNotStarted> {
+    const refused = whyJobNotPermitted(variables, job, "start")
+    if (refused !== null) {
+        return { ok: false, error: { refused } }
+    }
     const prepared = job.prepare(input)
     if (!prepared.ok) {
         return {
@@ -94,11 +113,14 @@ export async function startJob(
 }
 
 /**
- * Answers a job that didn't start: 400 `invalid`, saying what in its input
- * doesn't fit, or 403 `needs-approval`, with the link that approves it.
+ * Answers a job that didn't start: 403 `not-permitted` or `read-only` when
+ * the caller lacks a declared area, 400 `invalid` saying what in its input
+ * doesn't fit, or 403 `needs-approval` with the link that approves it.
  */
 export function notStarted(context: Context, error: JobNotStarted) {
-    if (error.reason === "invalid") {
+    if ("refused" in error) {
+        return refuseNotPermitted(context, error.refused)
+    } else if (error.reason === "invalid") {
         return doesNotFit(context, error.issues)
     } else {
         return needsApproval(context, error.held)

@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Database } from "@/database"
 import { job_requests } from "@/database/schema"
+import {
+    type NotPermitted,
+    whyJobNotPermitted,
+    whyNotPermitted
+} from "../auth/logged-in"
 import { announce } from "../live/announce"
 import type { Workflows } from "../workflows/define"
 import { queueWorkflow } from "../workflows/queue"
@@ -23,6 +28,8 @@ export type NotApproved =
     | { reason: "dry-run-failed"; problem: string }
     // The numbers aren't the ones the person was looking at
     | { reason: "numbers-changed" }
+    // Whoever's asking doesn't reach `jobs` or the extra areas this job names
+    | { refused: NotPermitted }
 
 /**
  * Starts exactly what the request at `id` asked for, once, as approved by
@@ -40,7 +47,15 @@ export async function approveRequest(
     const request = await findRequest(database, id)
     if (request === undefined) {
         return { ok: false, error: { reason: "not-found" } }
-    } else if (request.state !== "waiting") {
+    }
+    const job = JOBS.find((listed) => listed.name === request.job)
+    const refused =
+        whyNotPermitted(variables, "jobs", "write") ??
+        (job === undefined ? null : whyJobNotPermitted(variables, job, "start"))
+    if (refused !== null) {
+        return { ok: false, error: { refused } }
+    }
+    if (request.state !== "waiting") {
         return {
             ok: false,
             error: { reason: "already-decided", state: request.state }
@@ -49,7 +64,11 @@ export async function approveRequest(
     // Taken first, so anything that comes in from here on is after the yes,
     // whether or not the numbers below caught it
     const pressed_at = await databaseNow(database)
-    const review = await reviewRequest(variables, request)
+    const reviewed = await reviewRequest(variables, request)
+    if (!reviewed.ok) {
+        return reviewed
+    }
+    const review = reviewed.data
     if (!review.ready) {
         return {
             ok: false,

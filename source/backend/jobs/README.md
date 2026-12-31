@@ -14,15 +14,21 @@ Claude to send.
 
 | Route                  | What it does                                                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/jobs`        | Every job: its name, what it does, and what it takes, as JSON Schema                                                                       |
+| `GET /api/jobs`        | Every job: its name, what it does, what it takes as JSON Schema, and any extra permission `areas` it declares beyond `jobs`                |
 | `POST /api/jobs/:name` | `{ input }`: the dry run, which answers `{ dry_run: true, plan: { summary, changes }, outside, needs_approval }` and changes nothing       |
 | `POST /api/jobs/:name` | `{ input, dry_run: false }`: starts it, 202 with `{ dry_run: false, run_id }`, or 403 `needs-approval` with a link ([Approval](#approval)) |
 
 A request is a dry run unless it says `dry_run: false`. Only a role that
 may read the `jobs` area lists them, and only one that may write it plans
-or starts one (`permitted("jobs")`). Claude calls them through the MCP's
+or starts one (`permitted("jobs")`). A job that declares extra `areas`
+(like `{ files: "write" }`) also requires at least `read` in each listed
+area for a dry run, review or reading requests, and each area's declared
+level to start, approve, decline or retry it (`whyJobNotPermitted`,
+`backend/auth/logged-in.ts`), checked before planning, saving a request or
+starting a run. Claude calls them through the MCP's
 `call_api` as the person who let it in, and since both are `POST`s, it
-needs to have been allowed to act, and their role to write jobs. A run
+needs to have been allowed to act, and their role to write jobs and reach
+the job's areas. A run
 is a workflow's run like any other, listed at `GET /api/workflows/runs`
 and read at `GET /api/workflows/runs/:id`.
 
@@ -87,17 +93,20 @@ exactly that:
 - **Running a stopped run again** needs approval again
   ([Running one again](#running-one-again)).
 
-| Route                                 | Who                                                  | What it does                                                                        |
-| ------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `GET /api/jobs/requests?state=`       | Who may read `jobs`                                  | Those `waiting` (the default), `approved` or `declined`, newest first, 100 at most  |
-| `GET /api/jobs/requests/:id`          | Whoever asked for it, and who may read `jobs`        | The request, what came of it, and its run                                           |
-| `GET /api/jobs/requests/:id/review`   | A person logged in themselves, who may change `jobs` | Its dry run now, or why it can't start, and how far a stopped run had got           |
-| `POST /api/jobs/requests/:id/approve` | The same                                             | `{ seen }`: starts it. 409 `numbers-changed`, `dry-run-failed` or `already-decided` |
-| `POST /api/jobs/requests/:id/decline` | The same                                             | Declines it, for good. Asking again makes a new one                                 |
+| Route                                 | Who                                                                                              | What it does                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `GET /api/jobs/requests?state=`       | Who may read `jobs` (omitting jobs whose extra areas they can't read)                            | Those `waiting` (the default), `approved` or `declined`, newest first, 100 at most, each with `areas` |
+| `GET /api/jobs/requests/:id`          | Whoever asked for it, or who may read `jobs`, while they can read every extra area the job lists | The request, what came of it, and its run                                                             |
+| `GET /api/jobs/requests/:id/review`   | A person logged in themselves, who may change `jobs` and read every extra area the job lists     | Its dry run now, or why it can't start, and how far a stopped run had got                             |
+| `POST /api/jobs/requests/:id/approve` | A person logged in themselves, who may change `jobs` and reach every extra area at its level     | `{ seen }`: starts it. 409 `numbers-changed`, `dry-run-failed` or `already-decided`                   |
+| `POST /api/jobs/requests/:id/decline` | The same                                                                                         | Declines it, for good. Asking again makes a new one                                                   |
 
-**To list or announce what waits**, a page reads `GET /api/jobs/requests`,
-each with its `title`, who asked and its `link`, and hears each one asked
-for or decided on the live kind `job-requests` (`backend/live/`). The event
+**To list or announce what waits**, a page reads `GET /api/jobs/requests`
+(or `listRequests` with `mode: "approve"` for only the cards a viewer may
+approve, and `mayApproveJob` in `utilities/schemas/jobs.ts` to check a
+request's `areas`), each with its `title`, `areas`, who asked and its
+`link`, and hears each one asked for or decided on the live kind
+`job-requests` (`backend/live/`). The event
 `job-request-asked` (`backend/workflows/events.ts`) carries a new one's
 `request_id`, queued as it's saved, for a workflow that notifies someone.
 The template lists them nowhere and notifies no one.
@@ -134,14 +143,16 @@ have mailed three letters first, and one that was cut off, by a crash or
 someone canceling the run, isn't in the run's steps at all. So the page says
 nothing was done for the first alone.
 
-It takes a role that may change `jobs`, beside the route's own `workflows`.
-Anyone else is refused as starting it refuses them, 403 `not-permitted` or
-`read-only`, and no request is saved.
+It takes a role that may change `jobs` and reach every extra area the job
+declares, beside the route's own `workflows`, checked again against current
+permissions. Anyone else is refused as starting it refuses them, 403
+`not-permitted` or `read-only`, and no request is saved.
 
 ### From a route of the app's own
 
 A route that starts a job starts it with `startJob` (`start.ts`), which
-holds it when it needs approval, and answers with the same link:
+checks the job's declared `areas`, holds it when it needs approval, and
+answers with the same link:
 
 ```typescript
 const started = await startJob(context.var, {
@@ -154,16 +165,20 @@ return started.ok
     : notStarted(context, started.error)
 ```
 
-**`startJob` doesn't check who's asking.** The route does, by its own area,
-so whoever may call it may start its job, or ask for it, with no need of
-`jobs`. Whoever approves it always needs `jobs`.
+**`startJob` checks the job's declared `areas`, not `jobs`.** The route
+checks its own area, so whoever may call it may start its job (or ask for
+it) without needing `jobs`, as long as they also reach any extra `areas`
+the job declares. Whoever approves it always needs `jobs` and the job's
+`areas`. `startJob`'s refusal is `{ refused }`, with no `reason` beside it,
+so a caller that reads `started.error.reason` itself doesn't typecheck
+until it handles it; `notStarted` answers it with `refuseNotPermitted`.
 
-`retryRun` (`retry.ts`) runs a stopped run again, and **does check**: it's
+`retryRun` (`retry.ts`) runs a stopped run again, and **checks both**: it's
 handed any run, so a job's runs again only for someone who may change
-`jobs`, whatever area the route is in. `notRetried`
-(`backend/workflows/routes.ts`) answers whatever it refuses. That one refusal
-is under `refused` rather than a `reason`, so a route that reads the reasons
-itself doesn't typecheck until it handles it:
+`jobs` and reach the job's declared `areas`, whatever area the route is in.
+`notRetried` (`backend/workflows/routes.ts`) answers whatever it refuses.
+That one refusal is under `refused` rather than a `reason`, so a route that
+reads the reasons itself doesn't typecheck until it handles it:
 
 ```typescript
 if ("refused" in retried.error) {
@@ -343,6 +358,11 @@ registers each one's workflow (`backend/workflows/index.ts`):
   runs are recorded under it (its workflow is `job-<name>`).
 - **`description`**, for the person or Claude choosing it, saying what it
   takes.
+- **`areas`**, optional extra permission areas beyond `jobs`, like
+  `{ files: "write" }`: dry runs, reviews and reading requests require at
+  least `read` in each listed area, and starting, approving, declining or
+  retrying requires each area at its declared level. Leave it out when
+  `jobs` alone is enough. `GET /api/jobs` exposes it beside each job.
 - **`input`**, a zod schema, checked before anything runs. A run reads its
   input again as it starts, so the schema has to read what it answers as the
   same: `.trim()`, `.default()` and `z.coerce` do, and a `.transform()` that

@@ -4,11 +4,13 @@ import { createFactory } from "hono/factory"
 import type { Database } from "@/database"
 import {
     type Area,
+    type AreaRequirements,
     allows,
     every,
     type Level,
     narrowed,
-    type Permissions
+    type Permissions,
+    requiredAreas
 } from "@/utilities/permissions"
 import { AGENT_SCOPES, type AgentScope } from "@/utilities/schemas/agents"
 import { describeSpan } from "@/utilities/tracing"
@@ -246,6 +248,38 @@ export function whyNotPermitted(
     } else {
         return null
     }
+}
+
+/**
+ * Why whoever's asking may not plan or start a job that declares extra
+ * `areas`, or null when they may: `whyNotPermitted` for each area the job
+ * names. `"plan"` checks at least `read` in each listed area (for dry runs
+ * and reviews); `"start"` checks each area's declared level (for starting,
+ * approving, declining or retrying). Checks every listed area against the
+ * person's role before narrowing for a token, so a role that lacks an area
+ * gets `not-permitted` rather than `read-only`.
+ */
+export function whyJobNotPermitted(
+    variables: PermissionVariables,
+    job: { areas: AreaRequirements },
+    mode: "plan" | "start"
+): NotPermitted | null {
+    const needed = requiredAreas(
+        job.areas,
+        mode === "plan" ? "read" : "declared"
+    )
+    let read_only: NotPermitted | null = null
+    for (const [area, level] of needed) {
+        const refused = whyNotPermitted(variables, area, level)
+        if (refused !== null) {
+            if (refused.reason === "not-permitted") {
+                return refused
+            } else if (read_only === null) {
+                read_only = refused
+            }
+        }
+    }
+    return read_only
 }
 
 /**

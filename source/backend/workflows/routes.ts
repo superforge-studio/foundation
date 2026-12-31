@@ -133,7 +133,7 @@ export const workflowRoutes = new Hono<ApiEnvironment>()
     .post(
         "/workflows/runs/:id/retry",
         described(
-            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run needs a role that may start jobs: 403 not-permitted. One that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
+            "Runs a failed or canceled run again, from the step it stopped at. Some runs only a person logged in on the dashboard may run again: 403 browser-only. A job's run needs a role that may start that job, including any extra areas it lists: 403 not-permitted. One that needs a person's approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve, which runs it."
         ),
         permitted("workflows"),
         validated("param", run_path),

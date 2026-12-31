@@ -1,6 +1,7 @@
 import {
     type NotPermitted,
     type PermissionVariables,
+    whyJobNotPermitted,
     whyNotPermitted
 } from "../auth/logged-in"
 import { WORKFLOWS } from "../workflows/index"
@@ -58,9 +59,11 @@ export async function retryRun(
         return { ok: false, error: { reason: "browser-only" } }
     }
     if (job !== undefined) {
-        // Before anything is saved, so nobody who may not start a job
+        // Before anything is saved, so nobody who may not start this job
         // leaves a request for one either
-        const refused = whyNotPermitted(variables, "jobs", "write")
+        const refused =
+            whyNotPermitted(variables, "jobs", "write") ??
+            whyJobNotPermitted(variables, job, "start")
         if (refused !== null) {
             return { ok: false, error: { refused } }
         }

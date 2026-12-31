@@ -1,23 +1,46 @@
 import { and, eq } from "drizzle-orm"
 import { job_requests } from "@/database/schema"
 import { now } from "@/database/time"
+import {
+    type NotPermitted,
+    type PermissionVariables,
+    whyJobNotPermitted,
+    whyNotPermitted
+} from "../auth/logged-in"
 import { announce } from "../live/announce"
 import type { NotApproved } from "./approve"
+import { JOBS } from "./index"
 import { findRequest } from "./read"
 import type { JobVariables } from "./start"
 
 /**
  * Declines the request at `id` as whoever's asking, so it never starts:
- * asking for the same thing again makes a new one. One someone has decided
- * already stays as they decided it.
+ * asking for the same thing again makes a new one. Refuses before modifying
+ * anything if the caller lacks `jobs: "write"` or any extra area the job
+ * declares. One someone has decided already stays as they decided it.
  */
 export async function declineRequest(
-    { database, user }: Pick<JobVariables, "database" | "user">,
+    variables: Pick<JobVariables, "database" | "user"> & PermissionVariables,
     id: string
 ): AsyncOperationResult<
     null,
-    Extract<NotApproved, { reason: "not-found" | "already-decided" }>
+    Extract<
+        NotApproved,
+        { reason: "not-found" | "already-decided" } | { refused: NotPermitted }
+    >
 > {
+    const { database, user } = variables
+    const existing = await findRequest(database, id)
+    if (existing === undefined) {
+        return { ok: false, error: { reason: "not-found" } }
+    }
+    const job = JOBS.find((listed) => listed.name === existing.job)
+    const refused =
+        whyNotPermitted(variables, "jobs", "write") ??
+        (job === undefined ? null : whyJobNotPermitted(variables, job, "start"))
+    if (refused !== null) {
+        return { ok: false, error: { refused } }
+    }
     const declined = await database.transaction(async (transaction) => {
         const [row] = await transaction
             .update(job_requests)
