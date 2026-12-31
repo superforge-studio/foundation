@@ -133,6 +133,10 @@ folder's alike.
   under its name, or with `inline=1` shows it in place. The server never
   holds the bytes, and for one of Your files the link is signed without
   asking the bucket whether they're there.
+- **Through the app's MCP**, `sendFile` never signs a link: it streams
+  supported text files and PNG, JPEG, GIF or WebP images directly (up to
+  5 MB) under the same permissions, and refuses unsupported formats with
+  415 `unsupported-format`.
 - **In a dev server the server streams it**, all of it or the range a
   `Range: bytes=…` header asks for (206, or 416). `inline=1` shows in
   place only what can't run: PNG, JPEG, GIF, WebP and AVIF images, video,

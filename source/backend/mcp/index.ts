@@ -25,6 +25,13 @@ import {
 } from "../auth/logged-in"
 import { descriptionOf, inputOf } from "../described"
 import { answerNotFound, answerUnexpected, tooLarge } from "../failures"
+import {
+    asMcpFileRead,
+    LARGEST_MCP_FILE,
+    mcpMediaKind,
+    mediaTypeOf,
+    unsupportedFormatMessage
+} from "../files/send"
 import { API_BODY_LIMIT, api, type apiWith } from "../index"
 import { requestOrigin } from "../infra"
 import { schemaText } from "./schema-text"
@@ -290,18 +297,20 @@ function registerTools(
             for (const [name, value] of Object.entries(query ?? {})) {
                 url.searchParams.set(name, value)
             }
-            const response = await api.request(url.toString(), {
-                method,
-                headers:
-                    body === undefined
-                        ? { Authorization: authorization }
-                        : {
-                              Authorization: authorization,
-                              "Content-Type": "application/json"
-                          },
-                body: body === undefined ? undefined : JSON.stringify(body)
-            })
-            const answered = await response.text()
+            const response = await asMcpFileRead(() =>
+                api.request(url.toString(), {
+                    method,
+                    headers:
+                        body === undefined
+                            ? { Authorization: authorization }
+                            : {
+                                  Authorization: authorization,
+                                  "Content-Type": "application/json"
+                              },
+                    body: body === undefined ? undefined : JSON.stringify(body)
+                })
+            )
+            const result = await mcpResultOf(response)
             // What it asked, and as whom. A call the API refuses is logged
             // there, with why and the body it was sent, and what a call was
             // answered never is: one answers a login link (users/routes.ts)
@@ -313,16 +322,137 @@ function registerTools(
                 user_id: user?.id,
                 user_email: user?.email
             })
-            return {
-                ...text(`${response.status}\n\n${answered}`),
-                isError: response.status >= 400
-            }
+            return result
         }
     )
 }
 
 function text(value: string): CallToolResult {
     return { content: [{ type: "text", text: value }] }
+}
+
+// Formats an API response for MCP: text/JSON as text, supported images as
+// MCP image content blocks, and plain errors for redirects, oversized files
+// or unsupported binary formats, never leaking a redirect's Location header.
+async function mcpResultOf(response: Response): Promise<CallToolResult> {
+    if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel()
+        return {
+            ...text(
+                `${response.status}\n\n${JSON.stringify({
+                    error: {
+                        reason: "redirect",
+                        message:
+                            "This route redirects instead of returning content directly, so it can't be read here."
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    } else if (response.status >= 400) {
+        const answered = await response.text()
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: true
+        }
+    }
+    const content_type = response.headers.get("content-type")
+    const mime = mediaTypeOf(content_type)
+    if (mime === "") {
+        const answered = await response.text()
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: false
+        }
+    }
+    const kind = mcpMediaKind(content_type)
+    if (kind === null) {
+        await response.body?.cancel()
+        return {
+            ...text(
+                `415\n\n${JSON.stringify({
+                    error: {
+                        reason: "unsupported-format",
+                        message: unsupportedFormatMessage(content_type)
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    }
+    const read = await readBytesUpTo(response, LARGEST_MCP_FILE)
+    if (!read.ok) {
+        return {
+            ...text(
+                `413\n\n${JSON.stringify({
+                    error: {
+                        reason: "too-large",
+                        message:
+                            "This file is too large to read directly here (at most 5 MB)"
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    } else if (kind === "image") {
+        return {
+            content: [
+                { type: "text", text: `${response.status} ${mime}` },
+                {
+                    type: "image",
+                    data: Buffer.from(read.data).toString("base64"),
+                    mimeType: mime
+                }
+            ],
+            isError: false
+        }
+    } else {
+        const answered = new TextDecoder().decode(read.data)
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: false
+        }
+    }
+}
+
+async function readBytesUpTo(
+    response: Response,
+    limit: number
+): AsyncOperationResult<Uint8Array, "too-large"> {
+    const length = response.headers.get("content-length")
+    if (length !== null && Number(length) > limit) {
+        await response.body?.cancel()
+        return { ok: false, error: "too-large" }
+    }
+    if (response.body === null) {
+        return { ok: true, data: new Uint8Array(0) }
+    }
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+        while (true) {
+            const { done, value } = await reader.read()
+            if (done) {
+                break
+            }
+            total += value.byteLength
+            if (total > limit) {
+                await reader.cancel()
+                return { ok: false, error: "too-large" }
+            }
+            chunks.push(value)
+        }
+    } finally {
+        reader.releaseLock()
+    }
+    const bytes = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset)
+        offset += chunk.byteLength
+    }
+    return { ok: true, data: bytes }
 }
 
 /** The server's MCP, on its API */
