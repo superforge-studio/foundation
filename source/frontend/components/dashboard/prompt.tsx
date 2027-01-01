@@ -42,19 +42,31 @@ export function CopyPrompt({
     prompt,
     track,
     label = "Copy for Claude Code",
-    look = "button"
+    look = "button",
+    disabled = false
 }: {
     prompt: string
     // The click's name, `<screen>-<action>` (tests/naming.test.ts)
     track: string
     label?: string
     look?: "button" | "text"
+    disabled?: boolean
 }) {
     const { said, copy } = useCopied(prompt)
+    const onCopy = () => {
+        if (!disabled) {
+            void copy()
+        }
+    }
     return (
         <span className="flex flex-wrap items-center gap-3">
             {look === "button" ? (
-                <Button data-track={track} size="sm" onClick={copy}>
+                <Button
+                    data-track={track}
+                    size="sm"
+                    disabled={disabled}
+                    onClick={onCopy}
+                >
                     <Copy aria-hidden />
                     {label}
                 </Button>
@@ -62,11 +74,12 @@ export function CopyPrompt({
                 <button
                     data-track={track}
                     type="button"
+                    disabled={disabled}
                     className={cn(
                         textButton,
                         "inline-flex items-center gap-1.5"
                     )}
-                    onClick={copy}
+                    onClick={onCopy}
                 >
                     <Copy aria-hidden className="size-3.5" />
                     {label}
