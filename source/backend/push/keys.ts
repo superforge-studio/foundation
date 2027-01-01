@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import webpush from "web-push"
+import { generateVAPIDKeys } from "web-push"
 import type { Database } from "@/database"
 import { push_keys } from "@/database/schema"
 
@@ -28,7 +28,7 @@ export async function pushKeys(database: Database): Promise<VapidKeys> {
     if (found !== undefined) {
         return found
     }
-    const made = webpush.generateVAPIDKeys()
+    const made = generateVAPIDKeys()
     await database
         .insert(push_keys)
         .values({
