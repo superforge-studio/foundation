@@ -1346,10 +1346,10 @@ which filters with Railway's log syntax (`@status:error`,
 `@dbos.operation.workflow_id:<id>`), then `get-trace` with a trace's ID, for
 its spans as a tree; `get-tracing-coverage` shows what the app's own spans
 cover; `railway trace list --json` does the same from a shell. A response
-Railway traced carries its trace's ID in `x-railway-trace-id`. **Locally**,
-`OTEL_TRACES_EXPORTER=console pnpm preview` prints each span as it ends; a
-dev server and the tests trace nothing, and the smoke test checks the build
-sends its spans to a collector of its own.
+Railway traced carries its trace's ID in `x-railway-trace-id`. **Where
+there's a build**, in `output/`, `OTEL_TRACES_EXPORTER=console pnpm preview`
+prints each span as it ends; a dev server and the tests trace nothing, and the
+smoke test checks the build sends its spans to a collector of its own.
 
 **What's trying to reach the app and can't is in the logs**, so look there
 first when a webhook "never arrives", a link is said to be broken, or a
