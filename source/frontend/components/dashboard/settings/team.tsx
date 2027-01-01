@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { cn } from "cn"
 import { Link2, Plus, Undo2 } from "lucide-react"
-import { Activity, useId, useState } from "react"
+import { Activity, useEffect, useId, useRef, useState } from "react"
 import type { TeamRole } from "@/backend/auth/access"
 import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
@@ -10,6 +10,7 @@ import { useSession } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
 import { type Person, usersQuery } from "@/frontend/queries/users"
 import { allows, covers } from "@/utilities/permissions"
+import { email_address } from "@/utilities/schemas/auth"
 import { card, Section, Skeleton, sectionHeading } from "../layout"
 import { RoleMark, useNow } from "../marks"
 import { RoleLevels } from "../permissions"
@@ -318,20 +319,45 @@ function AddSomeone({
     onClose: () => void
 }) {
     const ids = useId()
+    const section = useRef<HTMLElement>(null)
+    const first_input = useRef<HTMLInputElement>(null)
     const [first, setFirst] = useState("")
     const [last, setLast] = useState("")
     const [email, setEmail] = useState("")
     const [role, setRole] = useState<TeamRole>("member")
+
+    useEffect(() => {
+        const card_element = section.current
+        if (
+            card_element !== null &&
+            typeof card_element.getBoundingClientRect === "function" &&
+            typeof card_element.scrollIntoView === "function"
+        ) {
+            const box = card_element.getBoundingClientRect()
+            if (box.top < 0 || box.bottom > window.innerHeight) {
+                card_element.scrollIntoView({ block: "start" })
+            }
+        }
+        if (typeof first_input.current?.focus === "function") {
+            first_input.current.focus({ preventScroll: true })
+        }
+    }, [])
+
     const slug = slugFor(first, last, taken)
     const name =
         `${first.trim() || "[first name]"} ${last.trim() || "[last name]"}`.trim()
     const address = email.trim() || "[their email]"
+    const ready =
+        first.trim() !== "" &&
+        last.trim() !== "" &&
+        email_address.safeParse(email).success
     const prompt = `Add ${name} (${address}) to the team, in ACCESS.team in source/backend/auth/app.ts, with the slug "${slug}"${role === "member" ? "" : ` and the role "${role}"`}, so they can log in to the admin. Open a pull request.`
 
     return (
         <section
+            ref={section}
             aria-labelledby={`${ids}-title`}
-            className={cn(card, "flex flex-col gap-5 p-4 sm:p-5")}
+            className={cn(card, "scroll-mt-4 flex flex-col gap-5 p-4 sm:p-5")}
         >
             <div className="flex items-center justify-between gap-3">
                 <h3 id={`${ids}-title`} className={sectionHeading}>
@@ -350,6 +376,7 @@ function AddSomeone({
                 <div className="flex flex-col gap-2">
                     <Label htmlFor={`${ids}-first`}>First name</Label>
                     <Input
+                        ref={first_input}
                         id={`${ids}-first`}
                         value={first}
                         onChange={(event) => setFirst(event.target.value)}
@@ -410,7 +437,18 @@ function AddSomeone({
             <pre className="whitespace-pre-wrap rounded-lg border bg-muted px-3 py-2.5 text-sm">
                 {prompt}
             </pre>
-            <CopyPrompt track="settings-team-copy-add" prompt={prompt} />
+            <div className="flex flex-wrap items-center gap-3">
+                <CopyPrompt
+                    track="settings-team-copy-add"
+                    prompt={prompt}
+                    disabled={!ready}
+                />
+                {!ready && (
+                    <p className="text-muted-foreground text-sm">
+                        Enter their name and email to copy.
+                    </p>
+                )}
+            </div>
             <p className="max-w-prose text-pretty text-muted-foreground text-sm">
                 To take someone off, ask Claude Code the same way. They're
                 logged out, and what they did stays under their name.

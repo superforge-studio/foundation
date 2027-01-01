@@ -72,7 +72,9 @@ class Piece extends EventTarget {
             }
         }
     }
-    value = ""
+    #value = ""
+    disabled = false
+    attributes = new Map<string, string>()
     namespaceURI = "http://www.w3.org/1999/xhtml"
     #text = ""
 
@@ -83,6 +85,23 @@ class Piece extends EventTarget {
         super()
         this.nodeType = text === undefined ? 1 : 3
         this.#text = text ?? ""
+    }
+    attachEvent() {}
+    detachEvent() {}
+    get value() {
+        return this.#value
+    }
+    set value(next: string) {
+        this.#value = next
+    }
+    get type() {
+        return (
+            this.attributes.get("type") ??
+            (this.tagName === "INPUT" ? "text" : "")
+        )
+    }
+    set type(next: string) {
+        this.attributes.set("type", next)
     }
     get ownerDocument() {
         return document
@@ -105,8 +124,21 @@ class Piece extends EventTarget {
         this.childNodes = []
         this.#text = text
     }
-    setAttribute() {}
-    removeAttribute() {}
+    setAttribute(name: string, value: string) {
+        this.attributes.set(name, value)
+        if (name === "disabled") {
+            this.disabled = true
+        }
+    }
+    removeAttribute(name: string) {
+        this.attributes.delete(name)
+        if (name === "disabled") {
+            this.disabled = false
+        }
+    }
+    getAttribute(name: string) {
+        return this.attributes.get(name) ?? null
+    }
     appendChild(piece: Piece) {
         return this.insertBefore(piece, null)
     }
@@ -309,4 +341,122 @@ test("a team they may no longer read takes the link out of the page", async () =
     expect(shows("didn't load")).toBe(true)
     expect(holds(LINK)).toBe(false)
     expect(holds("Grace Hopper")).toBe(false)
+})
+
+test("Add someone holds back Copy until first name, last name and a valid email are entered", async () => {
+    vi.stubGlobal("fetch", async (address: string) => {
+        if (address.endsWith("/api/auth/session")) {
+            return Response.json(LOGGED_IN)
+        } else {
+            return Response.json({ users: [ADA, GRACE] })
+        }
+    })
+    const body = new Piece("BODY")
+    vi.stubGlobal(
+        "document",
+        Object.assign(new EventTarget(), {
+            body,
+            createElement: (tag: string) => new Piece(tag.toUpperCase()),
+            createElementNS: (_: string, tag: string) => new Piece(tag),
+            createTextNode: (text: string) => new Piece("#text", text)
+        })
+    )
+    vi.stubGlobal("HTMLElement", Piece)
+    vi.stubGlobal(
+        "window",
+        Object.assign(new EventTarget(), {
+            document,
+            innerHeight: 844,
+            HTMLElement: Piece,
+            HTMLIFrameElement: class {}
+        })
+    )
+    const container = document.createElement("div")
+    const root = createRoot(container)
+    const client = new QueryClient()
+    onTestFinished(async () => {
+        await act(() => root.unmount())
+        client.clear()
+        vi.unstubAllGlobals()
+    })
+    root.render(
+        createElement(QueryClientProvider, { client }, createElement(Admin))
+    )
+    if (!(container instanceof Piece)) {
+        throw new Error("The page isn't the test's own")
+    }
+
+    const buttonNamed = (label: string) =>
+        container
+            .all(false)
+            .find(
+                (one) =>
+                    one.tagName === "BUTTON" && one.textContent.includes(label)
+            )
+    const click = (target: Piece | undefined) => {
+        if (target === undefined) {
+            throw new Error("Expected button")
+        }
+        const event = new Event("click")
+        Object.defineProperty(event, "target", { value: target })
+        container.dispatchEvent(event)
+    }
+    const typeInto = (index: number, value: string) => {
+        const inputs = container
+            .all(false)
+            .filter(
+                (one) =>
+                    one.tagName === "INPUT" &&
+                    one.getAttribute("type") !== "radio"
+            )
+        const input = inputs[index]
+        if (input === undefined) {
+            throw new Error(`Expected input at index ${index}`)
+        }
+        const dispatch = (name: string) => {
+            const event = new Event(name)
+            Object.defineProperty(event, "target", { value: input })
+            container.dispatchEvent(event)
+        }
+        dispatch("focusin")
+        const descriptor = Object.getOwnPropertyDescriptor(
+            Piece.prototype,
+            "value"
+        )
+        descriptor?.set?.call(input, value)
+        dispatch("keyup")
+        dispatch("focusout")
+    }
+
+    await vi.waitFor(() =>
+        expect(buttonNamed("Add someone")).not.toBeUndefined()
+    )
+    await act(async () => {
+        click(buttonNamed("Add someone"))
+    })
+    await vi.waitFor(() =>
+        expect(buttonNamed("Copy for Claude Code")).not.toBeUndefined()
+    )
+
+    // Empty form holds back Copy
+    expect(buttonNamed("Copy for Claude Code")?.disabled).toBe(true)
+
+    // Only first and last name still holds back Copy
+    await act(async () => {
+        typeInto(0, "Sam")
+        typeInto(1, "Rivera")
+    })
+    expect(buttonNamed("Copy for Claude Code")?.disabled).toBe(true)
+
+    // Incomplete email still holds back Copy
+    await act(async () => {
+        typeInto(2, "sam@")
+    })
+    expect(buttonNamed("Copy for Claude Code")?.disabled).toBe(true)
+
+    // Complete name and email enables Copy
+    await act(async () => {
+        typeInto(2, "sam@example.com")
+    })
+    expect(buttonNamed("Copy for Claude Code")?.disabled).toBe(false)
 })

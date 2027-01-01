@@ -2,6 +2,7 @@ import { expect, test } from "vitest"
 import { covers, every } from "@/utilities/permissions"
 import {
     landingAfterFailedLink,
+    landingAfterLogin,
     login_code,
     ownPath
 } from "@/utilities/schemas/auth"
@@ -35,6 +36,29 @@ test("anything a browser would take off the site isn't the app's own", () => {
     ]) {
         expect(ownPath(elsewhere), String(elsewhere)).toBeNull()
     }
+})
+
+test("a login lands on the requested page, the admin for the team, or stays put when there is nowhere to go", () => {
+    expect(
+        landingAfterLogin({
+            team: true,
+            to: "/admin/settings",
+            home: "/admin"
+        })
+    ).toBe("/admin/settings")
+    expect(landingAfterLogin({ team: true, to: null, home: "/admin" })).toBe(
+        "/admin"
+    )
+    expect(
+        landingAfterLogin({
+            team: false,
+            to: "/portal/orders",
+            home: "/admin"
+        })
+    ).toBe("/portal/orders")
+    expect(
+        landingAfterLogin({ team: false, to: null, home: "/admin" })
+    ).toBeNull()
 })
 
 test("a used link takes someone logged in here already where it goes, and tells anyone else what went wrong", () => {
