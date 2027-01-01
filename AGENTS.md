@@ -158,6 +158,6 @@ Directory-level `README.md` files own the deep context. Read one before changing
 - **Before a commit or a push**: `pnpm format && pnpm typecheck`, plus `pnpm database:check` when the change has a migration. `pnpm format` is biome, the lint as well as the formatting.
 - **Never run locally** `pnpm check`, `workbench/scripts/check.sh`, `pnpm build`, `pnpm smoke-test`, `pnpm database:upgrade-test`, the whole `pnpm test`, a folder of tests or several test files. The one test file you're writing is fine, run alone: `pnpm exec vitest run <file>`. On a Mac or Windows the commands refuse the rest (`workbench/commit-and-deploy.md`, "What runs on your own computer").
 - **Then push, and CI's `check` is the gate.** It's exactly `pnpm check`, its parts side by side as CI's jobs (biome, the migration check, the typecheck, the tests against Postgres with the upgrade test, the build with its prerender, and the smoke test of the build). When it fails, read the failing job's log (`gh run view <id> --log-failed`), fix that, and push again.
-- **A local test that fails under load is the machine, not the code**: tests timing out at 5000 ms, hundreds failing at once, or `ENFILE`. Don't rerun it locally: push, and let CI decide.
+- **A local test that fails under load is the machine, not the code**: tests timing out, hundreds failing at once, or `ENFILE`. Don't rerun it locally: push, and let CI decide.
 
 Merging to `main` deploys to production. Everything else about shipping lives in `workbench/commit-and-deploy.md`.
