@@ -17,10 +17,12 @@ Not said yet: `workbench/setup/1-see-it.md` asks the owner whether they've worke
 **On someone's own computer, run one test file at a time at most, and never
 the full check, a build, the smoke test or the upgrade test.** Before a
 push, run `pnpm format && pnpm typecheck`, then push and let GitHub check
-the rest. On a Mac or Windows the commands refuse anything more, and allow
-two tests or type checks at once across every app on the computer. When one
-refuses, don't look for another way to run it: push. Read
-`workbench/commit-and-deploy.md`, "What runs on your own computer".
+the rest. Run the test from the top folder with pnpm, `pnpm exec vitest run
+<file>`, and type check with `pnpm typecheck`, never `tsc` itself. On a Mac
+or Windows the commands refuse anything more, and allow two tests or type
+checks at once across every app on the computer. When one refuses, don't
+look for another way to run it: push. Read `workbench/commit-and-deploy.md`,
+"What runs on your own computer".
 
 ## The team's own test links
 

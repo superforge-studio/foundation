@@ -20,6 +20,9 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { GUIDE, isLimited, isOverloaded, takeSlot } from "./local-limit.ts"
 
 const SCRIPT = fileURLToPath(new URL("./local-limit.ts", import.meta.url))
+const VITEST = fileURLToPath(
+    new URL("../../node_modules/vitest/vitest.mjs", import.meta.url)
+)
 const NODE = [process.execPath, "--disable-warning=ExperimentalWarning"]
 
 const running = new Set()
@@ -140,6 +143,43 @@ test("a third is refused once it has waited, saying what to read", async () => {
         /Don't run this here: two tests or type checks are already running on this computer, and neither finished in 1 seconds\.\nPush, and let GitHub check it\. Read /
     )
     assert.ok(output.includes(`Read ${GUIDE.file}, "${GUIDE.heading}".`))
+})
+
+test("a refused test run fails in a terminal, watching or not", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "local-limit-"))
+    try {
+        // Vitest writes as it does in a terminal, and loads this file twice,
+        // the second time for the project with a plugin of its own
+        writeFileSync(
+            join(folder, "vitest.config.mjs"),
+            `import { limitTests } from ${JSON.stringify(SCRIPT)}
+             export default {
+                 plugins: [limitTests(true)],
+                 test: {
+                     reporters: [["default", { isTTY: true }]],
+                     projects: [
+                         { extends: true, test: { name: "first" } },
+                         { extends: true, test: { name: "second" }, plugins: [{ name: "its-own" }] }
+                     ]
+                 }
+             }`
+        )
+        writeFileSync(join(folder, "one.test.mjs"), "")
+        writeFileSync(join(folder, "two.test.mjs"), "")
+        for (const mode of ["run", "watch"]) {
+            const { code, output } = await start([
+                VITEST,
+                mode,
+                "--root",
+                folder
+            ]).ended
+            assert.equal(code, 1)
+            // By one reporter, so a file that may run takes one slot
+            assert.equal(output.split("it would run 2 test files").length, 2)
+        }
+    } finally {
+        rmSync(folder, { recursive: true })
+    }
 })
 
 test("the guide has the section every refusal names", () => {

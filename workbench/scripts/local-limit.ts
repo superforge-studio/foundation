@@ -92,7 +92,15 @@ async function refuse(why: string): Promise<never> {
 Don't run this here: ${why}
 Push, and let GitHub check it. Read ${GUIDE.file}, "${GUIDE.heading}".
 `
-    await new Promise((written) => process.stderr.write(message, written))
+    // In a terminal, Vitest replaces `write` with its own, which only calls a
+    // callback it's given third. Should another never call it, this still
+    // fails a second later.
+    await Promise.race([
+        new Promise((written) =>
+            process.stderr.write(message, "utf8", written)
+        ),
+        sleep(1000)
+    ])
     process.exit(1)
 }
 
@@ -191,8 +199,11 @@ function isHeldByThis(port: number) {
 let slot: Server | null = null
 
 // Vitest tells a reporter which files a run has before it sets anything up
-// for them, and again each time it reruns as it watches
-const reporter: Reporter = {
+// for them, and again each time it reruns as it watches. It loads this file
+// again for a project with plugins of its own, so `limits_tests` is how one
+// copy knows another's reporter.
+const reporter: Reporter & { limits_tests: true } = {
+    limits_tests: true,
     async onTestRunStart(specifications) {
         const files = new Set(specifications.map(({ moduleId }) => moduleId))
         if (files.size > 1) {
@@ -215,15 +226,16 @@ const reporter: Reporter = {
 }
 
 /**
- * A Vitest plugin that limits every run, however it was started. Vitest
- * calls it for each of its projects.
+ * A Vitest plugin that limits every run that reads the configuration it's in,
+ * however it was started. Vitest calls it for each of its projects.
  */
-export function limitTests(): Plugin {
+export function limitTests(is_limited = isLimited()): Plugin {
     return {
         name: "app:limit-tests",
         configureVitest({ vitest }) {
             const { reporters } = vitest.config
-            if (isLimited() && !reporters.includes(reporter)) {
+            const has_it = reporters.some((other) => "limits_tests" in other)
+            if (is_limited && !has_it) {
                 reporters.push(reporter)
             }
         }

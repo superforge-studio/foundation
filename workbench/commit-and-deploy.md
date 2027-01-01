@@ -54,13 +54,16 @@ commands themselves keep to this (`workbench/scripts/local-limit.ts`):
 - **One test file at a time**: the one you're writing, by its path, with
   `pnpm exec vitest run <file>`. A run that matches more than one file
   doesn't start, whether it names none, a folder, several, or a part of a
-  name that several share.
+  name that several share. Run it from the top folder with pnpm: Vitest
+  reads the configuration, this limit with it, only from the folder it
+  starts in.
 - **The full check, the build, the smoke test and the upgrade test never
   start**: `pnpm check`, `check.sh`, `pnpm build`, `pnpm smoke-test` and
   `pnpm database:upgrade-test`.
 - **Two tests or type checks at once, on the whole computer**, counting
   every checkout of every app that has this limit. A third waits up to 45
-  seconds for one to finish, then stops.
+  seconds for one to finish, then stops. Type check with `pnpm typecheck`,
+  never `tsc` itself, which isn't counted.
 - **No test starts on an overloaded computer**: one whose load over the
   last minute is more than twice its cores. A type check still does, since
   a push needs it. Windows doesn't report its load, so there only the rest
