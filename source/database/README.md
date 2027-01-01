@@ -263,7 +263,8 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
   made, which vitest leaves running, stops the copy and drops whatever it
   made (`makeDatabase()`, which `database.test.ts` holds to that). The copy
   is `strategy file_copy`, a few dozen files open at a time where the
-  default holds a thousand, and Postgres ends it within a second of the
+  default holds a thousand, cloned rather than copied on a Mac
+  (`local/server.ts`), and Postgres ends it within a second of the
   run that asked for it stopping (`onServer`'s
   `client_connection_check_interval`). A database a test makes some other
   way, like `engine.test.ts`'s, takes its name from `newDatabaseName()`.
