@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { cn } from "cn"
 import { CircleAlert } from "lucide-react"
-import { type SubmitEvent, useId, useState } from "react"
+import { type SubmitEvent, useEffect, useId, useRef, useState } from "react"
 import { Button } from "@/frontend/components/primitives/button"
 import { Input } from "@/frontend/components/primitives/input"
 import { Label } from "@/frontend/components/primitives/label"
@@ -35,9 +35,20 @@ export function LoginForm({
     onLoggedIn?: (verified: Verified) => void
     className?: string
 }) {
+    const [email, setEmail] = useState("")
+    const [focus_email, setFocusEmail] = useState(false)
     const [sent, setSent] = useState<SentLogin | null>(null)
     if (sent === null) {
-        return <EmailStep to={to} className={className} onSent={setSent} />
+        return (
+            <EmailStep
+                to={to}
+                email={email}
+                focusOnMount={focus_email}
+                className={className}
+                onEmailChange={setEmail}
+                onSent={setSent}
+            />
+        )
     } else {
         return (
             <CodeStep
@@ -45,7 +56,10 @@ export function LoginForm({
                 sent={sent}
                 className={className}
                 onSentAgain={setSent}
-                onRestart={() => setSent(null)}
+                onRestart={() => {
+                    setFocusEmail(true)
+                    setSent(null)
+                }}
                 onLoggedIn={onLoggedIn}
             />
         )
@@ -54,16 +68,30 @@ export function LoginForm({
 
 function EmailStep({
     to,
+    email,
+    focusOnMount = false,
     className,
+    onEmailChange,
     onSent
 }: {
     to?: string
+    email: string
+    focusOnMount?: boolean
     className?: string
+    onEmailChange: (email: string) => void
     onSent: (sent: SentLogin) => void
 }) {
     const ids = useId()
+    const email_input = useRef<HTMLInputElement>(null)
     const start = useMutation(startLogin)
     const [invalid, setInvalid] = useState(false)
+
+    useEffect(() => {
+        if (focusOnMount && typeof email_input.current?.focus === "function") {
+            email_input.current.focus()
+        }
+    }, [focusOnMount])
+
     const problem = invalid
         ? "Enter your email address, like you@example.com."
         : start.error === null
@@ -76,12 +104,15 @@ function EmailStep({
 
     function submit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault()
-        const form = new FormData(event.currentTarget)
+        const raw = email_input.current?.value ?? email
+        if (raw !== email) {
+            onEmailChange(raw)
+        }
         // Checked as the API checks it, only to say so at once
-        const email = email_address.safeParse(form.get("email"))
-        setInvalid(!email.success)
-        if (email.success) {
-            start.mutate({ email: email.data, to }, { onSuccess: onSent })
+        const checked = email_address.safeParse(raw)
+        setInvalid(!checked.success)
+        if (checked.success) {
+            start.mutate({ email: checked.data, to }, { onSuccess: onSent })
         }
     }
 
@@ -94,10 +125,13 @@ function EmailStep({
             <Label htmlFor={`${ids}-email`}>Email</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
+                    ref={email_input}
                     id={`${ids}-email`}
                     type="email"
                     name="email"
                     required
+                    value={email}
+                    onChange={(event) => onEmailChange(event.target.value)}
                     autoComplete="email"
                     placeholder="you@example.com"
                     aria-invalid={problem !== null}
@@ -134,11 +168,19 @@ function CodeStep({
     onLoggedIn?: (verified: Verified) => void
 }) {
     const ids = useId()
+    const code_input = useRef<HTMLInputElement>(null)
     const [code, setCode] = useState("")
     const [invalid, setInvalid] = useState(false)
     const [resent, setResent] = useState(false)
     const verify = useMutation(verifyLogin)
     const again = useMutation(startLogin)
+
+    useEffect(() => {
+        if (typeof code_input.current?.focus === "function") {
+            code_input.current.focus()
+        }
+    }, [])
+
     const failed = verify.error ?? again.error
     const problem = invalid
         ? "Enter the six digits from the email."
@@ -170,6 +212,9 @@ function CodeStep({
                     setResent(true)
                     verify.reset()
                     onSentAgain(sent_again)
+                    if (typeof code_input.current?.focus === "function") {
+                        code_input.current.focus()
+                    }
                 }
             }
         )
@@ -191,6 +236,7 @@ function CodeStep({
             <Label htmlFor={`${ids}-code`}>Six-digit code</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
+                    ref={code_input}
                     id={`${ids}-code`}
                     required
                     inputMode="numeric"
