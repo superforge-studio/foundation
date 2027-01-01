@@ -1,5 +1,11 @@
 import { defineConfig } from "vitest/config"
 
+// How long each test and each hook may take. It's there to end one that's
+// stuck, not to time a slow one: GitHub's disk or processor can stall for
+// several seconds, and Vitest's own 5 for a test failed some that were
+// fine. One that's slow for a good reason sets a longer limit of its own.
+const LIMIT = 15_000
+
 // DBOS and OpenTelemetry register themselves once per process. A file
 // that changes a package's own state needs a worker to itself, too.
 const ISOLATED = [
@@ -18,6 +24,8 @@ export default defineConfig({
         // test still gets a fresh Postgres copy, even in a shared worker.
         globalSetup: ["source/database/tests/support/setup.ts"],
         maxWorkers: 2,
+        testTimeout: LIMIT,
+        hookTimeout: LIMIT,
         projects: [
             {
                 extends: true,

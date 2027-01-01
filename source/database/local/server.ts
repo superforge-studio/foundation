@@ -80,8 +80,9 @@ const SETTINGS = [
     "-c max_files_per_process=100",
     // Each test's database is a copy of a whole one, and cloning its files
     // on a Mac takes two thirds of the time copying them does, and far less
-    // at its worst: with the disk busy, one copy took five seconds, all a
-    // test has. On Linux cloning is no quicker, and not every disk can.
+    // at its worst: with the disk busy, one copy took five seconds, a
+    // third of what a test has. On Linux cloning is no quicker, and not
+    // every disk can.
     ...(process.platform === "darwin" ? ["-c file_copy_method=clone"] : []),
     // Its data is the seed and the tests' copies, all made again in
     // seconds, so it gives up surviving a crash of the machine for speed (a
