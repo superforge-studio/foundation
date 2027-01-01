@@ -72,12 +72,28 @@ function nameSpan(span: Span, method: string, route: string) {
 // gets a span of its own rather than renaming the one it's in
 const NAMED = createContextKey("app.request-named")
 
-// The route that answered a request, as its app wrote it, with its
-// parameters (`/api/workflows/runs/:id`): its handler's, or a middleware's on it
-// that answered first, like `loggedIn`'s. A request no route matched has
-// its app's own middleware's, like `/api/*`.
-function answeredBy(hono: Context) {
-    return routePath(hono)
+// Watches a request for the route that answers it, as its app wrote it, with
+// its parameters (`/api/workflows/runs/:id`): its handler's, or a
+// middleware's on it that answered first, like `loggedIn`'s. A request no
+// route matched has its app's own middleware's, like `/api/*`.
+//
+// Hono says which of the routes that matched is running, in `routeIndex`,
+// and since version 5 winds it back as each one returns, so once `next()`
+// is done it's `traceRoutes`'s own. They run in order, so the one that
+// answered is the furthest it got to, which this keeps. Asking Hono for the
+// last that matched (`routePath(hono, -1)`) would say a catch-all's, which
+// matches every request and answers few.
+function watchRoute(hono: Context) {
+    let running = hono.req.routeIndex
+    let furthest = running
+    Object.defineProperty(hono.req, "routeIndex", {
+        get: () => running,
+        set: (index: number) => {
+            running = index
+            furthest = Math.max(furthest, index)
+        }
+    })
+    return { answeredBy: () => routePath(hono, furthest) }
 }
 
 /**
@@ -93,22 +109,24 @@ export const traceRoutes: MiddlewareHandler = async (hono, next) => {
     if (span === undefined) {
         await next()
     } else if (active.getValue(NAMED) === undefined) {
+        const route = watchRoute(hono)
         try {
             await context.with(active.setValue(NAMED, true), next)
         } finally {
             if (!named_by_route.has(span)) {
-                nameSpan(span, hono.req.method, answeredBy(hono))
+                nameSpan(span, hono.req.method, route.answeredBy())
             }
         }
     } else {
         await tracer.startActiveSpan(
             `${hono.req.method} ${hono.req.path}`,
             async (inner) => {
+                const route = watchRoute(hono)
                 try {
                     await next()
                 } finally {
                     if (!named_by_route.has(inner)) {
-                        nameSpan(inner, hono.req.method, answeredBy(hono))
+                        nameSpan(inner, hono.req.method, route.answeredBy())
                     }
                     inner.end()
                 }
