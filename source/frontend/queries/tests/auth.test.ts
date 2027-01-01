@@ -355,3 +355,17 @@ test("another person's login link discards the first person's data and draft, ev
     await vi.waitFor(() => expect(page.editor?.text).toBe(""))
     expect(client.getQueryData(["private"])).toBeUndefined()
 })
+
+test("a failed logout rejects without clearing the logged-in session", async () => {
+    expect(logOut.networkMode).toBe("always")
+    const request = vi.fn(async () => Response.json(LOGGED_IN))
+    vi.stubGlobal("fetch", request)
+    const client = new QueryClient()
+    const page = openPage(client)
+    await vi.waitFor(() => expect(page.session.status).toBe("logged-in"))
+    request.mockResolvedValueOnce(unavailable())
+    await expect(
+        new MutationObserver(client, logOut).mutate(undefined)
+    ).rejects.toThrow("Try later")
+    expect(page.session.status).toBe("logged-in")
+})

@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { oauthWith } from "@/backend/agents/oauth"
 import { ACCESS } from "@/backend/auth/app"
+import { LARGEST_MCP_FILE } from "@/backend/files/send"
 import {
     type Infra,
     infraClient,
@@ -14,6 +15,8 @@ import { mcpWith } from "@/backend/mcp"
 import { testApi } from "@/backend/tests/support/api"
 import { logInAs } from "@/backend/tests/support/login"
 import { users } from "@/database/schema"
+import { Storage } from "@/database/storage"
+import { memoryStore } from "@/database/tests/support/storage"
 import type { AgentAllowed, AgentScope } from "@/utilities/schemas/agents"
 
 // Claude in the app: its token in a cookie's place, what it may and may not
@@ -831,5 +834,184 @@ describe("the MCP", () => {
             .join("\n")
         expect(said).toMatch(/^403/)
         await client.close()
+    })
+
+    test("reads supported files directly over MCP without presigning, refuses unsupported or oversized files, and enforces permissions", async () => {
+        const memory = memoryStore({ presigns: true })
+        const presign_get = vi.spyOn(memory.store, "presignGet")
+        const setup = await testApi({
+            storage: new Storage(memory.store),
+            access: {
+                team: [],
+                roles: {
+                    ...ACCESS.roles,
+                    member: { files: "none" }
+                }
+            }
+        })
+        const owner = await logInAs(setup, ADA)
+        const headers = { headers: { cookie: owner.cookie } }
+
+        // Upload a text file, a PNG image, a PDF and an oversized text file
+        async function uploadFile(
+            name: string,
+            body: string | Uint8Array<ArrayBuffer>,
+            content_type: string
+        ) {
+            const bytes =
+                typeof body === "string" ? new TextEncoder().encode(body) : body
+            const started = await setup.client.api.files.uploads.$post(
+                {
+                    json: {
+                        folder_id: null,
+                        name,
+                        content_type,
+                        size: bytes.length
+                    }
+                },
+                headers
+            )
+            if (started.status !== 201) {
+                throw new Error(`Upload failed to start: ${started.status}`)
+            }
+            const { id } = await started.json()
+            await memory.store.put(`files/${id}`, bytes, content_type)
+            const done = await setup.client.api.files.uploads[
+                ":file_id"
+            ].done.$post({ param: { file_id: id } }, headers)
+            expect(done.status).toBe(200)
+            return id
+        }
+
+        const note_id = await uploadFile(
+            "Notes.txt",
+            "Hello from Your files",
+            "text/plain"
+        )
+        const png_bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+        const png_id = await uploadFile("Logo.png", png_bytes, "image/png")
+        const pdf_id = await uploadFile(
+            "Quote.pdf",
+            "%PDF-1.7",
+            "application/pdf"
+        )
+        const big_id = await uploadFile(
+            "Huge.txt",
+            new Uint8Array(LARGEST_MCP_FILE + 1).fill(65),
+            "text/plain"
+        )
+        await memory.store.put(
+            "visitor-salt/today.json",
+            JSON.stringify({ salt: "day-1" }),
+            "application/json"
+        )
+
+        const mcp = mcpWith(setup.api)
+        async function connectAs(email: string, scopes?: AgentScope[]) {
+            const token = await standInAgentToken({
+                user_id: await userIdOf(setup, email),
+                resource: RESOURCE,
+                scopes
+            })
+            const client = new Client({ name: "test", version: "1.0.0" })
+            await client.connect(
+                new StreamableHTTPClientTransport(
+                    new URL("http://localhost/admin/mcp"),
+                    {
+                        fetch: async (url, init) =>
+                            await mcp.request(url, init),
+                        requestInit: {
+                            headers: { Authorization: `Bearer ${token}` }
+                        }
+                    }
+                )
+            )
+            return client
+        }
+
+        // Read-only owner connection can read supported text, kept JSON and PNG
+        const reader = await connectAs(ADA, ["read"])
+        const textOf = (result: Awaited<ReturnType<Client["callTool"]>>) =>
+            (Array.isArray(result.content) ? result.content : [])
+                .map((part: { text?: string }) => part.text ?? "")
+                .join("\n")
+
+        const note = await reader.callTool({
+            name: "call_api",
+            arguments: { method: "GET", path: `/api/files/${note_id}/download` }
+        })
+        expect(note.isError).toBe(false)
+        expect(textOf(note)).toBe("200\n\nHello from Your files")
+        expect(textOf(note)).not.toContain("bucket.test")
+
+        const kept = await reader.callTool({
+            name: "call_api",
+            arguments: {
+                method: "GET",
+                path: "/api/files/kept/visitor-salt/download",
+                query: { path: "visitor-salt/today.json" }
+            }
+        })
+        expect(kept.isError).toBe(false)
+        expect(textOf(kept)).toBe('200\n\n{"salt":"day-1"}')
+
+        const png = await reader.callTool({
+            name: "call_api",
+            arguments: { method: "GET", path: `/api/files/${png_id}/download` }
+        })
+        expect(png.isError).toBe(false)
+        expect(png.content).toEqual([
+            { type: "text", text: "200 image/png" },
+            {
+                type: "image",
+                data: Buffer.from(png_bytes).toString("base64"),
+                mimeType: "image/png"
+            }
+        ])
+
+        // Unsupported format explains plainly and leaks no storage URL
+        const pdf = await reader.callTool({
+            name: "call_api",
+            arguments: { method: "GET", path: `/api/files/${pdf_id}/download` }
+        })
+        expect(pdf.isError).toBe(true)
+        expect(textOf(pdf)).toContain("unsupported-format")
+        expect(textOf(pdf)).toContain("application/pdf")
+        expect(textOf(pdf)).not.toContain("bucket.test")
+
+        // Oversized file is refused cleanly
+        const big = await reader.callTool({
+            name: "call_api",
+            arguments: { method: "GET", path: `/api/files/${big_id}/download` }
+        })
+        expect(big.isError).toBe(true)
+        expect(textOf(big)).toContain("too-large")
+        expect(textOf(big)).not.toContain("bucket.test")
+
+        // Presign was never called for any MCP read
+        expect(presign_get).not.toHaveBeenCalled()
+        await reader.close()
+
+        // A role without `files: read` is refused under the same permissions
+        await logInAs(setup, "maria@example.com", "member")
+        const forbidden = await connectAs("maria@example.com", ["read"])
+        const denied = await forbidden.callTool({
+            name: "call_api",
+            arguments: { method: "GET", path: `/api/files/${note_id}/download` }
+        })
+        expect(denied.isError).toBe(true)
+        expect(textOf(denied)).toMatch(/^403/)
+        expect(textOf(denied)).toContain("not-permitted")
+        expect(presign_get).not.toHaveBeenCalled()
+        await forbidden.close()
+
+        // A normal browser request still redirects to the bucket
+        const direct = await setup.api.request(
+            `http://localhost/api/files/${note_id}/download`,
+            headers
+        )
+        expect(direct.status).toBe(302)
+        expect(direct.headers.get("location")).toContain("https://bucket.test/")
+        expect(presign_get).toHaveBeenCalledOnce()
     })
 })

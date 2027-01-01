@@ -160,7 +160,9 @@ It's in `palette/`, mounted by `routes/admin/route.tsx` around the frame.
 - **The keys**: arrows move, Enter opens, Escape closes and puts the focus
   back where it was. What can't be taken back with Back, like logging out,
   has a `confirm`: Enter turns the row into its question ("Log out?") and a
-  second Enter does it; moving off it or typing puts it back.
+  second Enter does it; moving off it or typing puts it back. An async
+  `run` keeps the palette open until it succeeds, and stays open with the
+  failure and Retry if it doesn't.
 - **A search** is asked once typing pauses for 150 ms
   (`palette/searches.ts`), never for each key, through TanStack Query, keyed
   by what was asked. Its answer for the same words with letters added or

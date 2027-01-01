@@ -161,10 +161,10 @@ conversions. It does not prevent real submissions, messages or payments.
 
 ## The tools
 
-| Tool          | What it does                                                                                                                                                            |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_routes` | The routes under `/api` a token of the person's can call, or those under `path`: each one's method, path, area and level, what it does, and the body and query it takes |
-| `call_api`    | Calls one, as the person, with a query and a JSON body, and answers its status and JSON                                                                                 |
+| Tool          | What it does                                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_routes` | The routes under `/api` a token of the person's can call, or those under `path`: each one's method, path, area and level, what it does, and the body and query it takes                 |
+| `call_api`    | Calls one, as the person, with a query and a JSON body, and answers its status and JSON, or a supported file's text or image contents directly without returning a private storage link |
 
 **A route is in the MCP the moment it says who may call it**, with
 nothing to register. `list_routes` reads the API's routes as it runs.

@@ -13,14 +13,18 @@ export const email_address = z
     .pipe(z.email().max(254))
 
 /**
- * A login email's code, forgiving the spaces a pasted code can carry
- * (`123 456`): digits, six as Infra sends them, taken from 4 to 12
- * so Infra, which checks it, is the one to say no.
+ * A login email's six-digit code, forgiving the spaces a pasted code can
+ * carry (`123 456`), matching what Infra checks so a short or long code
+ * is caught before it's sent.
  */
 export const login_code = z
     .string()
     .transform((value) => value.replace(/\s/g, ""))
-    .pipe(z.string().regex(/^\d{4,12}$/))
+    .pipe(
+        z.string().regex(/^\d{6}$/, {
+            message: "Enter all six digits from the email"
+        })
+    )
 
 /**
  * A login link's token: what follows `#` in the link the email holds
