@@ -56,7 +56,8 @@ the ruleset: CI runs and Railway deploys the same without it.
 
 - **Every PR runs all of `pnpm check`**. The required `check` job runs
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
-  the CI verifier, the load order check, migrations and types, builds and
+  the CI verifier, the load order check, the tests' stand-ins
+  (`stand-ins.mjs`), migrations and types, builds and
   prerenders the app, then runs the production smoke test. `pnpm typecheck`
   runs TypeScript 7, which is a native compiler.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest

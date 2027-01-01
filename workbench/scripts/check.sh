@@ -4,8 +4,9 @@
 # branch that passes here passes there.
 #
 #   static     biome, read-only (formatting, lint and imports), tests of
-#              CI's result verifier and of the load order check, migration
-#              order, squawk and typecheck
+#              CI's result verifier and of the load order check, the tests'
+#              stand-ins for the app's own files, migration order, squawk
+#              and typecheck
 #   production the build with its prerender, then the smoke test, migrated,
 #              started and probed the way Railway runs it (smoke-test.mjs)
 #   code       static and production together
@@ -83,6 +84,10 @@ static_checks() {
 
     step "The load order check's own tests"
     node --test workbench/scripts/check-load-order.test.mjs
+
+    step "The tests' stand-ins for the app's own files"
+    node --test workbench/scripts/stand-ins.test.mjs
+    node workbench/scripts/stand-ins.mjs
 
     step "Migrations"
     workbench/scripts/check-migrations.sh

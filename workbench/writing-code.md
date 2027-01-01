@@ -951,6 +951,33 @@ objects. List a file that changes process-wide package state under
 that reads the code itself parses it with `parse`
 (`source/frontend/tests/support/parse.ts`), TypeScript 7's own parser.
 
+**A test fails only when something's wrong.** One that fails at random costs
+everyone a round of CI, so:
+
+- **Wait for the thing itself**, never for a time: `vi.waitFor`, an event, or
+  a promise the code answers. What leaves a screen takes a moment to go, so
+  wait for that too.
+- **A page with timers of its own gets Vitest's clock**:
+  `vi.useFakeTimers({ shouldAdvanceTime: true })`, moved on with
+  `vi.advanceTimersByTimeAsync()` in place of sleeping. A test that names a
+  date sets the day as well (`now`), or it fails once that date has passed.
+- **Close what it opened.** Unmount a page once what it's loading has landed,
+  and call `closeAllConnections()` on a server it called with `fetch`, which
+  keeps its connection open for seconds.
+- **Order rows by more than when they were made**: two can share a
+  millisecond.
+- **Load a page's code in `beforeAll`** when a test imports it itself, since
+  loading counts toward the test's five seconds.
+- **One that takes over half its five seconds on CI** does less, or gets a
+  longer limit with the reason in a comment. Runners vary twofold.
+- **A stand-in for a file of the app's own keeps the rest of it**
+  (`importOriginal`), since another app's has more in it. CI refuses one that
+  doesn't, and `node workbench/scripts/stand-ins.mjs --fix` changes it; the
+  top of that file says how one that can't is let off.
+- **An answer made up in the API's place has the type the app gives it**
+  (`satisfies`, with the type its query exports), so a field added later
+  fails the typecheck in seconds rather than the test.
+
 ## What biome enforces — don't hand-manage style
 
 `pnpm format` applies these mechanically. Never spend effort on them — just
