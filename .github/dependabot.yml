@@ -12,8 +12,17 @@
 # would skip that merge's deploy (workbench/commit-and-deploy.md, "CI and
 # deploys").
 #
-# `@superforge/infra` is never offered: the app's code speaks one release
-# of it, so it moves only with the template's code that speaks the next.
+# A dependency that can't just be taken has its reason here, so none of its
+# pull requests sits open:
+#
+# - `@superforge/infra` is never offered: the app's code speaks one release
+#   of it, so it moves only with the template's code that speaks the next.
+# - `@types/node`'s major releases aren't: each describes the Node of its
+#   own number, and the app runs the one in `engines` (package.json), so its
+#   types move with Node itself, in the same pull request.
+# - Biome and DBOS each get a pull request of their own, out of the group,
+#   so the rest never waits for them: a new Biome can reformat files all over
+#   the codebase, and DBOS runs every background job.
 version: 2
 updates:
     - package-ecosystem: github-actions
@@ -32,7 +41,10 @@ updates:
       rebase-strategy: disabled
       ignore:
           - dependency-name: "@superforge/infra"
+          - dependency-name: "@types/node"
+            update-types: ["version-update:semver-major"]
       groups:
           dependencies:
               patterns: ["*"]
+              exclude-patterns: ["@biomejs/biome", "@dbos-inc/dbos-sdk"]
               update-types: [minor, patch]
