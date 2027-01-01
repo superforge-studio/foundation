@@ -1,5 +1,7 @@
 import { QueryClient } from "@tanstack/react-query"
 import { createRouter as createTanStackRouter } from "@tanstack/react-router"
+import { createElement, type ReactNode } from "react"
+import { LoadError } from "@/frontend/components/states/load-error"
 import { NotFound } from "@/frontend/components/states/not-found"
 import { routeTree } from "./routeTree.gen"
 import { startTestingMode } from "./visitors/exclude"
@@ -20,6 +22,18 @@ type PreloadCheckRouter = {
         location: { pathname: string }
         resolvedLocation?: { pathname: string }
     }
+}
+
+type LazyComponent = ((props: Record<string, unknown>) => ReactNode) & {
+    preload?: () => Promise<void> | undefined
+}
+
+function isLazyComponent(value: unknown): value is LazyComponent {
+    return (
+        typeof value === "function" &&
+        "preload" in value &&
+        typeof value.preload === "function"
+    )
 }
 
 /**
@@ -53,9 +67,15 @@ let active_preload: {
     router: PreloadCheckRouter
     queryClient: QueryClient
 } | null = null
+let reloading = false
 let listened_window: Window | null = null
+const guarded_components = new WeakSet<object>()
 
 function onPreloadError(event: Event) {
+    if (reloading) {
+        event.preventDefault()
+        return
+    }
     if (active_preload === null) {
         return
     }
@@ -69,9 +89,39 @@ function onPreloadError(event: Event) {
             elapsed_ms: performance.now()
         })
     ) {
+        reloading = true
         event.preventDefault()
         window.location.reload()
     }
+}
+
+// Wraps TanStack Router's lazyRouteComponent so a failed chunk never reloads
+// while offline (or when our preload guard declined). In the browser,
+// lazyRouteComponent clears .preload on success and keeps it on failure.
+function guardLazyComponent(original: LazyComponent): LazyComponent {
+    let failed = false
+    const guarded: LazyComponent = (props) => {
+        if (reloading) {
+            throw new Promise<never>(() => {})
+        } else if (typeof original.preload !== "function") {
+            return createElement(original, props)
+        } else if (failed) {
+            throw new Error("This page couldn't load.")
+        } else {
+            throw guarded.preload?.()
+        }
+    }
+    guarded.preload = async () => {
+        failed = false
+        await original.preload?.()
+        if (!reloading && typeof original.preload !== "function") {
+            guarded.preload = undefined
+        } else {
+            failed = true
+        }
+    }
+    guarded_components.add(guarded)
+    return guarded
 }
 
 export async function getRouter() {
@@ -95,10 +145,23 @@ export async function getRouter() {
         // at its top, and going back finds it where it was
         scrollToTopSelectors: ["[data-opens-at-top]"],
         defaultPreload: "intent",
+        defaultErrorComponent: LoadError,
         defaultNotFoundComponent: NotFound
     })
     if (typeof window !== "undefined") {
+        reloading = false
         active_preload = { router, queryClient }
+        for (const { options } of Object.values(router.routesById ?? {})) {
+            for (const [key, value] of Object.entries(options ?? {})) {
+                if (
+                    options !== undefined &&
+                    isLazyComponent(value) &&
+                    !guarded_components.has(value)
+                ) {
+                    Reflect.set(options, key, guardLazyComponent(value))
+                }
+            }
+        }
         if (listened_window !== window) {
             if (
                 listened_window !== null &&
