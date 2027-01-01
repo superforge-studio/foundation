@@ -44,8 +44,8 @@ const replaced =
     firstMigrationAt(base) !== firstMigration(readFileSync(JOURNAL, "utf8"))
 
 // Two branches' migrations from empty, ours and DBOS's, with rows between:
-// a few seconds, so it gets more than vitest's 5, which a busy machine can
-// go past
+// a few seconds, so it gets twice what every test does, which a busy
+// machine can go past
 describe.runIf(base !== undefined && !replaced)(
     `upgrading from ${base}`,
     {

@@ -967,9 +967,11 @@ everyone a round of CI, so:
 - **Order rows by more than when they were made**: two can share a
   millisecond.
 - **Load a page's code in `beforeAll`** when a test imports it itself, since
-  loading counts toward the test's five seconds.
-- **One that takes over half its five seconds on CI** does less, or gets a
-  longer limit with the reason in a comment. Runners vary twofold.
+  loading counts toward the test's limit.
+- **Every test and every hook has 15 seconds** (`LIMIT`, `vitest.config.ts`),
+  to end one that's stuck rather than to time a slow one. One that takes over
+  half of it on CI does less, or gets a longer limit of its own with the
+  reason in a comment. Runners vary twofold.
 - **A stand-in for a file of the app's own keeps the rest of it**
   (`importOriginal`), since another app's has more in it. CI refuses one that
   doesn't, and `node workbench/scripts/stand-ins.mjs --fix` changes it; the
