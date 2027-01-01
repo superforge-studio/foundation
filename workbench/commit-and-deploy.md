@@ -95,14 +95,18 @@ the ruleset: CI runs and Railway deploys the same without it.
   empty, a broken cache header, workflows that never start, a build that
   would show login codes, tracing that sees nothing or a server that
   can't stop cleanly fail the PR, not the deploy.
-- **`check`** looks up each test job on this run and attempt through
-  GitHub's API (`workbench/scripts/jobs.mjs`). It passes only when the
-  code, production start, every shard and, when it applies, the
+- **`check`** looks up each test job on this run through GitHub's API
+  (`workbench/scripts/jobs.mjs`). It passes only when the code,
+  production start, every shard and, when it applies, the
   `release-version` step have passed. Read a failure with
-  `gh run view <id> --log-failed`. If the API was unavailable or a
-  shard needs a rerun, **rerun all jobs**. A partial rerun leaves some
-  results on the earlier attempt. Keep the name `check`, which the
+  `gh run view <id> --log-failed`. Keep the name `check`, which the
   ruleset requires.
+- **When a PR's failure isn't the change**, rerun only what failed, with
+  `gh run rerun <id> --failed`: the shard that failed, and `check`, which
+  waits for it. The shards that passed still count. Every attempt tests
+  the same merge over the same base, and each shard has the same files
+  every time, so together they're every test on that merge. Then find why
+  it failed and fix that: a rerun only gets this PR through.
 - **On a push to `main`**, `check` first looks for a passed PR
   (`workbench/scripts/reuse.mjs`). GitHub records the test merge's SHA
   on the run because the tests use a local reusable workflow. The PR
@@ -115,10 +119,13 @@ the ruleset: CI runs and Railway deploys the same without it.
   from the PR's cache or an artifact. This saves repeating a passing
   run, so a flaky test gets one chance to fail. To force another full
   check, rerun the push.
-  A fork, an ambiguous, canceled, failed or rerun PR, a different base,
-  a squash or rebase, an unavailable API or any other missing proof
-  runs the whole gate again. The upgrade starts at the tip before the
-  push, or the pushed commit on the first push to a new branch.
+  A PR that passed once it was rerun counts like one that passed at
+  first, as long as every attempt tested that same merge. A fork, an
+  ambiguous, canceled or failed PR, a different base, a squash or
+  rebase, an API that stays unavailable or any other missing proof runs
+  the whole gate again, on one machine, which takes several times as
+  long as the PR did. The upgrade starts at the tip before the push, or
+  the pushed commit on the first push to a new branch.
 - **`railway-apply`**, on a push, runs `railway config apply --yes` once
   `check` passes. To avoid loading the whole app, it caches the pinned
   CLI and the locked Railway SDK on `main` before using the token.
@@ -159,13 +166,14 @@ PRs and Actions runs. Only `release-tag` can push a tag.
 **Give write access only to people you trust with production.** A writer
 can edit a workflow on a branch to use a [repository secret](https://docs.github.com/en/actions/reference/security/secure-use)
 before merge. The read-only permissions limit `GITHUB_TOKEN` alone.
-Each job stops within 15 minutes. A new push to a PR's branch cancels
-the previous run. On `main`, checks can finish out of order.
-Applies queue up, one at a time. Each verifies the current tip of `main`
-just before applying. A superseded push fails there to keep it from
-deploying over a newer one. CI reads Node's version from `engines` in
-`package.json`, as
-Railway does, so the two can't drift.
+Each job stops within 15 minutes, but for `check`: 20 on a PR, where it
+waits for the shards, and 45 on `main`, where it may run everything. A
+new push to a PR's branch cancels the previous run. On `main`, checks
+can finish out of order. Applies queue up, one at a time. Each verifies
+the current tip of `main` just before applying. A superseded push fails
+there to keep it from deploying over a newer one. CI reads Node's
+version from `engines` in `package.json`, as Railway does, so the two
+can't drift.
 
 **Dependabot**, in the template, opens a PR a month for what's out of date
 (`.github/dependabot.yml`): one for GitHub's actions, one for the
