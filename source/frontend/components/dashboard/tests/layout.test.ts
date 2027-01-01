@@ -3,7 +3,7 @@ import { join, relative } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, test } from "vitest"
-import { ScreenHeader } from "../layout"
+import { ListHeader, ScreenHeader } from "../layout"
 
 // The admin's layout, kept: every file of the admin, each .tsx under
 // components/dashboard/ and routes/admin/ but ../layout.tsx itself, the
@@ -147,6 +147,28 @@ describe("the heads line up", () => {
         // than it by as much as it reaches over it, above and below
         const reach = rem(actions, "sm:-my-")
         expect(rem(actions, "sm:min-h-") - 2 * reach).toBe(2)
+    })
+
+    test("a list's head with only its title is as tall as the sidebar's", () => {
+        const shell = readFileSync(join(DASHBOARD, "shell.tsx"), "utf8")
+        const sidebar = rem(
+            /<div className="([^"]*)">\s*<BusinessMark/
+                .exec(shell)?.[1]
+                ?.split(" ") ?? [],
+            "h-"
+        )
+        const html = renderToStaticMarkup(
+            createElement(ListHeader, { title: "Workflows" })
+        )
+        // Two paddings that come to so many rem less the line under it
+        const padding = Number(
+            /split:py-\[calc\(\(([\d.]+)rem-1px\)\/2\)\]/.exec(html)?.[1]
+        )
+        const row = rem(
+            /class="(flex min-h-[^"]*)"/.exec(html)?.[1]?.split(" ") ?? [],
+            "min-h-"
+        )
+        expect(padding + row).toBe(sidebar)
     })
 })
 
