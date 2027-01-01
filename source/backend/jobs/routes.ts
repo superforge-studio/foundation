@@ -1,12 +1,13 @@
 import { type Context, Hono } from "hono"
 import { z } from "zod"
-import { allows } from "@/utilities/permissions"
 import { JOB_REQUEST_STATES, job_approval } from "@/utilities/schemas/jobs"
 import {
     inBrowser,
     loggedIn,
     loggedInThemselves,
-    permitted
+    permitted,
+    refuseNotPermitted,
+    whyJobNotPermitted
 } from "../auth/logged-in"
 import type { ApiEnvironment } from "../context"
 import { described } from "../described"
@@ -16,7 +17,12 @@ import { weigh } from "./approval"
 import { approveRequest, type NotApproved } from "./approve"
 import { declineRequest } from "./decline"
 import { JOBS } from "./index"
-import { answeredRequest, askedFor, findRequest, listRequests } from "./read"
+import {
+    answeredRequest,
+    canReadRequest,
+    findRequest,
+    listRequests
+} from "./read"
 import { reviewRequest } from "./review"
 import { doesNotFit, notStarted, startJob } from "./start"
 
@@ -49,21 +55,25 @@ const requests_query = z
     .prefault({})
 
 export const jobRoutes = new Hono<ApiEnvironment>()
-    // Every job: its name, what it does, and what it takes, as JSON Schema
+    // Every job: its name, what it does, what it takes as JSON Schema, and any
+    // extra permission areas it declares beyond `jobs`
     .get(
         "/jobs",
         described(
-            "Every job: its name, what it does, and what it takes, as JSON Schema."
+            "Every job: its name, what it does, what it takes as JSON Schema, and any extra permission areas it needs beyond jobs."
         ),
         permitted("jobs"),
         (context) =>
             context.json(
                 {
-                    jobs: JOBS.map(({ name, description, input_schema }) => ({
-                        name,
-                        description,
-                        input: input_schema
-                    }))
+                    jobs: JOBS.map(
+                        ({ name, description, input_schema, areas }) => ({
+                            name,
+                            description,
+                            input: input_schema,
+                            areas
+                        })
+                    )
                 },
                 200
             )
@@ -74,7 +84,7 @@ export const jobRoutes = new Hono<ApiEnvironment>()
     .get(
         "/jobs/requests",
         described(
-            "The jobs asked for that wait for a person's approval, newest first, each with the link that opens it, or with `state` those approved or declined."
+            "The jobs asked for that wait for a person's approval, newest first, each with the link that opens it, or with `state` those approved or declined. Leaves out requests for jobs whose extra areas your role can't read."
         ),
         permitted("jobs"),
         validated("query", requests_query),
@@ -88,11 +98,12 @@ export const jobRoutes = new Hono<ApiEnvironment>()
     )
 
     // One request: what was asked, and what came of it, for whoever asked
-    // for it, whatever their role, and anyone who may read the jobs
+    // for it, whatever their role, and anyone who may read the jobs, while
+    // they can read every extra area the job declares
     .get(
         "/jobs/requests/:id",
         described(
-            "A job asked for that needed a person's approval, by the request_id a refusal gave: whether it's waiting, approved or declined, and once it's approved, its run. Anyone may read what they asked for themselves."
+            "A job asked for that needed a person's approval, by the request_id a refusal gave: whether it's waiting, approved or declined, and once it's approved, its run. Anyone may read what they asked for themselves while they can still read any extra areas the job lists."
         ),
         loggedIn,
         validated("param", request_path),
@@ -104,10 +115,7 @@ export const jobRoutes = new Hono<ApiEnvironment>()
             const { permissions, user } = context.var
             if (
                 request === undefined ||
-                !(
-                    allows(permissions, "jobs", "read") ||
-                    askedFor(request, user.id)
-                )
+                !canReadRequest(permissions, request, user.id)
             ) {
                 return failure(context, 404, "not-found", NO_REQUEST)
             }
@@ -124,8 +132,8 @@ export const jobRoutes = new Hono<ApiEnvironment>()
         }
     )
 
-    // What the approval page shows, for a person who may approve it: the
-    // dry run of what was asked, worked out as it's read
+    // What the approval page shows, for a person who may review it: the dry
+    // run of what was asked, worked out as it's read
     .get(
         "/jobs/requests/:id/review",
         described("A request's dry run, for the page that approves it."),
@@ -141,10 +149,10 @@ export const jobRoutes = new Hono<ApiEnvironment>()
             if (request === undefined) {
                 return failure(context, 404, "not-found", NO_REQUEST)
             }
-            return context.json(
-                { review: await reviewRequest(context.var, request) },
-                200
-            )
+            const reviewed = await reviewRequest(context.var, request)
+            return reviewed.ok
+                ? context.json({ review: reviewed.data }, 200)
+                : refuseNotPermitted(context, reviewed.error.refused)
         }
     )
 
@@ -194,7 +202,7 @@ export const jobRoutes = new Hono<ApiEnvironment>()
     .post(
         "/jobs/:name",
         described(
-            "A job's dry run, by default, answering what it would change, what it would cost in US dollars, whether it reaches people, and whether it needs a person's approval; with `dry_run: false`, its start, answering the run's ID. Show the person the dry run first. One that needs approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve. That starts it, so don't ask again: GET /api/jobs/requests/:id says what came of it."
+            "A job's dry run, by default, answering what it would change, what it would cost in US dollars, whether it reaches people, and whether it needs a person's approval; with `dry_run: false`, its start, answering the run's ID. A job that lists extra areas needs at least read of each for a dry run and its declared level to start. Show the person the dry run first. One that needs approval answers 403 needs-approval with a link: always give the person that link, in full, and tell them to open it and click Approve. That starts it, so don't ask again: GET /api/jobs/requests/:id says what came of it."
         ),
         permitted("jobs"),
         validated("param", job_path),
@@ -224,6 +232,10 @@ export const jobRoutes = new Hono<ApiEnvironment>()
                       )
                     : notStarted(context, started.error)
             }
+            const refused = whyJobNotPermitted(context.var, job, "plan")
+            if (refused !== null) {
+                return refuseNotPermitted(context, refused)
+            }
             const prepared = job.prepare(input)
             if (!prepared.ok) {
                 return doesNotFit(context, prepared.error)
@@ -250,6 +262,9 @@ const NO_REQUEST = "There's no such request, or it isn't yours to see"
 
 // Why a request wasn't approved or declined
 function notDecided(context: Context, error: NotApproved) {
+    if ("refused" in error) {
+        return refuseNotPermitted(context, error.refused)
+    }
     switch (error.reason) {
         case "not-found":
             return failure(context, 404, "not-found", NO_REQUEST)

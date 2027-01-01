@@ -1,3 +1,9 @@
+import {
+    type NotPermitted,
+    type PermissionVariables,
+    whyJobNotPermitted,
+    whyNotPermitted
+} from "../auth/logged-in"
 import { describeError, type RunWithSteps } from "../workflows/runs"
 import { GOES_ON, howFar, type Stopped } from "./again"
 import { approvalLimit, dryRunName, whyApproval } from "./approval"
@@ -31,18 +37,27 @@ export type JobReview =
     | { ready: false; problem: string }
 
 /**
- * The dry run of what was asked, now, reading only. Not ready, with why in
- * words, for one that can't start: its job is gone, what it was asked with
- * no longer fits it, the run it would run again isn't stopped, or its dry
- * run failed.
+ * The dry run of what was asked, now, reading only. Refuses before planning
+ * if the caller lacks `jobs: "write"` or `read` of any extra area the job
+ * declares. Not ready, with why in words, for one that can't start: its job
+ * is gone, what it was asked with no longer fits it, the run it would run
+ * again isn't stopped, or its dry run failed.
  */
 export async function reviewRequest(
-    variables: Pick<JobVariables, "database" | "workflows" | "live_settings">,
+    variables: Pick<JobVariables, "database" | "workflows" | "live_settings"> &
+        PermissionVariables,
     request: JobRequest
-): Promise<JobReview> {
+): AsyncOperationResult<JobReview, { refused: NotPermitted }> {
+    const job = JOBS.find((listed) => listed.name === request.job)
+    const refused =
+        whyNotPermitted(variables, "jobs", "write") ??
+        (job === undefined ? null : whyJobNotPermitted(variables, job, "plan"))
+    if (refused !== null) {
+        return { ok: false, error: { refused } }
+    }
     const ready = await readyToStart(variables, request)
     if (!ready.ok) {
-        return { ready: false, problem: ready.error }
+        return { ok: true, data: { ready: false, problem: ready.error } }
     }
     const { prepared, run } = ready.data
     try {
@@ -51,12 +66,17 @@ export async function reviewRequest(
         const outside = await prepared.outside(database)
         const limit = await approvalLimit(variables)
         return {
-            ready: true,
-            plan: { summary, changes },
-            outside,
-            why: whyApproval(outside, limit) ?? (run === null ? null : GOES_ON),
-            stopped: run === null ? null : howFar(run),
-            seen: dryRunName({ summary, changes }, outside)
+            ok: true,
+            data: {
+                ready: true,
+                plan: { summary, changes },
+                outside,
+                why:
+                    whyApproval(outside, limit) ??
+                    (run === null ? null : GOES_ON),
+                stopped: run === null ? null : howFar(run),
+                seen: dryRunName({ summary, changes }, outside)
+            }
         }
     } catch (error) {
         console.error("The dry run of a job someone asked for failed", {
@@ -65,7 +85,10 @@ export async function reviewRequest(
             input: request.input,
             error
         })
-        return { ready: false, problem: describeError(error) }
+        return {
+            ok: true,
+            data: { ready: false, problem: describeError(error) }
+        }
     }
 }
 

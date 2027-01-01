@@ -3,6 +3,12 @@ import { DBOS } from "@dbos-inc/dbos-sdk"
 import { z } from "zod"
 import type { Database } from "@/database"
 import {
+    AREA_NAMES,
+    type Area,
+    type AreaRequirements,
+    type Level
+} from "@/utilities/permissions"
+import {
     defineWorkflow,
     type Workflow,
     type WorkflowContext
@@ -60,6 +66,16 @@ export type JobContext = WorkflowContext & {
     approval: () => Promise<JobApproval | null>
 }
 
+/**
+ * Extra permission areas a job needs beyond `jobs`: each listed area and the
+ * level (`read` or `write`) required to start, approve, decline or retry it.
+ * Dry runs, reviews and reading requests need at least `read` in each.
+ */
+export type JobAreas = AreaRequirements
+
+/** No extra permission areas beyond `jobs`: the default for every job. */
+export const NO_AREAS: JobAreas = Object.freeze({})
+
 /** A job, as the routes and the workflows' list see it */
 export type Job = {
     // Its name in the route, /api/jobs/:name: never rename one that has
@@ -67,6 +83,8 @@ export type Job = {
     name: string
     /** What it does, for the person or Claude choosing it */
     description: string
+    /** Extra permission areas required beyond `jobs` (empty when none) */
+    readonly areas: JobAreas
     /** What it takes, as JSON Schema, for whoever calls it */
     input_schema: z.core.JSONSchema.BaseSchema
     /** The workflow that makes the change, which WORKFLOWS lists */
@@ -113,6 +131,13 @@ export function defineJob<Input, Output>(definition: {
     name: string
     description: string
     /**
+     * Extra permission areas beyond `jobs`, like `{ files: "write" }`:
+     * starting, approving, declining or retrying requires each area at its
+     * declared level, and dry runs, reviews and reading requests require at
+     * least `read` in each. Omit when `jobs` alone is enough.
+     */
+    areas?: JobAreas
+    /**
      * What it takes. A run reads its input again as it starts, so a schema
      * that turns it into something it wouldn't take itself is refused, in
      * the dry run already: take it as it comes, and change it in `plan`,
@@ -133,6 +158,7 @@ export function defineJob<Input, Output>(definition: {
     run: (input: Input, context: JobContext) => Promise<Output>
 }): Job {
     const { name, description, input, plan, title, run } = definition
+    const areas = normalizeAreas(definition.areas)
     // Typecheck requires it, and one that got past typecheck without it is
     // read as not saying, never as reaching no one
     const outside: typeof definition.outside | undefined = definition.outside
@@ -164,6 +190,7 @@ export function defineJob<Input, Output>(definition: {
     return {
         name,
         description,
+        areas,
         input_schema: z.toJSONSchema(input, { io: "input" }),
         workflow,
         title(given) {
@@ -239,4 +266,31 @@ async function withoutLooking(
 function inWords(name: string) {
     const words = name.replaceAll("-", " ")
     return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`
+}
+
+// Checks and freezes a job's declared areas so nothing mutates or passes an
+// unknown area or `"none"` past typecheck
+function normalizeAreas(areas: JobAreas | undefined): JobAreas {
+    if (areas === undefined) {
+        return NO_AREAS
+    }
+    const normalized: Partial<Record<Area, Exclude<Level, "none">>> = {}
+    let count = 0
+    for (const [key, level] of Object.entries(areas)) {
+        if (level === undefined) {
+            continue
+        }
+        const area = AREA_NAMES.find((listed) => listed === key)
+        if (area === undefined) {
+            throw new Error(`Unknown job area: "${key}"`)
+        }
+        if (level !== "read" && level !== "write") {
+            throw new Error(
+                `Job area "${area}" must require "read" or "write", not "${String(level)}"`
+            )
+        }
+        normalized[area] = level
+        count += 1
+    }
+    return count === 0 ? NO_AREAS : Object.freeze(normalized)
 }

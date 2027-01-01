@@ -1,4 +1,10 @@
 import { z } from "zod"
+import {
+    type AreaRequirements,
+    allows,
+    allowsAreas,
+    type Permissions
+} from "@/utilities/permissions"
 
 // What a job that needs a person's approval is asked for with, and
 // answered, checked the same by the approval page and by the routes under
@@ -24,6 +30,20 @@ export const JOB_ASKED_WITH = ["session", "agent", "token"] as const
 /** A request's own page in the admin, where a person approves it. */
 export function approvalPath(request_id: string) {
     return `/admin/approve/${request_id}`
+}
+
+/**
+ * Whether `permissions` allow approving or declining a job with these extra
+ * `areas`: `jobs: "write"` and every declared area at its declared level.
+ */
+export function mayApproveJob(
+    permissions: Permissions,
+    areas: AreaRequirements = {}
+) {
+    return (
+        allows(permissions, "jobs", "write") &&
+        allowsAreas(permissions, areas, "declared")
+    )
 }
 
 /**

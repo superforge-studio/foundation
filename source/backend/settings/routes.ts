@@ -101,7 +101,7 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     .put(
         "/settings/:key",
         described(
-            "Sets a live setting, checked against its schema, with why. It takes effect at once, with no deploy. One listed as people_only is changed only by a person on the dashboard: 403 browser-only."
+            "Sets a live setting, checked against its schema, with why. It takes effect at once, with no deploy. One listed as people_only requires a person in a browser session (403 browser-only) and stays a human decision."
         ),
         permitted("settings"),
         validated("param", key_path),
@@ -140,7 +140,7 @@ export const settingRoutes = new Hono<ApiEnvironment>()
     .delete(
         "/settings/:key",
         described(
-            "Puts a live setting back to its default, with why (`note`). One listed as people_only is changed only by a person on the dashboard: 403 browser-only."
+            "Puts a live setting back to its default, with why (`note`). One listed as people_only requires a person in a browser session (403 browser-only) and stays a human decision."
         ),
         permitted("settings"),
         validated("param", key_path),

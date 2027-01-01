@@ -1,11 +1,13 @@
-import { desc, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray, notInArray } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { Database } from "@/database"
 import { api_tokens, job_requests, users } from "@/database/schema"
-import type { JobRequestState } from "@/utilities/schemas/jobs"
+import { allows, allowsAreas, type Permissions } from "@/utilities/permissions"
+import { type JobRequestState, mayApproveJob } from "@/utilities/schemas/jobs"
 import type { ApiEnvironment } from "../context"
 import { stoppedAtCheck } from "./again"
 import { approvalLink } from "./ask"
+import { NO_AREAS } from "./define"
 import { JOBS } from "./index"
 
 // Reading the jobs asked for that need a person's approval
@@ -35,17 +37,64 @@ export function askedFor(request: JobRequest, user_id: string) {
 }
 
 /**
+ * Whether `permissions` allow reading `request`: the viewer must reach at
+ * least `read` in every extra area the job declares, and either read `jobs`
+ * or have asked for this request themselves.
+ */
+export function canReadRequest(
+    permissions: Permissions,
+    request: JobRequest,
+    user_id: string
+) {
+    const job = JOBS.find((listed) => listed.name === request.job)
+    const areas_ok =
+        job === undefined || allowsAreas(permissions, job.areas, "read")
+    return (
+        areas_ok &&
+        (allows(permissions, "jobs", "read") || askedFor(request, user_id))
+    )
+}
+
+/**
  * The latest requests in this state, newest first: what's waiting for
- * someone, for a page that lists it.
+ * someone, for a page that lists it. Leaves out requests for jobs whose
+ * declared areas the caller cannot read (or, with `mode: "approve"`, cannot
+ * approve).
  */
 export async function listRequests(
-    variables: Pick<ApiEnvironment["Variables"], "database" | "workflows">,
-    { state, origin }: { state: JobRequestState; origin: string }
+    variables: Pick<ApiEnvironment["Variables"], "database" | "workflows"> & {
+        permissions: Permissions
+    },
+    {
+        state,
+        origin,
+        mode = "read"
+    }: {
+        state: JobRequestState
+        origin: string
+        mode?: "read" | "approve"
+    }
 ) {
+    const { permissions } = variables
+    if (!allows(permissions, "jobs", mode === "approve" ? "write" : "read")) {
+        return []
+    }
+    const hidden = JOBS.filter((job) =>
+        mode === "approve"
+            ? !mayApproveJob(permissions, job.areas)
+            : !allowsAreas(permissions, job.areas, "read")
+    ).map((job) => job.name)
     const rows = await variables.database
         .select()
         .from(job_requests)
-        .where(eq(job_requests.state, state))
+        .where(
+            hidden.length === 0
+                ? eq(job_requests.state, state)
+                : and(
+                      eq(job_requests.state, state),
+                      notInArray(job_requests.job, hidden)
+                  )
+        )
         .orderBy(desc(job_requests.asked_at))
         .limit(MOST_REQUESTS)
     return await answeredRequests(variables, rows, origin)
@@ -112,6 +161,7 @@ export async function answeredRequests(
                 id: request.id,
                 state: request.state,
                 job: request.job,
+                areas: job?.areas ?? NO_AREAS,
                 title: job?.title(request.input) ?? request.job,
                 // Whatever JSON it was: typed as nothing in particular
                 input: request.input as unknown,

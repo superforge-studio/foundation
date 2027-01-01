@@ -14,10 +14,13 @@ Not said yet: `workbench/setup/1-see-it.md` asks the owner whether they've worke
 
 ## The team's own test links
 
-For every test or preview, give the tester a direct site page with
+For every test or preview, give the human tester a direct site page with
 `?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
-Open it first in your own test browser before checking a live site.
-Wait for the parameter to disappear. If the page says testing mode
+When a human tester checks a live site in a browser (or during an authorized
+browser visual check of a public page), open that link first in that browser
+and wait for the parameter to disappear. For app operations, agents use
+authorized MCP tools and never switch to a browser, public form, or session
+credentials, or delegate that workaround. If the page says testing mode
 couldn't start, do what it says: it stays closed until then, and records
 nothing. The link grants no access. The site keeps visits for audit but
 excludes this browser and its earlier visits under the same visitor ID
@@ -26,6 +29,35 @@ Clearing cookies, expiry or a different browser may require opening the
 link again. Never put it in an ad, a customer email or a real prospect's
 link. It can hide that person's visits and ad conversions. It does not
 prevent real submissions, messages or payments.
+
+## Operating the app through MCP
+
+Use authorized API operations through MCP (`list_routes` and `call_api`) for
+app operations. Never switch to a browser, public form, or session
+credentials for app operations, and never delegate that workaround. Before
+assuming an action is missing, check discovery (try a broader `list_routes`
+call), caller permissions and granted scopes (`GET /api/auth/session`, which
+reports `user`, effective per-area `permissions`, and granted `scopes`), and
+actual route availability.
+
+A listed route alone never grants authority: use the authority actually
+granted for the task, and honor all required human decisions and access
+controls. For an already authorized action permitted directly by the app
+(including reads and dry runs, though non-GET calls such as `POST` dry runs
+still require `act` scope), proceed without adding another prompt. Keep
+protections for sends, deletions, reaching customers, and other
+consequential or unrequested actions; when further authorization or an app
+decision is required, ask only for that and then follow the same request.
+
+A missing route listing or a `403 browser-only` response alone does not mean
+the person must finish routine work in the app. Keep real human decisions
+(approvals such as `403 needs-approval` with the full link, personal
+security actions, `people_only` settings, and business choices) with the
+person, and never bypass restrictions or retry a pending approval request.
+When a capability for authorized routine work is missing, explain the
+evidence you checked and propose the smallest reusable API and MCP fix the
+first time, keep the original request open, and resume it safely after
+verification.
 
 ## Workbench
 

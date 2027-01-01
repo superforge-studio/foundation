@@ -2,7 +2,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "cn"
-import { Check, LoaderCircle, Search } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, Search } from "lucide-react"
 import {
     type RefObject,
     useMemo,
@@ -19,6 +19,7 @@ import {
 } from "@/frontend/components/primitives/dialog"
 import { Keys } from "@/frontend/components/primitives/kbd"
 import { track } from "@/frontend/visitors"
+import { usePaletteAction } from "./action"
 import { useAppPalette } from "./app"
 import type { PaletteItem } from "./items"
 import { useOnScreenKeyboard } from "./keyboard"
@@ -134,19 +135,33 @@ function PaletteBody({
     // it or something's typed, and what a screen reader is told of it
     const [asking, setAsking] = useState<string | null>(null)
     const [said, setSaid] = useState("")
+    const { action, run } = usePaletteAction(close)
+    const running = action?.status === "running"
+    const failure =
+        action?.status === "failed"
+            ? { item: action.item, message: action.message, retrying: false }
+            : action?.status === "running" && action.failed !== null
+              ? { item: action.item, message: action.failed, retrying: true }
+              : null
 
     function choose(item: ListedItem) {
-        if (item.confirm !== undefined && asking !== item.key) {
+        if (running) {
+            return
+        }
+        const retrying =
+            action?.status === "failed" && action.item.key === item.key
+        if (item.confirm !== undefined && asking !== item.key && !retrying) {
             setAsking(item.key)
             setSaid(`${item.confirm} Press Enter again to do it.`)
             return
         }
-        close()
+        setAsking(null)
         track("palette-chose", { item: item.track, typed: typed !== "" })
         if ("href" in item) {
+            close()
             void navigate({ href: item.href })
         } else {
-            item.run()
+            run(item)
         }
     }
 
@@ -231,6 +246,10 @@ function PaletteBody({
                                         key={item.key}
                                         item={item}
                                         asking={asking === item.key}
+                                        running={
+                                            running &&
+                                            action.item.key === item.key
+                                        }
                                         onChoose={() => choose(item)}
                                     />
                                 )}
@@ -239,6 +258,34 @@ function PaletteBody({
                     )}
                 </Autocomplete.List>
             </div>
+
+            {failure !== null && (
+                <div
+                    role="alert"
+                    className="flex shrink-0 items-center justify-between gap-3 border-t px-3 py-2.5 text-sm"
+                >
+                    <span className="flex min-w-0 items-start gap-2 text-pretty text-destructive">
+                        <CircleAlert
+                            aria-hidden
+                            className="mt-0.5 size-4 shrink-0"
+                        />
+                        <span>
+                            {failure.item.title} didn't work: {failure.message}.
+                        </span>
+                    </span>
+                    <Button
+                        data-track="palette-retry"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={failure.retrying}
+                        onClick={() => run(failure.item)}
+                        className="shrink-0"
+                    >
+                        {failure.retrying ? "Retrying…" : "Retry"}
+                    </Button>
+                </div>
+            )}
 
             <p aria-live="polite" className="sr-only">
                 {said}
@@ -273,10 +320,12 @@ function PaletteBody({
 function Row({
     item,
     asking,
+    running,
     onChoose
 }: {
     item: ListedItem
     asking: boolean
+    running: boolean
     onChoose: () => void
 }) {
     const Icon = item.icon
@@ -285,6 +334,7 @@ function Row({
             data-track={item.track}
             value={item}
             onClick={onChoose}
+            aria-busy={running || undefined}
             aria-current={item.current === true ? "page" : undefined}
             className="group/row flex min-h-9 cursor-default scroll-my-1.5 items-center gap-3 rounded-lg px-2.5 py-1.5 outline-none select-none data-highlighted:bg-muted pointer-coarse:min-h-11"
         >
@@ -305,15 +355,30 @@ function Row({
                     </span>
                 )}
             </span>
-            <RowEnd item={item} asking={asking} />
+            <RowEnd item={item} asking={asking} running={running} />
         </Autocomplete.Item>
     )
 }
 
-// The end of a row: Enter again while it asks, when it happened, or a
-// check where you are
-function RowEnd({ item, asking }: { item: PaletteItem; asking: boolean }) {
-    if (asking) {
+// The end of a row: a spinner while an async action runs, Enter again while
+// it asks, when it happened, or a check where you are
+function RowEnd({
+    item,
+    asking,
+    running
+}: {
+    item: PaletteItem
+    asking: boolean
+    running: boolean
+}) {
+    if (running) {
+        return (
+            <LoaderCircle
+                aria-hidden
+                className="size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+            />
+        )
+    } else if (asking) {
         return (
             <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs">
                 <span className="flex items-center gap-1.5 pointer-coarse:hidden">

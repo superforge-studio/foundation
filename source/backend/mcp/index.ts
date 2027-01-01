@@ -25,6 +25,13 @@ import {
 } from "../auth/logged-in"
 import { descriptionOf, inputOf } from "../described"
 import { answerNotFound, answerUnexpected, tooLarge } from "../failures"
+import {
+    asMcpFileRead,
+    LARGEST_MCP_FILE,
+    mcpMediaKind,
+    mediaTypeOf,
+    unsupportedFormatMessage
+} from "../files/send"
 import { API_BODY_LIMIT, api, type apiWith } from "../index"
 import { requestOrigin } from "../infra"
 import { schemaText } from "./schema-text"
@@ -39,13 +46,20 @@ import { schemaText } from "./schema-text"
 // README.md here has how Claude connects, and the tools.
 
 /** What Claude reads before it uses the tools, at the start of each session */
-const INSTRUCTIONS = `This is the business's own app. You're logged in to it as the person on its team who allowed you in, and you can do through its API what their role lets them, with what they allowed: "read" makes GET requests only, and "act" everything else, except changing who can log in, which only a person on the dashboard can.
+const INSTRUCTIONS = `This is the business's own app. Start with list_routes to discover the authorized API routes you may call, then use call_api for app operations. You're logged in as the team member who allowed you in, within their role and your scopes: "read" allows GET requests only, and "act" allows non-GET requests (including POST dry runs), except routes restricted to a browser session for personal security, approval, or people-only choices.
 
-- For test and preview links only, append tracking_exclude=1 to the direct page query before any fragment. Open one first before testing live. It excludes that browser from visitor reports and ad conversions without granting access. Never use in ads, customer emails or prospect links.
-- Start with list_routes, which lists the routes of the app's API you may call, each with the area and level it needs, then call one with call_api.
-- Every route answers JSON. A failure is { error: { reason, message } }: read the reason, and tell the person what it says.
-- Ask the person before anything that changes their data or reaches their customers, like adding, removing or sending something.
-- To change many rows at once, use a job, never a route called in a loop: GET /api/jobs lists them, POST /api/jobs/:name with { input } is a dry run that says what it would change, and { input, dry_run: false } starts it. Show the person the dry run, and start it only once they say so. One that reaches people or costs more than the app's limit starts only once a person approves it on a page of its own: it's refused, 403 needs-approval, with a link. Then always give the person that link, in full, and tell them to open it and click Approve, which starts it. Never say it needs approval without the link, and don't start it again: GET /api/jobs/requests/:id, with the request_id you were answered, says what came of it. /api/workflows/runs/:id shows how a run went. A change no job makes is code to write in the codebase, not something to do here.`
+- Use authorized API operations through MCP only. Never switch to a browser, public form, or session credentials for app operations, and never delegate that workaround.
+- Check broader list_routes results and GET /api/auth/session (which reports your user, effective per-area permissions, and granted scopes) before assuming an action is missing.
+- A failure is { error: { reason, message } }: read the reason and explain what happened. A missing listing or 403 browser-only response alone does not mean the person should finish routine work in the app. Keep real approvals, personal security, people-only settings, and business decisions with the person, and never bypass restrictions. When an authorized routine capability is missing, explain the evidence you checked and propose the smallest reusable API and MCP fix the first time, keep the original request open, and resume it safely once verified.
+- A listed route alone never grants authority. Use the authority actually granted for the task, and honor all required human decisions and access controls. Do not add another prompt for an already authorized action permitted directly by the app (or for reads and dry runs, which preview without changing data). Ask before sends, deletions, reaching customers, or other consequential or unrequested changes; if further authorization or an app decision is required, ask only for that, then follow the same request.
+- To change many rows at once, use a job, never a route called in a loop: GET /api/jobs lists them, POST /api/jobs/:name with { input } (or dry_run: true) is a dry run that previews without writing (as a POST, it still requires act scope and jobs: write), and { input, dry_run: false } starts it. Preview with a dry run first, and confirm consequential bulk changes before starting unless the exact run is already authorized. One that reaches people or costs more than the app's limit starts only once a person approves it on a page of its own: it's refused, 403 needs-approval, with a link. Then always give the person that link, in full, and tell them to open it and click Approve, which starts it. Never say it needs approval without the link, and never retry a pending request: GET /api/jobs/requests/:id, with the request_id you were answered, says what came of it. /api/workflows/runs/:id shows how a run went. A change no job makes is code to write in the codebase, not something to do here.
+- For every test or preview link you give a human tester, append tracking_exclude=1 to the direct site page query (?tracking_exclude=1 or &tracking_exclude=1 before any # fragment). When the tester opens it first in their browser and waits for the parameter to disappear, it excludes that browser from visitor reports and ad conversions without granting access. Never use tracking_exclude=1 in ads, customer emails, or prospect links.`
+
+// Returned when list_routes finds no callable route: identical whether a path
+// is missing, unpermitted, browser-only, or unauthenticated, so hidden routes
+// are never leaked
+const NO_MATCHING_ROUTES =
+    "No route you may call matched. Visibility can depend on the caller's role, token scopes, or browser-only limits, or no matching route may exist here. Check related routes with a broader list_routes call and check your permissions and scopes with GET /api/auth/session. If an authorized capability is missing, report what you checked and propose a reusable API and MCP fix instead of asking the person to operate the app."
 
 type Api = ReturnType<typeof apiWith>
 
@@ -180,7 +194,7 @@ function registerTools(
         {
             title: "List the app's routes",
             description:
-                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, the area and level it needs, when it's the business's rather than the person's own, what it does, and the JSON body and query it takes, as TypeScript-like types (`?` optional, `uuid` a UUID string). call_api calls one. `path` narrows it to the routes under a path, like /api/users. Routes only a person in a browser may call, and those with no login check at all, like starting a login, aren't listed.",
+                "The routes of the app's API under /api that you may call: each one's method and path, with :name for a part of the path to fill in, the area and level it needs, when it's the business's rather than the person's own, what it does, and the JSON body and query it takes, as TypeScript-like types (`?` optional, `uuid` a UUID string). call_api calls one. `path` narrows it to the routes under a path, like /api/users; omit `path` or broaden it to inspect related routes. Visibility depends on the caller's role, token scopes, and browser-only limits, and routes with no login check (like starting a login) aren't listed.",
             inputSchema: {
                 path: z
                     .string()
@@ -238,7 +252,7 @@ function registerTools(
             }
             return text(
                 routes.length === 0
-                    ? "No route you may call is there"
+                    ? NO_MATCHING_ROUTES
                     : routes.sort().join("\n")
             )
         }
@@ -249,7 +263,7 @@ function registerTools(
         {
             title: "Call the app's API",
             description:
-                "Calls one of the app's routes, as the person who allowed you in, and answers its status and its JSON. GET reads; anything else changes something, and needs the person to have allowed you to act.",
+                "Calls an authorized route as the person who allowed you in and returns its result. GET requests work with read access; non-GET requests (including POST dry runs) require act scope and the route's permissions.",
             inputSchema: {
                 method: z.enum(METHODS),
                 path: z
@@ -279,7 +293,7 @@ function registerTools(
                             error: {
                                 reason: "read-only",
                                 message:
-                                    "You were allowed to read here, not to change anything: only GET requests"
+                                    "This connection only has read scope, which allows GET requests only; non-GET requests (including POST dry runs) require act scope."
                             }
                         })}`
                     ),
@@ -290,18 +304,20 @@ function registerTools(
             for (const [name, value] of Object.entries(query ?? {})) {
                 url.searchParams.set(name, value)
             }
-            const response = await api.request(url.toString(), {
-                method,
-                headers:
-                    body === undefined
-                        ? { Authorization: authorization }
-                        : {
-                              Authorization: authorization,
-                              "Content-Type": "application/json"
-                          },
-                body: body === undefined ? undefined : JSON.stringify(body)
-            })
-            const answered = await response.text()
+            const response = await asMcpFileRead(() =>
+                api.request(url.toString(), {
+                    method,
+                    headers:
+                        body === undefined
+                            ? { Authorization: authorization }
+                            : {
+                                  Authorization: authorization,
+                                  "Content-Type": "application/json"
+                              },
+                    body: body === undefined ? undefined : JSON.stringify(body)
+                })
+            )
+            const result = await mcpResultOf(response)
             // What it asked, and as whom. A call the API refuses is logged
             // there, with why and the body it was sent, and what a call was
             // answered never is: one answers a login link (users/routes.ts)
@@ -313,16 +329,137 @@ function registerTools(
                 user_id: user?.id,
                 user_email: user?.email
             })
-            return {
-                ...text(`${response.status}\n\n${answered}`),
-                isError: response.status >= 400
-            }
+            return result
         }
     )
 }
 
 function text(value: string): CallToolResult {
     return { content: [{ type: "text", text: value }] }
+}
+
+// Formats an API response for MCP: text/JSON as text, supported images as
+// MCP image content blocks, and plain errors for redirects, oversized files
+// or unsupported binary formats, never leaking a redirect's Location header.
+async function mcpResultOf(response: Response): Promise<CallToolResult> {
+    if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel()
+        return {
+            ...text(
+                `${response.status}\n\n${JSON.stringify({
+                    error: {
+                        reason: "redirect",
+                        message:
+                            "This route redirects instead of returning content directly, so it can't be read here."
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    } else if (response.status >= 400) {
+        const answered = await response.text()
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: true
+        }
+    }
+    const content_type = response.headers.get("content-type")
+    const mime = mediaTypeOf(content_type)
+    if (mime === "") {
+        const answered = await response.text()
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: false
+        }
+    }
+    const kind = mcpMediaKind(content_type)
+    if (kind === null) {
+        await response.body?.cancel()
+        return {
+            ...text(
+                `415\n\n${JSON.stringify({
+                    error: {
+                        reason: "unsupported-format",
+                        message: unsupportedFormatMessage(content_type)
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    }
+    const read = await readBytesUpTo(response, LARGEST_MCP_FILE)
+    if (!read.ok) {
+        return {
+            ...text(
+                `413\n\n${JSON.stringify({
+                    error: {
+                        reason: "too-large",
+                        message:
+                            "This file is too large to read directly here (at most 5 MB)"
+                    }
+                })}`
+            ),
+            isError: true
+        }
+    } else if (kind === "image") {
+        return {
+            content: [
+                { type: "text", text: `${response.status} ${mime}` },
+                {
+                    type: "image",
+                    data: Buffer.from(read.data).toString("base64"),
+                    mimeType: mime
+                }
+            ],
+            isError: false
+        }
+    } else {
+        const answered = new TextDecoder().decode(read.data)
+        return {
+            ...text(`${response.status}\n\n${answered}`),
+            isError: false
+        }
+    }
+}
+
+async function readBytesUpTo(
+    response: Response,
+    limit: number
+): AsyncOperationResult<Uint8Array, "too-large"> {
+    const length = response.headers.get("content-length")
+    if (length !== null && Number(length) > limit) {
+        await response.body?.cancel()
+        return { ok: false, error: "too-large" }
+    }
+    if (response.body === null) {
+        return { ok: true, data: new Uint8Array(0) }
+    }
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+        while (true) {
+            const { done, value } = await reader.read()
+            if (done) {
+                break
+            }
+            total += value.byteLength
+            if (total > limit) {
+                await reader.cancel()
+                return { ok: false, error: "too-large" }
+            }
+            chunks.push(value)
+        }
+    } finally {
+        reader.releaseLock()
+    }
+    const bytes = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset)
+        offset += chunk.byteLength
+    }
+    return { ok: true, data: bytes }
 }
 
 /** The server's MCP, on its API */

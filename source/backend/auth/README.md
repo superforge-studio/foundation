@@ -95,7 +95,7 @@ after it changes nothing.
 
 | Route         | Status | `reason`         | When                                                                    | Beside the message                             |
 | ------------- | ------ | ---------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
-| start, verify | 400    | `invalid`        | The body isn't an address, a code (4 to 12 digits) or a token           | `issues`                                       |
+| start, verify | 400    | `invalid`        | The body isn't an address, a six-digit code or a token                  | `issues`                                       |
 | start         | 403    | `not-listed`     | The address isn't the team's, and nothing else lets it in               |                                                |
 | start         | 429    | `too-many`       | 20 starts from one network in the hour, listed or not                   | `retry_after`, a `Retry-After` header          |
 | start         | 429    | `rate-limited`   | One of Infra's limits                                                   | `retry_after`, `limit`, a `Retry-After` header |
@@ -426,8 +426,8 @@ who a request is from.
   the lower of the role's and what it was given, area by area
   (`permissionsFor`). An operation that learns which area it needs only as
   it runs, like running a stopped job again (`backend/jobs/retry.ts`), makes
-  the same check with `whyNotPermitted`, and its route answers it with
-  `refuseNotPermitted`.
+  the same check with `whyNotPermitted` (and `whyJobNotPermitted` for a
+  job's extra `areas`), and its route answers it with `refuseNotPermitted`.
 - **`loggedIn` holds a token to its scopes by the method alone**: with
   only `read`, a token makes `GET` and `HEAD` requests (`mayDo`). A token
   that names neither `read` nor `act` may do nothing: Claude's is refused
