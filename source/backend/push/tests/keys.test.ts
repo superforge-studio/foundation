@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import webpush from "web-push"
+import { generateVAPIDKeys, getVapidHeaders } from "web-push"
 import { connect } from "@/database"
 import { push_keys } from "@/database/schema"
 import { testDatabase } from "@/database/tests/support/database"
@@ -29,7 +29,7 @@ test("makes a pair the first time, and answers the same one after", async () => 
     expect(Buffer.from(first.public_key, "base64url")).toHaveLength(65)
     expect(Buffer.from(first.private_key, "base64url")).toHaveLength(32)
     expect(() =>
-        webpush.getVapidHeaders(
+        getVapidHeaders(
             "https://fcm.googleapis.com",
             "https://example.com",
             first.public_key,
@@ -73,7 +73,7 @@ test("two servers asking at once, the first time, agree on one pair", async () =
 
 test("answers the pair another server kept, never one of its own", async () => {
     const database = await testDatabase()
-    const theirs = webpush.generateVAPIDKeys()
+    const theirs = generateVAPIDKeys()
     await database.insert(push_keys).values({
         name: "vapid",
         public_key: theirs.publicKey,

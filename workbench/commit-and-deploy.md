@@ -58,8 +58,7 @@ the ruleset: CI runs and Railway deploys the same without it.
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
   the CI verifier, the load order check, migrations and types, builds and
   prerenders the app, then runs the production smoke test. `pnpm typecheck`
-  runs TypeScript 7's native compiler. The tests that inspect source still
-  use TypeScript 6's JavaScript API.
+  runs TypeScript 7, which is a native compiler.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
   suite in a single shard (`[1/1]`). To spread a larger suite over
   more runners, list every shard in order, for example `[1/2, 2/2]`.
@@ -169,8 +168,10 @@ deploying over a newer one. CI reads Node's version from `engines` in
 Railway does, so the two can't drift.
 
 **Dependabot**, in the template, opens a PR a month for what's out of date
-(`.github/dependabot.yml`): one for GitHub's actions, one for every
-dependency's minor and patch releases, and one each for a major release.
+(`.github/dependabot.yml`): one for GitHub's actions, one for the
+dependencies' minor and patch releases, one each for Biome's and DBOS's,
+and one each for a major release. A major that can't be taken is ignored
+there, with the reason, so none sits open: `@types/node`'s move with Node.
 Each passes `check` before it can merge, like any PR. It rebases one only
 when asked, with `@dependabot rebase` in a comment on the PR
 (`rebase-strategy: disabled`), never as a merge puts it in conflict: each

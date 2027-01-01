@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"
-import ts from "typescript"
+import * as ts from "typescript/ast"
 import { describe, expect, test } from "vitest"
+import { parse } from "./support/parse"
 
 // Headless, kept (workbench/writing-code.md, "Headless"): every read and
 // write of the app's data goes through an operation in backend/ and a route
@@ -70,13 +71,7 @@ type Import = {
 
 /** Every module a file's source imports, and whether only as types. */
 function importsOf(source: string, file: string): Import[] {
-    const tree = ts.createSourceFile(
-        file,
-        source,
-        ts.ScriptTarget.Latest,
-        true,
-        file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    )
+    const tree = parse(source, file)
     const found: Import[] = []
     const add = (
         node: ts.Node,
@@ -106,7 +101,7 @@ function importsOf(source: string, file: string): Import[] {
                 }
             }
             add(node, node.moduleSpecifier, {
-                type_only: clause?.isTypeOnly ?? false,
+                type_only: clause?.phaseModifier === ts.SyntaxKind.TypeKeyword,
                 names
             })
         } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
@@ -133,7 +128,7 @@ function importsOf(source: string, file: string): Import[] {
         ) {
             add(node, node.argument.literal, { type_only: true, names: [] })
         }
-        ts.forEachChild(node, visit)
+        node.forEachChild(visit)
     }
     visit(tree)
     return found

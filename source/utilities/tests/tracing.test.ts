@@ -47,6 +47,8 @@ function spanNamed(name: string) {
 const things = new Hono()
     .use(traceRoutes)
     .get("/things/:id", (hono) => hono.text("a thing"))
+    .use("/private/*", async (hono) => hono.text("Log in first", 401))
+    .get("/private/:id", (hono) => hono.text("a private thing"))
     .get("*", (hono) => {
         nameRequest(hono.req.method, "/elsewhere/:key")
         return hono.text("somewhere")
@@ -88,6 +90,11 @@ describe("once tracing starts", () => {
         const [span] = exported.getFinishedSpans()
         expect(span?.name).toBe("GET /things/:id")
         expect(span?.attributes["http.route"]).toBe("/things/:id")
+    })
+
+    test("names it for the middleware that answered first, not the route behind it", async () => {
+        await asRequest(() => things.request("/private/42"))
+        expect(exported.getFinishedSpans()[0]?.name).toBe("GET /private/*")
     })
 
     test("lets a route that answers many addresses name its own", async () => {

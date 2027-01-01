@@ -1,4 +1,4 @@
-import webpush from "web-push"
+import { sendNotification, WebPushError } from "web-push"
 import { withoutLinks } from "@/utilities/logs/links"
 import { DAY } from "@/utilities/primitives/durations"
 import { type VapidKeys, vapidSubject } from "./keys"
@@ -59,7 +59,7 @@ export type PushSender = (
 export const sendWebPush: PushSender = async (target, message, keys) => {
     const { endpoint, p256dh, auth } = target
     try {
-        const sent = await webpush.sendNotification(
+        const sent = await sendNotification(
             { endpoint, keys: { p256dh, auth } },
             JSON.stringify(message),
             {
@@ -80,8 +80,7 @@ export const sendWebPush: PushSender = async (target, message, keys) => {
     } catch (error) {
         // The endpoint itself is never logged: it's as good as an address
         // to send that browser notifications
-        const status =
-            error instanceof webpush.WebPushError ? error.statusCode : null
+        const status = error instanceof WebPushError ? error.statusCode : null
         if (status === 404 || status === 410) {
             console.info("A browser's subscription is gone", {
                 push_service: pushService(endpoint),
@@ -95,9 +94,7 @@ export const sendWebPush: PushSender = async (target, message, keys) => {
                 // What the push service said, or why it wasn't reached:
                 // never the error's own `endpoint`
                 answer:
-                    error instanceof webpush.WebPushError
-                        ? error.body
-                        : String(error),
+                    error instanceof WebPushError ? error.body : String(error),
                 ...saidIn(message)
             })
             return { ok: false, error: "failed" }

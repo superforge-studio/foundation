@@ -13,7 +13,7 @@
         "start": "node --disable-warning=ExperimentalWarning --import ./source/tracing.ts source/node.ts",
         "preview": "DATABASE_URL=$(node --disable-warning=ExperimentalWarning source/database/local/server.ts url) PORT=3001 pnpm start",
         "format": "biome check --write .",
-        "typecheck": "node node_modules/typescript-native/bin/tsc --noEmit",
+        "typecheck": "tsc --noEmit",
         "test": "vitest run",
         "check": "workbench/scripts/check.sh",
         "smoke-test": "node workbench/scripts/smoke-test.mjs",
@@ -31,7 +31,7 @@
     "dependencies": {
         "@base-ui/react": "^1.10.0",
         "@dbos-inc/dbos-sdk": "5.3.0",
-        "@fontsource-variable/geist": "^5.3.0",
+        "@fontsource-variable/geist": "^6.0.2",
         "@hono/node-server": "^2.2.0",
         "@hono/zod-validator": "^0.9.3",
         "@modelcontextprotocol/sdk": "1.32.3",
@@ -57,7 +57,7 @@
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.0",
         "drizzle-orm": "^0.45.4",
-        "hono": "^4.13.28",
+        "hono": "^5.0.8",
         "import-in-the-middle": "^3.7.2",
         "isbot": "5.2.10",
         "lucide-react": "^1.96.0",
@@ -68,7 +68,7 @@
         "shadcn": "^4.24.1",
         "tailwindcss": "^4.1.18",
         "tw-animate-css": "^1.5.0",
-        "web-push": "3.6.7",
+        "web-push": "4.0.0",
         "zod": "^4.6.7"
     },
     "devDependencies": {
@@ -83,8 +83,7 @@
         "embedded-postgres": "18.4.0-beta.17",
         "railway": "^3.26.0",
         "squawk-cli": "2.77.0",
-        "typescript": "^6.0.2",
-        "typescript-native": "npm:typescript@7.1.2",
+        "typescript": "^7.1.2",
         "vite": "^8.4.6",
         "vitest": "^5.1.2"
     }
