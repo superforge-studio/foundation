@@ -29,6 +29,7 @@ import { CopyPrompt } from "../prompt"
 import { CouldNotLoad, textButton } from "../shell"
 import { moment, since } from "../words"
 import { saveAmount } from "./amount"
+import { saveNumber } from "./number"
 import { PartSection } from "./part"
 
 // Settings' Preferences: the live settings, what the app reads while it
@@ -288,14 +289,16 @@ function ValueView({
 // A string schema's choices, when its JSON Schema lists them
 const choices_schema = z.object({ enum: z.array(z.string()).min(1) })
 
-// How a value is edited: as an amount of money, as text on one line or many,
-// as one of a list's choices, or as JSON
+// How a value is edited: as an amount of money, as a number, as text on one
+// line or many, as one of a list's choices, or as JSON
 function editorFor(setting: LiveSettingShown) {
     const choices = choices_schema.safeParse(setting.schema)
     if (setting.unit === "dollars") {
         return { kind: "dollars" as const }
     } else if (choices.success) {
         return { kind: "choice" as const, choices: choices.data.enum }
+    } else if (typeof setting.value === "number") {
+        return { kind: "number" as const }
     } else if (typeof setting.value === "string") {
         const many =
             setting.lines === "many" ||
@@ -335,9 +338,10 @@ function SettingEditor({
         changing.error === null ? null : failureOf(changing.error).message
 
     function save() {
-        if (editor.kind === "dollars") {
+        if (editor.kind === "dollars" || editor.kind === "number") {
+            const read = editor.kind === "dollars" ? saveAmount : saveNumber
             setUnread(
-                saveAmount(text, (value) =>
+                read(text, (value) =>
                     changing.mutate({ key: setting.key, value, note })
                 )
             )
@@ -371,7 +375,7 @@ function SettingEditor({
                 <Label htmlFor={`${ids}-value`}>
                     {editor.kind === "dollars" ? "Dollars" : "Value"}
                 </Label>
-                {editor.kind === "dollars" ? (
+                {editor.kind === "dollars" || editor.kind === "number" ? (
                     <Input
                         id={`${ids}-value`}
                         inputMode="decimal"

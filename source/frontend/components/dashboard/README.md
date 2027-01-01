@@ -261,7 +261,9 @@ under its name, then the part is, with the way back (`Panes`' `slim`).
 
 - **Dollar amounts in Preferences** accept a period for decimals and
   commas between groups of thousands, as in `$1,200.50`. With `5,00`,
-  the editor keeps the text for correction and sends no change.
+  the editor keeps the text for correction and sends no change. Any other
+  number is digits alone, like `90` or `0.5`, and `1,000` is kept for
+  correction too.
 - **A role sees only the parts whose area it may read**, and a group with
   none left isn't drawn. With one part to read, there's no list: it's the
   screen (`PartAlone`). Leaving a part out of the list protects nothing:

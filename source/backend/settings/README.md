@@ -90,9 +90,10 @@ const { agent_id, voice_id } = setting("phone_agent")
 - **A value is JSON**: a string, a number, or an object as deep as the
   setting needs, never null, which stands for the default. The admin edits
   a string as text (`lines: "one"` or `"many"`, for the business's own
-  words in a prompt), a list of choices (`z.enum`) as a menu, and anything
-  else as JSON. The schema mustn't transform what it's given, since what
-  it answers is what's kept and read back through it.
+  words in a prompt), a number in a short box, a list of choices
+  (`z.enum`) as a menu, and anything else as JSON. The schema mustn't
+  transform what it's given, since what it answers is what's kept and read
+  back through it.
 - **`name`** is what Preferences calls it, for whoever runs the business.
   Without one, it shows its key.
 - **`unit: "dollars"`** is for a number that's an amount of money, which
