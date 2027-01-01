@@ -147,7 +147,7 @@ test("the guide has the section every refusal names", () => {
         new URL(`../../${GUIDE.file}`, import.meta.url),
         "utf8"
     )
-    assert.ok(guide.split("\n").includes(`## ${GUIDE.heading}`))
+    assert.ok(guide.split(/\r?\n/).includes(`## ${GUIDE.heading}`))
 })
 
 test("goes without a slot when something else has the ports", async () => {
