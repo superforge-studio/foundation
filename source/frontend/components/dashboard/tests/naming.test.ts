@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import ts from "typescript"
+import * as ts from "typescript/ast"
 import { describe, expect, test } from "vitest"
+import { parse } from "@/frontend/tests/support/parse"
 
 // Every clickable on the dashboards has a name: each button, link, menu's
 // item, tab, switch and checkbox, and anything else with an `onClick`, in
@@ -152,13 +153,7 @@ function isClickable(node: ts.JsxOpeningLikeElement) {
 
 /** Each clickable in a file's source without a name, line by line. */
 function unnamedIn(source: string, file = "screen.tsx"): Unnamed[] {
-    const parsed = ts.createSourceFile(
-        file,
-        source,
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.TSX
-    )
+    const parsed = parse(source, file)
     const lines = source.split("\n")
     const lineOf = (node: ts.Node) =>
         parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line + 1
@@ -195,7 +190,7 @@ function unnamedIn(source: string, file = "screen.tsx"): Unnamed[] {
                 if (property.getText().startsWith("render=")) {
                     continue
                 }
-                ts.forEachChild(property, (child) => visit(child, null))
+                property.forEachChild((child) => visit(child, null))
             }
             if (ts.isJsxElement(node)) {
                 for (const child of node.children) {
@@ -207,9 +202,7 @@ function unnamedIn(source: string, file = "screen.tsx"): Unnamed[] {
         // A `render`'s braces pass it on to the element inside them
         const passing =
             ts.isJsxExpression(node) || ts.isParenthesizedExpression(node)
-        ts.forEachChild(node, (child) =>
-            visit(child, passing ? rendering : null)
-        )
+        node.forEachChild((child) => visit(child, passing ? rendering : null))
     }
     visit(parsed, null)
 

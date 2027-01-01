@@ -87,8 +87,6 @@ static_checks() {
     step "Migrations"
     workbench/scripts/check-migrations.sh
 
-    # TypeScript 7's native compiler. The source inspection tests use
-    # TypeScript 6's JavaScript API, which is a separate package.
     step "Typecheck"
     pnpm typecheck
 }

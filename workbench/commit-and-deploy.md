@@ -58,8 +58,7 @@ the ruleset: CI runs and Railway deploys the same without it.
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
   the CI verifier, the load order check, migrations and types, builds and
   prerenders the app, then runs the production smoke test. `pnpm typecheck`
-  runs TypeScript 7's native compiler. The tests that inspect source still
-  use TypeScript 6's JavaScript API.
+  runs TypeScript 7, which is a native compiler.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
   suite in a single shard (`[1/1]`). To spread a larger suite over
   more runners, list every shard in order, for example `[1/2, 2/2]`.

@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import ts from "typescript"
+import * as ts from "typescript/ast"
 import { describe, expect, test } from "vitest"
+import { parse } from "@/frontend/tests/support/parse"
 import { AREA_TITLES, AREAS } from "@/utilities/permissions"
 
 // Nothing the dashboards show names a file of the code. The people who read
@@ -52,13 +53,7 @@ function isPrompt(node: ts.Node) {
 
 /** Each of a file's words that names a file of the code, line by line. */
 function namedIn(source: string, file = "screen.tsx") {
-    const parsed = ts.createSourceFile(
-        file,
-        source,
-        ts.ScriptTarget.Latest,
-        true,
-        file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    )
+    const parsed = parse(source, file)
     const lines = source.split("\n")
     const named: { line: number; names: string }[] = []
     function visit(node: ts.Node) {
@@ -78,7 +73,8 @@ function namedIn(source: string, file = "screen.tsx") {
         }
         if (
             ts.isJsxText(node) ||
-            ts.isStringLiteralLike(node) ||
+            ts.isStringLiteral(node) ||
+            ts.isNoSubstitutionTemplateLiteral(node) ||
             ts.isTemplateHead(node) ||
             ts.isTemplateMiddleOrTemplateTail(node)
         ) {
@@ -97,7 +93,7 @@ function namedIn(source: string, file = "screen.tsx") {
                 }
             }
         }
-        ts.forEachChild(node, visit)
+        node.forEachChild(visit)
     }
     visit(parsed)
     return named
