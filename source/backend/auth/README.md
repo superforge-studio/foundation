@@ -71,7 +71,9 @@ after it changes nothing.
    or has run out lands there too, as who they are, since that's all they
    wanted of it (`landingAfterFailedLink`, `utilities/schemas/auth.ts`).
    Logged out, they're told, and the code they ask for next lands on the
-   page the link named.
+   page the link named. Any other code typed on `/login` takes one of the
+   team to the admin, and leaves whoever else the app lets in on the page,
+   for the app's own login to draw (`landingAfterLogin`, beside it).
 5. **The row and the session**, in one transaction (`logIn`, `login.ts`):
    the person's row is made to follow the list (`keepListed`, below),
    `logged_in_at` is set, and `startSession` ends the session this browser

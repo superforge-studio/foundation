@@ -300,7 +300,8 @@ an update: the pages and their look, `PRODUCT.md` and `DESIGN.md`.
 - **A new React component** → a folder of `source/frontend/components/`
   by what it's for: `primitives/` for shadcn's (`pnpm dlx shadcn@4 add
   <name>`, which `components.json` sends there), `states/` for what a
-  screen shows while it's empty, loading or lost (`not-found.tsx`),
+  screen shows while it's empty, loading or lost (`not-found.tsx`, and
+  `load-error.tsx` for a page that couldn't load),
   `site/` for the public pages' and `dashboard/` for the admin's screens.
 - **A screen behind login** → a route under
   `source/frontend/routes/admin/`, drawn in the browser (`ssr: false` on

@@ -317,9 +317,10 @@ and what each role may do in each area (`RoleLevels`, `permissions.tsx`),
 each by its title (`utilities/permissions/app-titles.ts`) or its key.
 Add someone, for a role that may write
 the `team` area, the owner's as the template ships, writes the prompt
-that has Claude Code list them, in a pull request (`prompt.tsx`). The same
-role has "Login link" beside each person whose role does no more than its
-own (`settings/login-link.tsx`): a link to text them, which logs them in
+that has Claude Code list them, in a pull request (`prompt.tsx`), which
+can be copied once it has their name and email. The same role has "Login
+link" beside each person whose role does no more than its own
+(`settings/login-link.tsx`): a link to text them, which logs them in
 with one press and lands on the section of the admin it was made for,
 shown once (`backend/auth/README.md`, "A login link for someone"). Beside
 someone taken off, it has "Bring back" (`settings/bring-back.tsx`): the
