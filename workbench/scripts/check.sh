@@ -5,8 +5,8 @@
 #
 #   static     biome, read-only (formatting, lint and imports), tests of
 #              CI's result verifier and of the load order check, the tests'
-#              stand-ins for the app's own files, migration order, squawk
-#              and typecheck
+#              stand-ins for the app's own files, tests of the limit on
+#              someone's own computer, migration order, squawk and typecheck
 #   production the build with its prerender, then the smoke test, migrated,
 #              started and probed the way Railway runs it (smoke-test.mjs)
 #   code       static and production together
@@ -27,9 +27,12 @@
 # download isn't a git repository until its setup's step 3), the upgrade
 # test is skipped. Either says so. A UPGRADE_FROM that's set is used as it
 # is, never replaced.
+#
+# On a Mac or Windows, outside GitHub, it refuses to start (local-limit.ts).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+node --disable-warning=ExperimentalWarning workbench/scripts/local-limit.ts refuse "the full check"
 script="$(pwd)/workbench/scripts/check.sh"
 
 part=${1:-all}
@@ -89,6 +92,9 @@ static_checks() {
     node --test workbench/scripts/stand-ins.test.mjs
     node workbench/scripts/stand-ins.mjs
 
+    step "The limit on someone's own computer"
+    node --disable-warning=ExperimentalWarning --test workbench/scripts/local-limit.test.mjs
+
     step "Migrations"
     workbench/scripts/check-migrations.sh
 
@@ -101,7 +107,7 @@ production() {
     node_modules/.bin/vite build
 
     step "Smoke test: the build, as Railway runs it"
-    node workbench/scripts/smoke-test.mjs
+    node --disable-warning=ExperimentalWarning workbench/scripts/smoke-test.mjs
 }
 
 tests() {

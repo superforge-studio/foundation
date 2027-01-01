@@ -16,8 +16,8 @@ import { databaseUrl, onServer, quoted } from "./support/server"
 // The PR's migrations applied over the base branch's, on a database with
 // rows in it, as a deploy applies them over production's: CI's `tests`
 // jobs set UPGRADE_FROM to the base branch (.github/workflows/ci.yml), and
-// `pnpm database:upgrade-test [ref]` runs it here. A new NOT NULL column or
-// unique index that existing rows break fails the PR, not the deploy.
+// it runs there, not on your own computer. A new NOT NULL column or unique
+// index that existing rows break fails the PR, not the deploy.
 //
 // It also checks that the database ends up with exactly the PR's
 // migrations, as the deploy would record them. Drizzle applies only those

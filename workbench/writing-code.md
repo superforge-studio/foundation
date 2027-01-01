@@ -664,12 +664,10 @@ change ships as a migration:
 3. `pnpm dev` applies it to the checkout's database as it starts, and the
    tests apply every migration from empty. `pnpm database:check`, part of
    `pnpm check`, checks the journal's order and lints every migration with
-   squawk (below). `pnpm database:upgrade-test` applies it over
-   `origin/main`'s migrations, on a database with sample rows in every
-   table, as `pnpm check` does, and CI's `tests` jobs on the PR. A copy
-   that isn't on GitHub yet has no `origin/main`, so both upgrade from
-   its `main` instead, and skip the upgrade test, saying so, before `main`
-   has a commit.
+   squawk (below). On the PR, CI's `tests` jobs apply it over `main`'s
+   migrations, on a database with sample rows in every table: the upgrade
+   test, which GitHub runs and your own computer doesn't
+   (`workbench/commit-and-deploy.md`, "What runs on your own computer").
 4. Commit the schema change and the migration together.
 5. On merge, Railway runs `pnpm database:migrate`
    (`source/database/migrate.ts`) before the new version starts: every
@@ -866,7 +864,7 @@ on it.
   in `.postgres/port`. **A Mac runs at most 32 of them**, across every
   repo that uses this setup: each holds
   one of macOS's System V shared memory segments, and the 33rd fails to
-  start, saying every shared memory slot is taken. Under `pnpm test`,
+  start, saying every shared memory slot is taken. Under a test,
   vitest prints `No test files found` first, and that error under it.
   `pnpm database:stop` in a worktree whose branch has merged gives its
   slot back at once. **A killed server's slot clears itself**: one killed
@@ -898,11 +896,13 @@ on it.
   **The toolbar shows only with a test key Infra takes**: the stand-in
   keeps no comment, so a dev server on it has no toolbar
   (`source/frontend/components/toolbar/`).
-- **`pnpm preview`** runs the production build (`pnpm build` first) as
-  Railway does, `source/node.ts` and all, on the checkout's database, at
-  http://localhost:3001. **`pnpm smoke-test`** does it on a new, empty
-  database instead, migrating it first, and checks every page and the
-  cache headers, as `pnpm check` and CI do (`workbench/scripts/smoke-test.mjs`).
+- **The production build is CI's to run**, never your own computer's
+  (`workbench/commit-and-deploy.md`, "What runs on your own computer"). Its
+  smoke test starts the build as Railway does, `source/node.ts` and all, on
+  a new, empty database, and checks every page and the cache headers
+  (`workbench/scripts/smoke-test.mjs`). Where there is a build, in
+  `output/`, `pnpm preview` runs it the same way on the checkout's database,
+  at http://localhost:3001.
 
 ## The verification loop
 
@@ -917,10 +917,11 @@ pnpm dev                             # http://localhost:3000
 That's the whole loop on the machine you're working on. The rest of the
 full check, `pnpm check` (`workbench/scripts/check.sh`: the whole
 `pnpm test`, the upgrade test, `pnpm build` and `pnpm smoke-test`), runs
-only on CI, on every push to a PR: push, and CI's `check` is the gate
-(`AGENTS.md`, "Before Committing, And Before Shipping"). A local test
-that fails under load, timing out or failing by the hundred, is the
-machine, not the code.
+only on CI, on every push to a PR: push, and CI's `check` is the gate. On a
+Mac or Windows the commands refuse it, and a second test file with the
+first (`workbench/commit-and-deploy.md`, "What runs on your own computer").
+A local test that fails under load, timing out or failing by the hundred,
+is the machine, not the code.
 
 **Tests** are `*.test.ts` files under `source/`, run by vitest in Node with
 `vitest.config.ts` (not `vite.config.ts`, whose plugins build the app). Put
@@ -1345,10 +1346,10 @@ which filters with Railway's log syntax (`@status:error`,
 `@dbos.operation.workflow_id:<id>`), then `get-trace` with a trace's ID, for
 its spans as a tree; `get-tracing-coverage` shows what the app's own spans
 cover; `railway trace list --json` does the same from a shell. A response
-Railway traced carries its trace's ID in `x-railway-trace-id`. **Locally**,
-`OTEL_TRACES_EXPORTER=console pnpm preview` prints each span as it ends; a
-dev server and the tests trace nothing, and the smoke test checks the build
-sends its spans to a collector of its own.
+Railway traced carries its trace's ID in `x-railway-trace-id`. **Where
+there's a build**, in `output/`, `OTEL_TRACES_EXPORTER=console pnpm preview`
+prints each span as it ends; a dev server and the tests trace nothing, and the
+smoke test checks the build sends its spans to a collector of its own.
 
 **What's trying to reach the app and can't is in the logs**, so look there
 first when a webhook "never arrives", a link is said to be broken, or a

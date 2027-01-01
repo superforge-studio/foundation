@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config"
+import { limitTests } from "./workbench/scripts/local-limit.ts"
 
 // How long each test and each hook may take. It's there to end one that's
 // stuck, not to time a slow one: GitHub's disk or processor can stall for
@@ -19,6 +20,8 @@ const ISOLATED = [
 export default defineConfig({
     resolve: { tsconfigPaths: true },
     define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
+    // On the computer someone is working on, one file runs at a time
+    plugins: [limitTests()],
     test: {
         // Both projects use the run's migrated template. Every database
         // test still gets a fresh Postgres copy, even in a shared worker.

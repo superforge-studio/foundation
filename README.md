@@ -54,7 +54,7 @@ workbench/       docs and scripts for working on the repo
 pnpm install
 pnpm dev            # http://localhost:3000, on this checkout's own Postgres
 pnpm database:seed  # sample rows in it, to try things on
-pnpm format && pnpm typecheck   # before a commit or a push; the full check, `pnpm check`, runs only on CI
+pnpm format && pnpm typecheck   # before a commit or a push; GitHub runs the tests and the build
 ```
 
 There's nothing to set up besides `pnpm install` (Node 22 and pnpm 10): no

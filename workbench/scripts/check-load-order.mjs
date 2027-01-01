@@ -1,6 +1,6 @@
 // Checks the built server (output/server, or the folder it's given) for a
 // value read before it's set as its files load. The smoke test runs it
-// first, and it runs alone after `pnpm build`:
+// first, on GitHub, and it runs alone wherever there's a build:
 //
 //   node workbench/scripts/check-load-order.mjs
 //
@@ -83,7 +83,9 @@ const LOAD = `
 export function earlyReads(directory) {
     const root = path.resolve(directory)
     if (!existsSync(path.join(root, "server.js"))) {
-        throw new Error(`No built server in ${directory}: run pnpm build first`)
+        throw new Error(
+            `No built server in ${directory}, which the build makes`
+        )
     }
     // Beside the build, so it finds the same packages
     const copy = realpathSync(

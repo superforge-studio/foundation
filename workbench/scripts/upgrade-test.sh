@@ -5,10 +5,12 @@
 # source/database/tests/upgrade.test.ts. The ref defaults to origin/main,
 # which PRs target, or, as `pnpm check` does in a copy that isn't on GitHub
 # yet, main. With neither, before main has a commit, there's nothing to
-# upgrade from, and it says so.
+# upgrade from, and it says so. On a Mac or Windows, outside GitHub, it
+# refuses to start (local-limit.ts).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+node --disable-warning=ExperimentalWarning workbench/scripts/local-limit.ts refuse "the upgrade test"
 
 # Whether a ref names a commit: never outside a git repository
 has_commit() {

@@ -50,7 +50,7 @@ export function localDatabaseUrl(database = LOCAL_DATABASE) {
             return readFileSync(portFile(), "utf8").trim()
         } catch (error) {
             throw new Error(
-                "This checkout's Postgres has never started: `pnpm dev` or `pnpm test` starts it",
+                "This checkout's Postgres has never started: `pnpm dev` or a test starts it",
                 { cause: error }
             )
         }
