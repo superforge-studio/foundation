@@ -538,6 +538,11 @@ writes its own.
   that are quieter): the one chosen of a few is filled or underlined in
   `primary`, and what adds something is the filled `Button`, `size="sm"`
   in a `ListHeader` or a `Section`.
+- **Nothing covers or cuts off the keyboard's outline.** A row or a button
+  has it around it (`focus-visible:outline-2 focus-visible:outline-ring`),
+  and `styles.css` puts whatever has it over what's beside it, so a list has
+  nothing to do. Inside (`focus-visible:-outline-offset-2`) is for what
+  touches a card's edge or scrolls sideways, like a card's rows.
 
 **`tests/layout.test.ts` holds every screen to this.** Every `.tsx` file
 under this folder or `routes/admin/` but `layout.tsx` itself, the

@@ -74,8 +74,10 @@ function SheetContent({
                         render={
                             <Button
                                 variant="ghost"
+                                // Its middle 30 pixels down, as the header's
+                                // is, at either size
                                 className={cn(
-                                    "absolute top-3",
+                                    "absolute top-4 pointer-coarse:top-2.5",
                                     side === "left"
                                         ? "right-3"
                                         : "right-[calc(0.75rem+env(safe-area-inset-right))]"

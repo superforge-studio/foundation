@@ -200,7 +200,11 @@ export function DashboardFrame({
                 past the frame to blank. `relative` makes the frame what
                 it's placed in, and `overflow-clip` cuts it off there, without
                 the frame becoming something that scrolls */}
-            <div className="relative flex h-dvh min-h-[32rem] flex-col overflow-clip pt-[env(safe-area-inset-top)] md:flex-row">
+            <div
+                // What the keyboard's outline goes by here (styles.css)
+                data-dashboard=""
+                className="relative flex h-dvh min-h-[32rem] flex-col overflow-clip pt-[env(safe-area-inset-top)] md:flex-row"
+            >
                 {/* A computer's sidebar, and a phone's held sideways,
                     wider by the notch's inset there, so its color runs
                     under the notch and what's in it stays out */}
@@ -334,7 +338,12 @@ function SectionLinks({
                     data-track={navTrack(section.to)}
                     key={section.to}
                     to={section.to}
-                    activeOptions={{ exact: section.exact ?? false }}
+                    // Its page is its page whatever it's showing, like a
+                    // form its address opens
+                    activeOptions={{
+                        exact: section.exact ?? false,
+                        includeSearch: false
+                    }}
                     onClick={onFollow}
                     className={cn(
                         "flex items-center gap-2.5 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:font-medium aria-[current=page]:text-foreground",
@@ -702,10 +711,13 @@ export function SinglePane({ children }: { children: ReactNode }) {
     return <Screen>{children}</Screen>
 }
 
-/** What a list says while it loads: rows to come, not a spinner. */
+/**
+ * What a list says while it loads: rows to come, not a spinner, each as
+ * wide as the ones that take its place.
+ */
 export function ListLoading() {
     return (
-        <div aria-hidden className="flex flex-col gap-2 p-4">
+        <div aria-hidden className="flex flex-col gap-2 p-2">
             {[0, 1, 2, 3].map((row) => (
                 <div
                     key={row}

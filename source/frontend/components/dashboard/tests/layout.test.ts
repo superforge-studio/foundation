@@ -149,6 +149,19 @@ describe("the heads line up", () => {
         expect(rem(actions, "sm:min-h-") - 2 * reach).toBe(2)
     })
 
+    // A screen says `actions={link !== null && ...}`. An empty row for it
+    // kept its gap, and moved a phone's Search in from the edge
+    test("nothing beside a title takes no room", () => {
+        for (const Header of [ScreenHeader, ListHeader]) {
+            const html = (actions?: false | null) =>
+                renderToStaticMarkup(
+                    createElement(Header, { title: "Reviews", actions })
+                )
+            expect(html(false)).toBe(html())
+            expect(html(null)).toBe(html())
+        }
+    })
+
     test("a list's head with only its title is as tall as the sidebar's", () => {
         const shell = readFileSync(join(DASHBOARD, "shell.tsx"), "utf8")
         const sidebar = rem(
