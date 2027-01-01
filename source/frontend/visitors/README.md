@@ -344,6 +344,20 @@ server says the visitor is. What has to count even when a page can't send
 it, like a sign-up or a payment, the server records itself (`recordEvents`
 in `backend/visits/record.ts`), in the feature where it happens.
 
+**One a component says as it's drawn, from an effect, says `drawn`**, like
+a form's `form-loaded`:
+
+```ts
+track("form-loaded", { form }, { drawn: true })
+```
+
+On a page reached by a link, the router draws the page, whose effects run,
+and only then says it's resolved, which is when its view is recorded. Until
+then the recorder is still on the page before, so an event from an effect
+would be that page's. With `drawn`, it waits for the new page's view and is
+recorded after it, with that page's path. One said as a page is
+taken away, like `form-left`, leaves it out: it's the page before's.
+
 ## In this folder
 
 - `index.ts`: what the app calls: `startVisitors`, `track`, and the

@@ -15,10 +15,13 @@ import type { Recorder, Send, SendConsent } from "./record"
 // them (backend/visits/). Only ever runs in a browser, from index.ts's
 // `startVisitors`, which an effect calls, so never in the prerender.
 
-/** The router, as far as the script needs it: when it's resolved a page. */
+/**
+ * The router, as far as the script needs it: when it's about to draw a
+ * page, and when it's resolved one.
+ */
 export type VisitorsRouter = {
     subscribe(
-        type: "onResolved",
+        type: "onBeforeRouteMount" | "onResolved",
         listener: (event: {
             toLocation: { pathname: string; href: string }
         }) => void
@@ -145,6 +148,12 @@ export function listen(visitors: Recorder, router: VisitorsRouter) {
         }
     }
 
+    // A page's effects run as it's drawn, before the router says it's
+    // resolved, so the recorder is told whose they are first
+    const stopDrawing = router.subscribe("onBeforeRouteMount", (event) => {
+        guarded(() => visitors.drawing(event.toLocation.pathname))
+    })
+
     // Once the router has drawn the page, so its title is the new one's.
     // Opened from somewhere, like a notification (`?from=push`), it's a
     // view of its own, even of the page already showing.
@@ -237,6 +246,7 @@ export function listen(visitors: Recorder, router: VisitorsRouter) {
     })
 
     return () => {
+        stopDrawing()
         unsubscribe()
         for (const unwire of wired) {
             unwire()

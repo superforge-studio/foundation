@@ -166,6 +166,62 @@ test("every event goes, with only what happened: who the visitor is, the server 
     expect(calls[0]?.batch.sent_at).toBe(START)
 })
 
+test("what's said as a page is drawn is that page's, after its view", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.drawing("/funnel/spring")
+    visitors.track("form-left", { form: "book" })
+    visitors.track("form-loaded", { form: "spring" }, { drawn: true })
+    visitors.navigated("/funnel/spring", "Spring")
+    // Drawn later on a page already resolved, it waits for nothing
+    visitors.track("form-loaded", { form: "later" }, { drawn: true })
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+
+    expect(
+        sent().map(({ name, path, properties }) => [
+            name,
+            path,
+            properties.form
+        ])
+    ).toEqual([
+        ["view", "/pricing", undefined],
+        ["form-left", "/pricing", "book"],
+        ["leave", "/pricing", undefined],
+        ["view", "/funnel/spring", undefined],
+        ["form-loaded", "/funnel/spring", "spring"],
+        ["form-loaded", "/funnel/spring", "later"]
+    ])
+})
+
+test("the page drawn again, as its query changes, keeps what was said", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.drawing("/pricing")
+    visitors.track("form-loaded", { form: "book" }, { drawn: true })
+    visitors.navigated("/pricing", "Pricing")
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(sent().map(({ name, path }) => [name, path])).toEqual([
+        ["view", "/pricing"],
+        ["form-loaded", "/pricing"]
+    ])
+})
+
+test("a page drawn on the way to another was never viewed, nor what was said on it", async () => {
+    const { visitors, sent } = setup()
+    visitors.begin(LANDING)
+    visitors.drawing("/passed")
+    visitors.track("form-loaded", { form: "passed" }, { drawn: true })
+    visitors.drawing("/about")
+    visitors.track("form-loaded", { form: "about" }, { drawn: true })
+    visitors.navigated("/about", "About")
+    await vi.advanceTimersByTimeAsync(SEND_EVERY)
+    expect(
+        sent()
+            .filter(({ name }) => name === "form-loaded")
+            .map(({ path, properties }) => [path, properties.form])
+    ).toEqual([["/about", "about"]])
+})
+
 test("nothing is kept on the device, whatever happens on the page", async () => {
     // Every way a page keeps something, each noting what touches it
     const touched: string[] = []
