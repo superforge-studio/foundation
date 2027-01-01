@@ -223,6 +223,25 @@
 }
 
 /*
+ * Where the keyboard is, in the admin (`data-dashboard`, components/
+ * dashboard/shell.tsx). Its outline is drawn around a row, in the gap to the
+ * next one, and a list paints its rows in order, so the shade of the one
+ * below, with the pointer on it or chosen, would go over it. So while
+ * something has the outline, it and the row it's in are over what's beside
+ * them, in every list there is, and it's scrolled to with room for its
+ * outline. In `base`, so a class of its own still says otherwise.
+ */
+@layer base {
+    :root:has([data-dashboard])
+        :is(:focus-visible, :has(> :focus-visible), li:has(:focus-visible)) {
+        z-index: 1;
+    }
+    :root:has([data-dashboard]) :focus-visible {
+        scroll-margin: 0.25rem;
+    }
+}
+
+/*
  * Safe areas: with `viewport-fit=cover` (routes/__root.tsx) the page reaches
  * the screen's edges, under an iPhone's home indicator and, held sideways,
  * its notch, and `env(safe-area-inset-*)` says how much of each edge they

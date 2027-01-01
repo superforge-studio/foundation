@@ -105,7 +105,6 @@ export function Team() {
                     !adding && (
                         <Button
                             data-track="settings-team-add"
-                            size="sm"
                             onClick={() => setAdding(true)}
                         >
                             <Plus aria-hidden />
@@ -409,7 +408,9 @@ function AddSomeone({
                     />
                 </div>
                 <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-2 font-medium text-sm">Role</legend>
+                    <legend className="mb-2 font-medium text-sm leading-none">
+                        Role
+                    </legend>
                     <div className="flex gap-1.5">
                         {CHOICES.map((value) => (
                             <label key={value} className="flex-1">

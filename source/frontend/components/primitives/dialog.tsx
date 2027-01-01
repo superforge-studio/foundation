@@ -65,7 +65,9 @@ function DialogContent({
                         render={
                             <Button
                                 variant="ghost"
-                                className="absolute top-2 right-2"
+                                // Its middle 24 pixels down, as the title's
+                                // is, at either size
+                                className="absolute top-2.5 right-2.5 pointer-coarse:top-1 pointer-coarse:right-1"
                                 size="icon-sm"
                             />
                         }

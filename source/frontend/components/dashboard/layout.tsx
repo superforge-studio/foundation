@@ -13,6 +13,10 @@ import { PaletteButton } from "./palette/palette"
 /** The gap between a screen's parts: its header, then each section. */
 const PARTS_GAP = "gap-10"
 
+// The way back to a list, a link first in the column (`BackToList`,
+// shell.tsx), goes with the title under it: half the parts' gap from it
+const BACK_GAP = "[&>a:first-child]:-mb-5"
+
 // A screen's widths: `page` for one column of reading, a form or settings,
 // and `wide` for a report, whose tiles, tables and charts want the room
 const WIDTHS = {
@@ -61,6 +65,7 @@ export function ScreenColumn({
             className={cn(
                 "@container mx-auto flex w-full min-w-0 flex-col px-4 py-6 sm:px-8 sm:py-8",
                 PARTS_GAP,
+                BACK_GAP,
                 WIDTHS[width]
             )}
         >
@@ -116,7 +121,7 @@ export function ScreenHeader({
                 {/* Beside the title, 40 pixels tall, as its tallest is,
                     over the title's own 32, so they share a center line
                     whatever it holds. On a phone they're under it */}
-                {actions !== undefined && (
+                {Boolean(actions) && (
                     <div className="flex flex-wrap items-center gap-2 sm:-my-1 sm:min-h-10">
                         {actions}
                     </div>
@@ -160,7 +165,14 @@ export function ListHeader({
                     <h1 className="min-w-0 flex-1 basis-24 text-balance font-heading font-semibold text-2xl tracking-tight split:text-base">
                         {title}
                     </h1>
-                    {actions}
+                    {/* As tall as a finger needs over the title's own
+                        height, as Search is, so the title stays where it
+                        is on every list */}
+                    {Boolean(actions) && (
+                        <div className="flex shrink-0 items-center gap-2 pointer-coarse:-my-1">
+                            {actions}
+                        </div>
+                    )}
                     {/* A phone's way to the palette, as beside a screen's
                         title */}
                     <PaletteButton className="-mr-2 ml-auto pointer-coarse:-my-1" />
@@ -204,7 +216,15 @@ export function Section({
             className={cn("flex min-w-0 flex-col gap-4", className)}
         >
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+                {/* A line under the heading wants the width, so what acts on
+                    the part goes under both where there's no room; beside
+                    a heading alone it stays for as long as it fits */}
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-1 flex-col gap-1",
+                        note === undefined ? "basis-auto" : "basis-80"
+                    )}
+                >
                     <h2 id={heading} className={sectionHeading}>
                         {title}
                     </h2>
@@ -214,7 +234,14 @@ export function Section({
                         </p>
                     )}
                 </div>
-                {actions}
+                {/* A row sits on its first item's line of text. That's a
+                    button's icon where it has one, which would leave its
+                    words above the heading's, so an empty word goes first */}
+                {Boolean(actions) && (
+                    <div className="flex min-w-0 items-center before:w-0 before:text-sm before:content-['\200b']">
+                        {actions}
+                    </div>
+                )}
             </div>
             {children}
         </section>

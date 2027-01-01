@@ -13,7 +13,7 @@ export function RoleMark({ role }: { role: TeamRole | null }) {
     return (
         <span
             className={cn(
-                "inline-flex h-[1.375rem] w-fit shrink-0 items-center rounded-md border px-2 font-medium text-xs",
+                "inline-flex h-[1.375rem] w-fit shrink-0 items-center rounded-full border px-2 font-medium text-xs",
                 role === null
                     ? "border-muted-foreground/50 border-dashed text-muted-foreground"
                     : role === "owner"

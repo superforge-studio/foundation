@@ -246,8 +246,10 @@ function SettingRow({
     )
 }
 
-// A value as it reads: an amount of money as one, a string as text,
-// anything else as JSON, an object laid out as deep as it goes
+// A value as it reads, in a box as wide as it is when it's one line: an
+// amount of money as one, a string as it is, a number or a yes or no as
+// JSON has it. Words on many lines have the row's width, and so does an
+// object, as JSON laid out as deep as it goes
 function ValueView({
     value,
     setting
@@ -255,16 +257,23 @@ function ValueView({
     value: unknown
     setting: Pick<LiveSettingShown, "lines" | "unit">
 }) {
-    if (typeof value === "number" && setting.unit === "dollars") {
-        return <p className="font-medium tabular-nums">{dollars(value)}</p>
-    } else if (typeof value === "string") {
-        return setting.lines === "many" || value.includes("\n") ? (
+    if (
+        typeof value === "string" &&
+        (setting.lines === "many" || value.includes("\n"))
+    ) {
+        return (
             <p className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm">
                 {value}
             </p>
-        ) : (
+        )
+    } else if (typeof value !== "object" || value === null) {
+        return (
             <code className="w-fit break-all rounded-md bg-muted px-2 py-1 font-mono text-sm">
-                {value}
+                {typeof value === "number" && setting.unit === "dollars"
+                    ? dollars(value)
+                    : typeof value === "string"
+                      ? value
+                      : JSON.stringify(value)}
             </code>
         )
     } else {
@@ -444,15 +453,15 @@ function SettingEditor({
                 >
                     {changing.isPending ? "Saving…" : "Save"}
                 </Button>
-                <Button
+                <button
                     data-track="settings-live-cancel"
-                    variant="outline"
-                    size="sm"
+                    type="button"
+                    className={textButton}
                     disabled={changing.isPending}
                     onClick={onClose}
                 >
                     Cancel
-                </Button>
+                </button>
                 {!setting.is_default && (
                     <button
                         data-track="settings-live-restore-default"

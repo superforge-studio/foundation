@@ -157,7 +157,10 @@ export function PhoneTabs({
                     data-track={navTrack(section.to)}
                     key={section.to}
                     to={section.to}
-                    activeOptions={{ exact: section.exact ?? false }}
+                    activeOptions={{
+                        exact: section.exact ?? false,
+                        includeSearch: false
+                    }}
                     className={TAB}
                 >
                     <TabFace
@@ -175,7 +178,9 @@ export function PhoneTabs({
                     side="bottom"
                     className="max-h-[85dvh] gap-0 rounded-t-xl pb-[env(safe-area-inset-bottom)]"
                 >
-                    <SheetHeader className="border-b pr-14">
+                    {/* As tall as one with a title's in it, since the mark is
+                        shorter, so the X is level with the mark */}
+                    <SheetHeader className="border-b py-5 pr-14">
                         <SheetTitle className="sr-only">More</SheetTitle>
                         <BusinessMark />
                     </SheetHeader>
