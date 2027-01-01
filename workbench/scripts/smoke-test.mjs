@@ -48,11 +48,15 @@ import { join, relative } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import pg from "pg"
 import { earlyReads } from "./check-load-order.mjs"
+import { refuseHere } from "./local-limit.ts"
 import { openLiveStream } from "./smoke-test-live.mjs"
 
 const NODE = [process.execPath, "--disable-warning=ExperimentalWarning"]
 const BUILD = "output/client"
 const SERVER_BUILD = "output/server"
+
+// Before it starts anything, on a computer someone is working on
+await refuseHere("the smoke test")
 
 // This checkout's Postgres, started if it isn't running, and a database of
 // this run's own on it

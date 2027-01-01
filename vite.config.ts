@@ -3,6 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { holdLocalDatabase } from "./source/database/local/hold.ts"
+import { refuseBuild } from "./workbench/scripts/local-limit.ts"
 
 // Which build this is (source/utilities/build.ts), made once for the whole
 // build: Start builds the browser's code and the server's apart, reading
@@ -28,6 +29,8 @@ export default defineConfig({
     // `pnpm preview` runs source/node.ts.
     preview: { host: "127.0.0.1" },
     plugins: [
+        // Only on a Mac or Windows, never where Railway or GitHub builds
+        refuseBuild(),
         tailwindcss(),
         tanstackStart({
             srcDirectory: "source",

@@ -152,7 +152,7 @@ scripts in `package.json` and some commands of its own:
 | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `pnpm dev`                                   | `server.ts migrate`, the branch's migrations on the `app` database, then Vite's dev server |
 | `pnpm preview`                               | The build, with `DATABASE_URL` from `server.ts url`                                        |
-| `pnpm test`                                  | Starts it in vitest's global setup, and makes the tests' databases beside `app`            |
+| `pnpm exec vitest run <file>`                | Starts it in vitest's global setup, and makes the test's databases beside `app`            |
 | `pnpm database:seed`                         | `server.ts migrate`, then the seed                                                         |
 | `pnpm database:sql "<query>"`                | `server.ts sql`: one query on `app`, in a session that's read-only by default              |
 | `pnpm database:reset`                        | `server.ts reset`: stops it, deletes its data, and migrates a new one on the same port     |
@@ -274,9 +274,9 @@ most (`LONGEST_PRESIGN_SECONDS`). A dev server's folder answers
   a migration that existing rows break ("Migrations" has how).
   `fill.test.ts` holds it to the checks a copy's tables may have.
 - **`upgrade.test.ts`** runs only when `UPGRADE_FROM` names a ref, as
-  `pnpm database:upgrade-test [ref]`, `pnpm check` and CI's `tests` jobs
-  set it (`origin/main` by default, or `main` in a copy that isn't on
-  GitHub yet, and none before `main` has a commit): the
+  CI's `tests` jobs, `check.sh` and `upgrade-test.sh` set it
+  (`origin/main` by default, or `main` in a copy that isn't on GitHub yet,
+  and none before `main` has a commit): the
   ref's migrations, from git, then `fill`, then this branch's over the
   rows, and the database must end up with exactly the journal's
   migrations recorded. It skips a ref whose first migration isn't this

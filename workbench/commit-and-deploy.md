@@ -33,21 +33,73 @@ the file, as whoever `gh` is logged in as. Change the file, never the
 ruleset in GitHub's settings, then run it again. Nothing else depends on
 the ruleset: CI runs and Railway deploys the same without it.
 
-## The two gates
+## What runs on your own computer
 
-- **Local commit or push:** `pnpm format && pnpm typecheck`, plus
-  `pnpm database:check` when the change has a migration. That's all that
-  runs on the machine you're working on (`AGENTS.md`, "Before Committing,
-  And Before Shipping"): never `pnpm check`, `check.sh`, `pnpm build`,
-  `pnpm smoke-test`, `pnpm database:upgrade-test` or the whole `pnpm test`,
-  only the one test file you're writing, alone.
-- **The PR:** CI's `check`. It runs `pnpm check`, exactly, its parts side
-  by side as its jobs: biome in read-only mode, the migration check, the
-  typecheck, the tests against a Postgres of the runner's own with the
-  upgrade test, the production build with its prerender, and the smoke
-  test (`workbench/scripts/check.sh`). Push, and when it fails, read the
-  failing job's log (`gh run view <id> --log-failed`), fix that, and push
-  again.
+**Before you deploy, run formatting, linting and the type check, and never
+the build:**
+
+```bash
+pnpm format           # formatting and linting, both biome's
+pnpm typecheck        # the type check
+pnpm database:check   # only when the change has a migration
+```
+
+Then push. GitHub runs everything else, the build included, and nothing
+deploys until it has passed ("What GitHub runs", below).
+
+Agents often work side by side on one computer, and a few test runs or
+builds at once are enough to make it unusable. So on a Mac or Windows, the
+commands themselves keep to this (`workbench/scripts/local-limit.ts`):
+
+- **One test file at a time**: the one you're writing, by its path, with
+  `pnpm exec vitest run <file>`. A run that matches more than one file
+  doesn't start, whether it names none, a folder, several, or a part of a
+  name that several share.
+- **The full check, the build, the smoke test and the upgrade test never
+  start**: `pnpm check`, `check.sh`, `pnpm build`, `pnpm smoke-test` and
+  `pnpm database:upgrade-test`.
+- **Two tests or type checks at once, on the whole computer**, counting
+  every checkout of every app that has this limit. A third waits up to 45
+  seconds for one to finish, then stops.
+- **No test starts on an overloaded computer**: one whose load over the
+  last minute is more than twice its cores. A type check still does, since
+  a push needs it. Windows doesn't report its load, so there only the rest
+  applies.
+
+**When a command refuses, that's the answer, not a problem to solve.**
+Don't look for another way to run it, and don't keep trying: push, and let
+GitHub check it. It fails the command, so a refusal never passes for a
+test that passed. If it was the type check, every place was taken: run it
+once more when you're ready to push, and if it still can't start, push
+without it, since GitHub runs it too.
+
+**Nothing is limited on GitHub, on Railway or on Linux**, which can't be
+told from a server: there, keeping to this is up to you. Nor is anything
+when the limit can't tell what's running, as in a sandbox that allows no
+ports.
+
+### Turning the limit off, if it's your computer
+
+This is for the person whose computer it is, and it's only theirs to
+choose: an agent never does it, and never suggests it to get a command
+through. On a computer with room to spare, make an empty file in your home
+folder, and nothing is limited in any app on it until you delete the file:
+
+```bash
+touch ~/.superforge-local-limit-off
+```
+
+On Windows, in PowerShell: `New-Item ~/.superforge-local-limit-off`.
+
+## What GitHub runs
+
+CI's `check`, on every PR. It runs `pnpm check`, exactly, its parts side
+by side as its jobs: biome in read-only mode, the migration check, the
+typecheck, the tests against a Postgres of the runner's own with the
+upgrade test, the production build with its prerender, and the smoke
+test (`workbench/scripts/check.sh`). Push, and when it fails, read the
+failing job's log (`gh run view <id> --log-failed`), fix that, and push
+again.
 
 ## CI and deploys
 
@@ -57,7 +109,8 @@ the ruleset: CI runs and Railway deploys the same without it.
 - **Every PR runs all of `pnpm check`**. The required `check` job runs
   `workbench/scripts/check.sh code` while the tests run. It checks Biome,
   the CI verifier, the load order check, the tests' stand-ins
-  (`stand-ins.mjs`), migrations and types, builds and
+  (`stand-ins.mjs`), the limit on your own computer (`local-limit.ts`),
+  migrations and types, builds and
   prerenders the app, then runs the production smoke test. `pnpm typecheck`
   runs TypeScript 7, which is a native compiler.
   The matrix in `.github/workflows/tests.yml` runs the entire Vitest
