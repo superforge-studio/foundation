@@ -128,7 +128,7 @@ export function mcpWith(api: Api) {
                         error: {
                             reason: "logged-out" as const,
                             message:
-                                "Connect to this app first: someone on its team logs in through the app's own login, with one click to allow it."
+                                "Connect to this app first: someone on its team logs in through the app's own login, and you're connected once they allow it."
                         }
                     },
                     401,
