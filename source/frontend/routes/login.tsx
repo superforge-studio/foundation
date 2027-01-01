@@ -13,12 +13,14 @@ import {
     logOut,
     sessionQuery,
     useSession,
+    type Verified,
     verifyLogin
 } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
 import {
     LOGIN_LANDING,
     landingAfterFailedLink,
+    landingAfterLogin,
     ownPath
 } from "@/utilities/schemas/auth"
 
@@ -95,8 +97,11 @@ function LoginPage() {
                     // One of the team lands on the link's page, or the admin;
                     // whoever else the app lets in, on the link's page if it
                     // names one, or here, as the app's own login draws them
-                    const landing =
-                        to ?? ("user" in verified ? LOGIN_LANDING : null)
+                    const landing = landingAfterLogin({
+                        team: "user" in verified,
+                        to,
+                        home: LOGIN_LANDING
+                    })
                     if (landing === null) {
                         setWaiting(null)
                     } else {
@@ -135,11 +140,17 @@ function LoginPage() {
         }
     }
 
-    // The code logged someone in: on to the page of the link that failed
-    // before it, if it named one, or here, drawn as logged in
-    function codeLoggedIn() {
-        if (failed_to !== null) {
-            void navigate({ href: failed_to, replace: true })
+    // The code logged someone in: straight to the page of a failed link if it
+    // named one, or the admin for someone on the team, keeping this page for
+    // anyone with nowhere else to go
+    function codeLoggedIn(verified: Verified) {
+        const landing = landingAfterLogin({
+            team: "user" in verified,
+            to: failed_to,
+            home: LOGIN_LANDING
+        })
+        if (landing !== null) {
+            void navigate({ href: landing, replace: true })
         }
     }
 

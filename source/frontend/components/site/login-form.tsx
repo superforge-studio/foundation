@@ -8,6 +8,7 @@ import { Label } from "@/frontend/components/primitives/label"
 import {
     type SentLogin,
     startLogin,
+    type Verified,
     verifyLogin
 } from "@/frontend/queries/auth"
 import { failureOf } from "@/frontend/queries/failures"
@@ -31,7 +32,7 @@ export function LoginForm({
     className
 }: {
     to?: string
-    onLoggedIn?: () => void
+    onLoggedIn?: (verified: Verified) => void
     className?: string
 }) {
     const [sent, setSent] = useState<SentLogin | null>(null)
@@ -130,7 +131,7 @@ function CodeStep({
     className?: string
     onSentAgain: (sent: SentLogin) => void
     onRestart: () => void
-    onLoggedIn?: () => void
+    onLoggedIn?: (verified: Verified) => void
 }) {
     const ids = useId()
     const [code, setCode] = useState("")
@@ -154,7 +155,7 @@ function CodeStep({
         if (checked.success) {
             verify.mutate(
                 { email: sent.email, code: checked.data },
-                { onSuccess: () => onLoggedIn?.() }
+                { onSuccess: (verified) => onLoggedIn?.(verified) }
             )
         }
     }

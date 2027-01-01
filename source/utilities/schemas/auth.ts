@@ -47,6 +47,24 @@ export type LoginProof = z.infer<typeof login_verify>
 export const LOGIN_LANDING = "/admin"
 
 /**
+ * Where a login lands once it has succeeded: the page it was asked for
+ * (`to`, read with `ownPath`), or `home` for someone on the team (`team`),
+ * or null when there's nowhere to send them, which keeps them on the login
+ * page.
+ */
+export function landingAfterLogin<Home extends string | null>({
+    team,
+    to,
+    home
+}: {
+    team: boolean
+    to: string | null
+    home: Home
+}): string | Home | null {
+    return to ?? (team ? home : null)
+}
+
+/**
  * Where a login link that failed takes someone this browser is logged in as
  * already: the page the link names (`to`, read with `ownPath`), or `home`,
  * when all that's wrong is that it was used, or ran out (`no-link`), which
