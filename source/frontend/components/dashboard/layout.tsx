@@ -71,7 +71,9 @@ export function ScreenColumn({
 
 /**
  * A screen's title, the one `h1` it has, with a line on what it is and,
- * beside them, what acts on the whole screen, like a range or a button.
+ * at its right, level with the title however long that line runs, what
+ * acts on the whole screen or says how it stands, like a range, a button
+ * or a status. Where there's no room beside the title, they go under it.
  * Under them, `children`: what moves between views of it, like tabs. On a
  * phone, Search beside the title opens the palette (./palette/). The
  * detail beside a list passes `level={2}`: the list's `ListHeader` has the
@@ -93,7 +95,7 @@ export function ScreenHeader({
     const Title = level === 1 ? "h1" : "h2"
     return (
         <header className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                 <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
@@ -111,8 +113,11 @@ export function ScreenHeader({
                         <PaletteButton className="-mr-2 pointer-coarse:-my-1" />
                     )}
                 </div>
+                {/* Beside the title, 40 pixels tall, as its tallest is,
+                    over the title's own 32, so they share a center line
+                    whatever it holds. On a phone they're under it */}
                 {actions !== undefined && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:-my-1 sm:min-h-10">
                         {actions}
                     </div>
                 )}

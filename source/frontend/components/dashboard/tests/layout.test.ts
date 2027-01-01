@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, test } from "vitest"
+import { ScreenHeader } from "../layout"
 
 // The admin's layout, kept: every file of the admin, each .tsx under
 // components/dashboard/ and routes/admin/ but ../layout.tsx itself, the
@@ -113,6 +116,37 @@ test("the guard reads the admin's files, the template's own screens among them",
 describe("every file of the admin keeps to the pieces", () => {
     test.each(ADMIN_FILES)("%s", (file) => {
         expect(brokenIn(readFileSync(join(SOURCE, file), "utf8"))).toEqual([])
+    })
+})
+
+// What the pieces themselves keep, which no screen can put right: a title
+// and what's beside it share a line, and two heads side by side end on one
+describe("the heads line up", () => {
+    // The classes of the one element around `words`, or of the tag given
+    const classesAround = (html: string, words: string) =>
+        new RegExp(`class="([^"]*)">${words}`).exec(html)?.[1]?.split(" ") ?? []
+    // Tailwind's steps, in rem: `min-h-10` is 2.5
+    const rem = (classes: string[], name: string) =>
+        Number(
+            classes.find((each) => each.startsWith(name))?.slice(name.length)
+        ) / 4
+
+    test("what's beside a screen's title is level with it, however long the line under the title", () => {
+        const html = renderToStaticMarkup(
+            createElement(ScreenHeader, {
+                title: "Traffic",
+                description: "Who came to your website, and how.",
+                actions: "7 days"
+            })
+        )
+        const actions = classesAround(html, "7 days")
+        // At the top of the row, never down by the end of the description
+        expect(html).toContain("items-start justify-between")
+        expect(actions).toContain("items-center")
+        // Centered on the title's first line, 2rem tall (`text-2xl`): taller
+        // than it by as much as it reaches over it, above and below
+        const reach = rem(actions, "sm:-my-")
+        expect(rem(actions, "sm:min-h-") - 2 * reach).toBe(2)
     })
 })
 
