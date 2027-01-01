@@ -27,14 +27,15 @@ export function AreaLevels({ permissions }: { permissions: Permissions }) {
     return (
         <dl className={cn(card, "flex flex-col divide-y text-sm")}>
             {AREA_NAMES.map((area) => (
-                <div
-                    key={area}
-                    className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3"
-                >
-                    <dt className="min-w-0">
+                <div key={area} className="flex items-baseline gap-6 px-4 py-3">
+                    {/* It wraps before what they may do in it moves under
+                        it, so every one of those is on the right */}
+                    <dt className="min-w-0 flex-1">
                         <AreaName area={area} />
                     </dt>
-                    <dd className={levelLook(permissions[area])}>
+                    <dd
+                        className={cn("shrink-0", levelLook(permissions[area]))}
+                    >
                         {LEVEL_WORDS[permissions[area]]}
                     </dd>
                 </div>
@@ -115,7 +116,7 @@ function RoleTable({ roles }: { roles: readonly RoleGiven[] }) {
                                 <td
                                     key={role}
                                     className={cn(
-                                        "px-4 py-3 align-top",
+                                        "min-w-30 px-4 py-3 align-top",
                                         levelLook(permissions[area])
                                     )}
                                 >

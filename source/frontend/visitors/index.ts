@@ -45,9 +45,18 @@ export function startVisitors(router: VisitorsRouter): () => void {
  * most 32 flat properties. What must count even when the page can't send
  * it, like a payment, the server records itself (`recordEvents` in
  * backend/visits/record.ts).
+ *
+ * One said by a component as it's drawn, from an effect rather than from
+ * something the visitor did, says so (`drawn`): on a page reached by a
+ * link, its effects run before its view is recorded, and without it the
+ * event is the page before's.
  */
-export function track(name: string, properties: EventProperties = {}) {
-    visitors()?.track(name, properties)
+export function track(
+    name: string,
+    properties: EventProperties = {},
+    options: { drawn?: boolean } = {}
+) {
+    visitors()?.track(name, properties, options)
 }
 
 /**

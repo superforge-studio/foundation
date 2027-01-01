@@ -194,6 +194,11 @@ export function recorder({
     let answer_changes = 0
     let answers_on_the_way = 0
     const listeners = new Set<() => void>()
+    // The page the router is drawing, from just before it's drawn until
+    // it's resolved, when its view is recorded, and null the rest of the
+    // time; and what was said as it was drawn, each held until that view
+    let drawing: string | null = null
+    let held: { path: string; name: string; properties: EventProperties }[] = []
 
     // An event about the page now, with the ID it keeps however often it's
     // sent, so the server keeps it once
@@ -523,12 +528,49 @@ export function recorder({
             from = null
         }: { viewport?: Size | null; from?: string | null } = {}
     ) {
+        drawing = null
         if (page !== null && page.path === pagePath(path) && from === null) {
+            recordHeld()
             return
         }
         endBurst()
         leave()
         view(path, viewProperties(title, { viewport, from }), false)
+        recordHeld()
+    }
+
+    // The app's own event, checked, about the page now
+    function addOwn(name: string, properties: EventProperties) {
+        if (!event_name.safeParse(name).success) {
+            console.warn(
+                "Visitors: an event's name is lowercase words joined by hyphens, at most 64 characters",
+                { name }
+            )
+        } else if (SCRIPT_EVENTS.some((own) => own === name)) {
+            console.warn("Visitors: the script sends this event itself", {
+                name
+            })
+        } else if (!event_properties.safeParse(properties).success) {
+            console.warn(
+                "Visitors: an event's properties are at most 32, each a string of at most 1,000 characters, a number, a boolean or null",
+                { name }
+            )
+        } else {
+            add(name, properties)
+        }
+    }
+
+    // What was said as the page now was drawn, recorded after its view. A
+    // page drawn on the way to this one was never viewed, so what was said
+    // as it was drawn goes with it.
+    function recordHeld() {
+        const said = held
+        held = []
+        for (const { path, name, properties } of said) {
+            if (path === page?.path) {
+                addOwn(name, properties)
+            }
+        }
     }
 
     return {
@@ -562,6 +604,15 @@ export function recorder({
          * from somewhere (`from`), like a notification.
          */
         navigated,
+
+        /**
+         * The router is about to draw the page at this path, and will say
+         * it's resolved (`navigated`) once it's drawn: what's said as it's
+         * drawn (`track`'s `drawn`) is the new page's, not the last one's.
+         */
+        drawing(path: string) {
+            drawing = pagePath(path)
+        },
 
         /**
          * The visitor typed, pressed, touched or turned the wheel: the page
@@ -782,24 +833,19 @@ export function recorder({
             add("error", errorProperties(error))
         },
 
-        /** The app's own event (index.ts's `track`). */
-        track(name: string, properties: EventProperties) {
-            if (!event_name.safeParse(name).success) {
-                console.warn(
-                    "Visitors: an event's name is lowercase words joined by hyphens, at most 64 characters",
-                    { name }
-                )
-            } else if (SCRIPT_EVENTS.some((own) => own === name)) {
-                console.warn("Visitors: the script sends this event itself", {
-                    name
-                })
-            } else if (!event_properties.safeParse(properties).success) {
-                console.warn(
-                    "Visitors: an event's properties are at most 32, each a string of at most 1,000 characters, a number, a boolean or null",
-                    { name }
-                )
+        /**
+         * The app's own event (index.ts's `track`). One said as a page is
+         * `drawn` waits for that page's view, and is that page's.
+         */
+        track(
+            name: string,
+            properties: EventProperties,
+            { drawn = false }: { drawn?: boolean } = {}
+        ) {
+            if (drawn && drawing !== null) {
+                held.push({ path: drawing, name, properties })
             } else {
-                add(name, properties)
+                addOwn(name, properties)
             }
         },
 
