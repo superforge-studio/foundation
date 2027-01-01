@@ -71,7 +71,9 @@ export function ScreenColumn({
 
 /**
  * A screen's title, the one `h1` it has, with a line on what it is and,
- * beside them, what acts on the whole screen, like a range or a button.
+ * at its right, level with the title however long that line runs, what
+ * acts on the whole screen or says how it stands, like a range, a button
+ * or a status. Where there's no room beside the title, they go under it.
  * Under them, `children`: what moves between views of it, like tabs. On a
  * phone, Search beside the title opens the palette (./palette/). The
  * detail beside a list passes `level={2}`: the list's `ListHeader` has the
@@ -93,7 +95,7 @@ export function ScreenHeader({
     const Title = level === 1 ? "h1" : "h2"
     return (
         <header className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
                 <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <Title className="text-balance font-heading font-semibold text-2xl tracking-tight">
@@ -111,8 +113,11 @@ export function ScreenHeader({
                         <PaletteButton className="-mr-2 pointer-coarse:-my-1" />
                     )}
                 </div>
+                {/* Beside the title, 40 pixels tall, as its tallest is,
+                    over the title's own 32, so they share a center line
+                    whatever it holds. On a phone they're under it */}
                 {actions !== undefined && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:-my-1 sm:min-h-10">
                         {actions}
                     </div>
                 )}
@@ -127,7 +132,10 @@ export function ScreenHeader({
  * `h1`, a line on what's in it, what acts on it beside them, like Add, and
  * under them `children`, like a search box. It doesn't scroll with the rows.
  * Beside the detail (`split:`), the title is a part's size, since the list
- * is narrow and its rows are what it shows. Alone, as on a phone, the list
+ * is narrow and its rows are what it shows, and it's level with the
+ * business's mark at the sidebar's head (`h-14`, shell.tsx), on every
+ * list: with nothing under the title, the two heads are as tall, so the
+ * line under them is one line. Alone, as on a phone, the list
  * is the screen, so its title is every screen's (`ScreenHeader`), as large
  * and as far from the top. The title gives way to what's beside it, so on
  * a narrow phone Search stays at the right.
@@ -144,21 +152,24 @@ export function ListHeader({
     children?: ReactNode
 }) {
     return (
-        <header className="flex shrink-0 flex-col gap-3 border-b px-4 pt-6 pb-3 sm:pt-8 split:pt-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <div className="flex min-w-0 flex-1 basis-24 flex-col gap-0.5">
-                    <h1 className="text-balance font-heading font-semibold text-2xl tracking-tight split:text-base">
+        // Beside the detail, the title's row (2rem) between two paddings and
+        // the line under it come to the sidebar's 3.5rem
+        <header className="flex shrink-0 flex-col gap-3 border-b px-4 pt-6 pb-3 sm:pt-8 split:py-[calc((1.5rem-1px)/2)]">
+            <div className="flex flex-col">
+                <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <h1 className="min-w-0 flex-1 basis-24 text-balance font-heading font-semibold text-2xl tracking-tight split:text-base">
                         {title}
                     </h1>
-                    {description !== undefined && (
-                        <p className="text-pretty text-muted-foreground text-sm split:text-xs">
-                            {description}
-                        </p>
-                    )}
+                    {actions}
+                    {/* A phone's way to the palette, as beside a screen's
+                        title */}
+                    <PaletteButton className="-mr-2 ml-auto pointer-coarse:-my-1" />
                 </div>
-                {actions}
-                {/* A phone's way to the palette, as beside a screen's title */}
-                <PaletteButton className="-mr-2 ml-auto self-start pointer-coarse:-my-1" />
+                {description !== undefined && (
+                    <p className="mt-0.5 text-pretty text-muted-foreground text-sm split:-mt-0.5 split:text-xs">
+                        {description}
+                    </p>
+                )}
             </div>
             {children}
         </header>
