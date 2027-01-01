@@ -219,15 +219,16 @@ function TeamRow({
             <span className="flex min-w-0 flex-1 basis-56 flex-col text-sm leading-snug">
                 <span
                     className={cn(
-                        "truncate font-medium",
+                        "flex min-w-0 font-medium",
                         off && "text-muted-foreground"
                     )}
                 >
-                    {person.name ?? person.email}
+                    <span className="truncate">
+                        {person.name ?? person.email}
+                    </span>
                     {you && (
-                        <span className="font-normal text-muted-foreground">
-                            {" "}
-                            · you
+                        <span className="shrink-0 whitespace-pre font-normal text-muted-foreground">
+                            {" · you"}
                         </span>
                     )}
                 </span>

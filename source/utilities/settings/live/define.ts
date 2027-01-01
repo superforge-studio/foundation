@@ -30,7 +30,8 @@ export type LiveSetting<Schema extends z.ZodType = z.ZodType> = {
     /**
      * How the admin edits it when it's a string: on one line, as a model's
      * name, or on many, as the business's own instructions in a prompt.
-     * An object or anything else is edited as JSON.
+     * A number is edited in a short box, and an object or anything else
+     * as JSON.
      */
     lines?: "one" | "many"
     /** What a number counts: US dollars, which the admin shows as "$5" */
