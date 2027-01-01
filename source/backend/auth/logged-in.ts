@@ -390,7 +390,7 @@ function browserOnly(context: Context) {
         context,
         403,
         "browser-only",
-        "Only a person logged in on the dashboard can do this"
+        "This route requires a browser session rather than a token or MCP connection. Leave personal security or approval decisions to the person; for blocked routine work, check related routes and permissions or propose an API and MCP fix."
     )
 }
 

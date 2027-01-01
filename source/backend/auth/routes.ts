@@ -59,7 +59,9 @@ export const authRoutes = new Hono<ApiEnvironment>()
     // logs in (./others.ts)
     .get(
         "/auth/session",
-        described("Who's logged in, and what they may do in each area."),
+        described(
+            "Who's logged in, their effective permissions in each area, and the granted connection or token scopes."
+        ),
         maybeLoggedIn,
         async (context) =>
             context.json(

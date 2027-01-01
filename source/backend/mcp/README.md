@@ -108,10 +108,12 @@ never handles a token.
   checks, and the MCP holds no logic of its own
   (`workbench/writing-code.md`, "Headless").
 - **What the person allowed is enforced on every call.** `read` makes
-  `GET` requests only (403 `read-only` otherwise), and `act` everything
-  else. No token, whatever it allows, changes who can log in, ends
-  anyone's session, makes an API token or lets Claude in: those routes
-  take `inBrowser` (403 `browser-only`). With `act`, and a role that may
+  `GET` requests only (403 `read-only` otherwise), and `act` allows
+  non-`GET` requests (including `POST` dry runs). No token, whatever it
+  allows, changes who can log in, ends anyone's session, makes an API
+  token, lets Claude in, approves a held job, or changes a `people_only`
+  setting: those routes take `inBrowser` or `refuseUnlessThemselves`
+  (403 `browser-only`). With `act`, and a role that may
   change the team, Claude may make someone a login link
   (`POST /api/users/:slug/login-links`); the session it starts ends when
   this connection does, and can't make a link, a token or let Claude in
@@ -121,11 +123,18 @@ never handles a token.
   its area (`permitted`, `backend/auth/logged-in.ts`), and Claude reaches
   it only as far as the person's role does (403 `not-permitted`, saying
   the area and level it needed). `list_routes` leaves out the routes the
-  role can't reach, the ones only a browser may call (`inBrowser`) and the
-  ones with no login check at all, like starting a login, and says
-  the area and level of each one it lists. `call_api` refuses anything but
-  a `GET` itself for a connection that may only read, before the API
-  would, so a read-only connection can't reach a route anyone may call.
+  role or token scopes can't reach, the ones only a browser may call
+  (`inBrowser`) and the ones with no login check at all, like starting a
+  login, and says the area and level of each one it lists. When nothing
+  matches, `list_routes` returns the same actionable message whether the
+  path is missing, restricted, browser-only, or unauthenticated (never
+  leaking whether a hidden route exists): it notes that visibility can
+  depend on the caller, suggests a broader `list_routes` call and
+  `GET /api/auth/session` to inspect permissions and scopes, and suggests
+  proposing a reusable API and MCP fix if an authorized capability is
+  missing. `call_api` refuses anything but a `GET` itself for a
+  connection that may only read, before the API would, so a read-only
+  connection can't reach a route anyone may call.
 - **Only the team can connect**, and a token stops working the moment
   its person is taken off the team in `backend/auth/app.ts`, since
   every request checks.
@@ -137,10 +146,12 @@ never handles a token.
 
 ## The team's own test links
 
-For every test or preview, give the tester a direct site page with
+For every test or preview, give the human tester a direct site page with
 `?tracking_exclude=1` (or `&tracking_exclude=1` before any # fragment).
-Open it first in your own test browser before checking a live site.
-Wait for the parameter to disappear. It grants no access. The site keeps
+Have the tester open that link first in their browser and wait for the
+parameter to disappear (agents use authorized API operations through MCP
+and never switch to a browser, public form, or session credentials, or
+delegate that workaround). It grants no access. The site keeps
 visits for audit but excludes this browser and its earlier visits under
 the same visitor ID from visitor reports. The team cookie renews for
 400 days on visits. Clearing cookies, expiry or a different browser may
@@ -193,11 +204,29 @@ PATCH /api/files/:file_id (files: write)
 
 So every route a feature adds is a tool already. Changing many rows at
 once goes through a job (`backend/jobs/`): `GET /api/jobs`, then a dry
-run with `POST /api/jobs/:name`, and the run itself once the person says
-so, which the MCP's instructions tell Claude. A job that reaches people or
-costs more than the app's limit is refused with a link to the page that
-approves it, and the instructions, and each route that can answer one, tell
-Claude to always give the person that link
-(`backend/jobs/README.md`, "Approval"). A feature that wants a
-tool of its own, with a name and a description Claude reads first, adds
-it in `index.ts`'s `registerTools`, calling its route the same way.
+run with `POST /api/jobs/:name` (which previews without writing, though as
+a `POST` it still needs `act` and `jobs: write`), and the run itself once
+confirmed (or when the exact run is already authorized), which the MCP's
+instructions tell Claude. A listed route alone never grants authority:
+agents use the authority actually granted for the task, proceed without
+adding another prompt for an already authorized action permitted directly
+by the app, keep protections for sends, deletions, reaching customers, and
+other consequential or unrequested changes, and ask only for any required
+further authorization or app decision before following the same request. A
+job that reaches people or costs more than the app's limit is refused with
+a link to the page that approves it, and the instructions, and each route
+that can answer one, tell Claude to always give the person that link and
+never retry a pending request (`backend/jobs/README.md`, "Approval"). The
+instructions and `403 browser-only` responses also distinguish personal
+human decisions (approvals, personal security actions, `people_only`
+settings, and business choices) from blocked routine authorized work:
+before assuming a capability is missing, check broader `list_routes`
+results and `GET /api/auth/session` (which reports `user`, effective
+per-area `permissions`, and granted `scopes`); never switch to a browser,
+public form, or session credentials for app operations or delegate that
+workaround; if an authorized capability is still missing, report the
+evidence and propose the smallest reusable API and MCP fix the first time,
+keep the original request open, and resume it safely once verified, rather
+than telling the person to operate the app themselves. A feature that
+wants a tool of its own, with a name and a description Claude reads first,
+adds it in `index.ts`'s `registerTools`, calling its route the same way.
