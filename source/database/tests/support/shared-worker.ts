@@ -9,7 +9,9 @@ import { afterAll, vi } from "vitest"
 //   a module holds is never another file's, and a file's `vi.mock` stands
 //   in for modules an earlier file had already loaded.
 // - Whatever the file stubs (`vi.stubEnv`, `vi.stubGlobal`, fake timers) is
-//   put back when it's done. So are the file's spies.
+//   put back when it's done. So are the file's spies. A file that fails
+//   as it loads never gets that far, so it's done again before the next
+//   one, which would otherwise be blamed for what it found.
 // - A file that leaves the worker changed any other way, a variable set
 //   on `process.env` or on `globalThis`, fails, by name, rather than
 //   breaking whichever file comes next.
@@ -19,6 +21,7 @@ import { afterAll, vi } from "vitest"
 // `ISOLATED` (vitest.config.ts).
 
 vi.resetModules()
+putBack()
 
 // Reading Request initializes Node's built-in fetch dispatcher. Include
 // that symbol in the snapshot, so a test replacing it still fails.
@@ -29,15 +32,7 @@ const globals = descriptors(globalThis)
 const directory = process.cwd()
 
 afterAll(() => {
-    vi.restoreAllMocks()
-    vi.useRealTimers()
-    vi.unstubAllEnvs()
-    vi.unstubAllGlobals()
-
-    // Like a new process, the next file starts with no live settings
-    // and no workflow bodies, even when this one mocked their inputs.
-    Reflect.deleteProperty(globalThis, "appLiveSettingValues")
-    Reflect.deleteProperty(globalThis, "appWorkflowsProcess")
+    putBack()
 
     // First imports initialize libvips, Zod, protobuf and the router.
     // Only their first definition is expected. Replacements still fail.
@@ -64,6 +59,18 @@ afterAll(() => {
         )
     }
 })
+
+function putBack() {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+
+    // Like a new process, a file starts with no live settings and no
+    // workflow bodies, even when the last one mocked their inputs.
+    Reflect.deleteProperty(globalThis, "appLiveSettingValues")
+    Reflect.deleteProperty(globalThis, "appWorkflowsProcess")
+}
 
 // Capture symbol keys and attributes too, without invoking getters.
 function descriptors(object: object) {

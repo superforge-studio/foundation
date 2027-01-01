@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { shards } from "./jobs.mjs"
-import { passed } from "./reuse.mjs"
+import { shards, waitForShards } from "./jobs.mjs"
+import { passed, patient } from "./reuse.mjs"
 
 const base = "a".repeat(40)
 const head = "b".repeat(40)
@@ -9,7 +9,10 @@ const tree = "c".repeat(40)
 const tested = "d".repeat(40)
 const merged = "e".repeat(40)
 
-function example() {
+// A PR's run that passed on its `attempt`, and the push that merged it. A
+// rerun lists every job under its own attempt, whether it ran again or is
+// carried over from the one before.
+function example(attempt = 1) {
     const repository = { id: 1, full_name: "team/app", is_template: true }
     const push = {
         repository,
@@ -31,11 +34,16 @@ function example() {
         repository,
         head_repository: repository,
         head_sha: head,
-        run_attempt: 1,
+        run_attempt: attempt,
         status: "completed",
         conclusion: "success",
         referenced_workflows: [workflow]
     }
+    const earlier = Array.from({ length: attempt - 1 }, (_, index) => ({
+        ...structuredClone(run),
+        run_attempt: index + 1,
+        conclusion: "failure"
+    }))
     const runs = { total_count: 1, workflow_runs: [run] }
     const commit = {
         sha: tested,
@@ -66,7 +74,7 @@ function example() {
                 : [],
         name,
         run_id: run.id,
-        run_attempt: 1,
+        run_attempt: attempt,
         status: "completed",
         conclusion: "success"
     }))
@@ -78,19 +86,28 @@ function example() {
         ],
         [`git/commits/${tested}`, commit],
         ["pulls/3", request],
-        ["actions/runs/2/jobs?per_page=100", page]
+        [`actions/runs/2/attempts/${attempt}/jobs?per_page=100`, page],
+        ...earlier.map((each, index) => [
+            `actions/runs/2/attempts/${index + 1}`,
+            each
+        ])
     ])
     return {
         push,
         merge,
         run,
         runs,
+        earlier,
         workflow,
         commit,
         request,
         jobs,
         page,
-        check: () => passed(push, merge, async (path) => responses.get(path))
+        check: () =>
+            passed(push, merge, async (path) => {
+                assert.ok(responses.has(path), `nothing asks for ${path}`)
+                return responses.get(path)
+            })
     }
 }
 
@@ -153,9 +170,6 @@ for (const [name, change] of Object.entries({
     },
     "a failed run": ({ run }) => {
         run.conclusion = "failure"
-    },
-    "a new attempt": ({ run }) => {
-        run.run_attempt = 2
     },
     "a mixed attempt": ({ jobs }) => {
         jobs[2].run_attempt = 2
@@ -228,6 +242,95 @@ for (const [name, change] of Object.entries({
     })
 }
 
+// Every attempt of a run tests the same merge, so one that passed once it
+// was rerun says as much as one that passed at first
+test("a run that passed once it was rerun can be reused", async () => {
+    assert.equal(await example(2).check(), true)
+    assert.equal(await example(10).check(), true)
+})
+
+for (const [name, change] of Object.entries({
+    "an earlier attempt on a different merge": ({ earlier }) => {
+        earlier[0].referenced_workflows[0].sha = head
+    },
+    "an earlier attempt on a different head": ({ earlier }) => {
+        earlier[0].head_sha = base
+    },
+    "an earlier attempt with different tests": ({ earlier }) => {
+        earlier[0].referenced_workflows[0].path = "other"
+    },
+    "an earlier attempt that called no tests": ({ earlier }) => {
+        earlier[0].referenced_workflows = []
+    },
+    "an earlier attempt of another run": ({ earlier }) => {
+        earlier[1].id = 3
+    },
+    "an earlier attempt listed as another": ({ earlier }) => {
+        earlier[1].run_attempt = 1
+    },
+    "a shard listed under an earlier attempt": ({ jobs }) => {
+        jobs[0].run_attempt = 1
+    },
+    "a check listed under an earlier attempt": ({ jobs }) => {
+        jobs.at(-1).run_attempt = 2
+    },
+    "a shard that failed once it ran again": ({ jobs }) => {
+        jobs[1].conclusion = "failure"
+    },
+    "a shard the rerun left out": ({ jobs, page }) => {
+        jobs.splice(1, 1)
+        page.total_count = jobs.length
+    },
+    "a shard listed from both attempts": ({ jobs, page }) => {
+        jobs.push({ ...jobs[1] })
+        page.total_count++
+    },
+    "a rerun that failed": ({ run }) => {
+        run.conclusion = "failure"
+    }
+})) {
+    test(`${name} needs a full run`, async () => {
+        const sample = example(3)
+        assert.equal(await sample.check(), true)
+        change(sample)
+        assert.equal(await sample.check(), false)
+    })
+}
+
+test("a run with no attempt, or too many, needs a full run", async () => {
+    assert.equal(await example(11).check(), false)
+    for (const attempt of [0, -1, 1.5, "1", null, undefined]) {
+        const sample = example()
+        sample.run.run_attempt = attempt
+        assert.equal(await sample.check(), false)
+    }
+})
+
+test("GitHub not answering for a moment doesn't cost a full run", async () => {
+    const waited = []
+    const wait = async (time) => waited.push(time)
+    let asked = 0
+    const answer = await patient(async (path) => {
+        asked++
+        if (asked < 3) {
+            throw new Error("GitHub returned 502")
+        }
+        return path
+    }, wait)("pulls/3")
+    assert.equal(answer, "pulls/3")
+    assert.deepEqual(waited, [2000, 5000])
+
+    asked = 0
+    await assert.rejects(
+        patient(async () => {
+            asked++
+            throw new Error("GitHub returned 502")
+        }, wait)("pulls/3"),
+        /502/
+    )
+    assert.equal(asked, 4)
+})
+
 test("the PR waits for every job on its own attempt", () => {
     const { page, jobs } = example()
     assert.equal(shards(page, 2, 1), "passed")
@@ -251,3 +354,91 @@ for (const conclusion of ["skipped", "cancelled", "failure", "neutral", null]) {
         assert.equal(shards(page, 2, 1), "failed")
     })
 }
+
+// The wait, on a clock of its own: `answers` are what GitHub says each
+// time it's asked, an error when it can't, and the last is said from then on
+async function waiting(...answers) {
+    let time = 0
+    let asked = 0
+    const end = { asked: () => asked, seconds: () => time / 1000 }
+    try {
+        await waitForShards(
+            { id: 2, attempt: 2 },
+            async () => {
+                const answer = answers[Math.min(asked, answers.length - 1)]
+                asked++
+                if (answer instanceof Error) {
+                    throw answer
+                }
+                return answer
+            },
+            {
+                now: () => time,
+                wait: async (milliseconds) => {
+                    time += milliseconds
+                }
+            }
+        )
+        return { ...end, passed: true }
+    } catch (error) {
+        return { ...end, passed: false, why: error.message }
+    }
+}
+
+function page(change = () => {}) {
+    const sample = example(2)
+    change(sample)
+    sample.page.total_count = sample.jobs.length
+    return sample.page
+}
+const running = page(({ jobs }) => {
+    jobs[1].status = "in_progress"
+    jobs[1].conclusion = null
+})
+const unlisted = page(({ jobs }) => jobs.splice(1, 1))
+const failed = page(({ jobs }) => {
+    jobs[1].conclusion = "failure"
+})
+const down = new Error("GitHub returned 502")
+
+test("the PR passes once the shard that ran again has", async () => {
+    const end = await waiting(running, running, page())
+    assert.equal(end.passed, true)
+    assert.equal(end.asked(), 3)
+})
+
+test("the PR waits for a shard as long as its job may", async () => {
+    const end = await waiting(...Array(400).fill(running), page())
+    assert.equal(end.passed, true)
+    assert.ok(end.seconds() > 1000)
+})
+
+test("a failed shard fails the PR at once, and says how to go on", async () => {
+    const end = await waiting(running, failed)
+    assert.equal(end.passed, false)
+    assert.equal(end.asked(), 2)
+    assert.match(end.why, /gh run rerun 2 --failed/)
+})
+
+test("GitHub not answering for a moment doesn't fail the PR", async () => {
+    assert.equal((await waiting(down, down, running, page())).passed, true)
+    // Each time it goes quiet counts by itself
+    const often = Array(30).fill([down, down, running]).flat()
+    assert.equal((await waiting(...often, page())).passed, true)
+
+    const end = await waiting(running, down)
+    assert.equal(end.passed, false)
+    assert.match(end.why, /502/)
+    assert.ok(end.seconds() >= 60 && end.seconds() < 70)
+})
+
+test("a shard that's never listed fails the PR", async () => {
+    assert.equal((await waiting(unlisted, page())).passed, true)
+    const end = await waiting(unlisted)
+    assert.equal(end.passed, false)
+    assert.ok(end.seconds() >= 30 && end.seconds() < 40)
+    assert.equal(
+        (await waiting(...Array(20).fill(running), unlisted)).passed,
+        false
+    )
+})

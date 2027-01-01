@@ -7,8 +7,9 @@
 # (workbench/commit-and-deploy.md, "CI and deploys").
 #
 # A PR runs the full gate. On main, check reads GitHub's record of the
-# tested merge. A missing or uncertain match runs both parts again, with
-# the previous tip as the upgrade base (workbench/scripts/reuse.mjs).
+# tested merge, whichever attempt it passed on. A missing or uncertain
+# match runs both parts again, with the previous tip as the upgrade base
+# (workbench/scripts/reuse.mjs).
 #
 # `release-version`, on a PR to the template, checks that the PR is a
 # release: its version in .superforge/superforge.json is the one right after
@@ -63,10 +64,15 @@ jobs:
         uses: ./.github/workflows/tests.yml
 
     # Run the code checks while the tests run. Before passing, ask
-    # GitHub for each shard's result on this run and attempt.
+    # GitHub for each shard's result on this run. A rerun of the failed
+    # jobs alone counts the ones that had passed (jobs.mjs).
+    #
+    # The limit only stops a job that's stuck. On a PR it outlasts a
+    # shard's (tests.yml), so a slow shard is never failed from here. On
+    # main a full run is every part on one machine, several times a PR's.
     check:
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        timeout-minutes: ${{ github.event_name == 'push' && 45 || 20 }}
         permissions:
             contents: read
             actions: read
