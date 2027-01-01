@@ -4,6 +4,13 @@ import { fileURLToPath } from "node:url"
 // The reusable workflow checks each shard's number and total against
 // GitHub's matrix. A missing job cannot shrink that total here. Use the
 // same proof while the PR is running and after it has merged.
+//
+// `page` is one attempt's list of jobs. After a rerun of the failed jobs
+// alone, GitHub puts the jobs that had passed on the new attempt's list
+// too, as they ended. They count: every attempt of a run tests the same
+// merge, and Vitest picks a shard's files by their paths alone, so each
+// shard has the same files every time. A shard that ran again is listed
+// only as it ended last, so an earlier pass never hides a later failure.
 export function shards(page, id, attempt) {
     if (page.total_count !== page.jobs.length) {
         return "invalid"
@@ -44,8 +51,54 @@ export function shards(page, id, attempt) {
     return passed === total ? "passed" : "pending"
 }
 
-// A missing job, timeout or API error must never turn a check green.
-// Re-run all jobs together so a previous attempt cannot count.
+// How long an answer GitHub couldn't give is asked for again. One failed
+// request in the hundreds a slow suite takes says nothing about the tests.
+const UNANSWERED = 60_000
+
+// How long GitHub has to list every job of a new attempt.
+const LISTING = 30_000
+
+// Waits until every shard has passed, and throws on anything else. A
+// missing job, a timeout or an API that stays down never turns it green.
+// `ask` gets the attempt's jobs, or throws when GitHub couldn't say.
+export async function waitForShards(
+    { id, attempt },
+    ask,
+    { now = Date.now, wait = sleep } = {}
+) {
+    const listing = now() + LISTING
+    let unanswered
+    while (true) {
+        let state
+        try {
+            state = shards(await ask(), id, attempt)
+            unanswered = undefined
+        } catch (error) {
+            unanswered ??= now()
+            if (now() - unanswered >= UNANSWERED) {
+                throw new Error(
+                    `GitHub couldn't list this run's jobs (${error.message}). Re-run the failed jobs.`
+                )
+            }
+            state = "unanswered"
+        }
+        if (state === "passed") {
+            return
+        }
+        const waiting =
+            state === "pending" ||
+            state === "unanswered" ||
+            (state === "missing" && now() < listing)
+        if (!waiting) {
+            throw new Error(
+                `Test shards ${state}. Once it isn't the change, re-run the failed jobs (gh run rerun ${id} --failed).`
+            )
+        }
+        console.log("Waiting for the test shards.")
+        await wait(3000)
+    }
+}
+
 async function requireShards() {
     const {
         GITHUB_API_URL,
@@ -55,38 +108,22 @@ async function requireShards() {
         GH_TOKEN
     } = process.env
     const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`
-    const signal = AbortSignal.timeout(10 * 60_000)
-    // A partial re-run leaves the successful shards on an older attempt.
-    // Give GitHub time to list the new attempt before asking for a full one.
-    const listing = Date.now() + 30_000
-    while (true) {
-        const response = await fetch(url, {
-            headers: { Authorization: `Bearer ${GH_TOKEN}` },
-            signal,
-            redirect: "error"
-        })
-        if (!response.ok) {
-            throw new Error(
-                `GitHub returned ${response.status}. Re-run all jobs.`
-            )
+    // The job's own time limit ends the wait for a shard (ci.yml).
+    await waitForShards(
+        { id: Number(GITHUB_RUN_ID), attempt: Number(GITHUB_RUN_ATTEMPT) },
+        async () => {
+            const response = await fetch(url, {
+                headers: { Authorization: `Bearer ${GH_TOKEN}` },
+                signal: AbortSignal.timeout(10_000),
+                redirect: "error"
+            })
+            if (!response.ok) {
+                throw new Error(`GitHub returned ${response.status}`)
+            }
+            return response.json()
         }
-        const state = shards(
-            await response.json(),
-            Number(GITHUB_RUN_ID),
-            Number(GITHUB_RUN_ATTEMPT)
-        )
-        if (state === "passed") {
-            console.log("Every shard passed on this attempt.")
-            return
-        }
-        const waiting =
-            state === "pending" || (state === "missing" && Date.now() < listing)
-        if (!waiting) {
-            throw new Error(`Test shards ${state}. Re-run all jobs together.`)
-        }
-        console.log("Waiting for the test shards.")
-        await sleep(3000, undefined, { signal })
-    }
+    )
+    console.log("Every shard passed on this run's merge.")
 }
 
 if (fileURLToPath(import.meta.url) === process.argv[1]) {

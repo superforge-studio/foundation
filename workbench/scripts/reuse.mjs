@@ -3,17 +3,27 @@
 // check name alone or value printed by code on a PR. Unknown means run.
 import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync } from "node:fs"
+import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 
 import { shards } from "./jobs.mjs"
 
 const SHA = /^[0-9a-f]{40}$/
 
+// More attempts than this is a run worth checking again in full
+const MOST_ATTEMPTS = 10
+
 // The PR's head SHA alone says nothing about the base it was tested
 // against. GitHub records the actual test merge as the commit of a local
 // reusable workflow. Verify its tree (both workflows included), both
 // parents in order and the PR it came from, even after the merge ref
 // has gone. A squash, a rebase or several pushes at once run in full.
+//
+// A run that passed once it was rerun counts as one that passed at first.
+// A rerun tests the commit its first attempt did, which is checked here on
+// every attempt, since a rerun of the failed jobs alone carries over the
+// jobs that had passed (jobs.mjs). Only the latest attempt's list counts,
+// where a job that ran again is as it ended last.
 export async function passed(push, merge, get) {
     const repository = push.repository
     const [base, head] = merge.parents
@@ -46,7 +56,9 @@ export async function passed(push, merge, get) {
         run.repository.id !== repository.id ||
         run.head_repository.id !== repository.id ||
         run.head_sha !== head ||
-        run.run_attempt !== 1 ||
+        !Number.isSafeInteger(run.run_attempt) ||
+        run.run_attempt < 1 ||
+        run.run_attempt > MOST_ATTEMPTS ||
         run.status !== "completed" ||
         run.conclusion !== "success" ||
         run.referenced_workflows.length !== 1
@@ -65,12 +77,30 @@ export async function passed(push, merge, get) {
         return false
     }
 
-    const [tested, request, jobs] = await Promise.all([
+    const attempt = run.run_attempt
+    const [tested, request, jobs, ...earlier] = await Promise.all([
         get(`git/commits/${workflow.sha}`),
         get(`pulls/${number}`),
-        get(`actions/runs/${run.id}/jobs?per_page=100`)
+        get(`actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`),
+        ...Array.from({ length: attempt - 1 }, (_, index) =>
+            get(`actions/runs/${run.id}/attempts/${index + 1}`)
+        )
     ])
     if (
+        !earlier.every((each, index) => {
+            const [called] = each.referenced_workflows
+            return (
+                each.id === run.id &&
+                each.run_attempt === index + 1 &&
+                each.event === run.event &&
+                each.path === run.path &&
+                each.head_sha === head &&
+                each.referenced_workflows.length === 1 &&
+                called.sha === workflow.sha &&
+                called.ref === workflow.ref &&
+                called.path === workflow.path
+            )
+        }) ||
         tested.sha !== workflow.sha ||
         tested.tree.sha !== merge.tree ||
         tested.parents.length !== 2 ||
@@ -84,13 +114,13 @@ export async function passed(push, merge, get) {
         request.base.sha !== base ||
         request.head.repo.id !== repository.id ||
         request.head.sha !== head ||
-        shards(jobs, run.id, 1) !== "passed"
+        shards(jobs, run.id, attempt) !== "passed"
     ) {
         return false
     }
 
     // A skipped job doesn't fail a workflow. Require each real job
-    // explicitly, and never combine jobs from different attempts.
+    // explicitly, as the latest attempt lists it.
     const steps = ["Code and production", "Require every test shard"]
     if (repository.is_template && request.user.login !== "dependabot[bot]") {
         steps.push("release-version")
@@ -100,7 +130,7 @@ export async function passed(push, merge, get) {
     return (
         checks.length === 1 &&
         check.run_id === run.id &&
-        check.run_attempt === 1 &&
+        check.run_attempt === attempt &&
         check.status === "completed" &&
         check.conclusion === "success" &&
         steps.every((name) => {
@@ -119,13 +149,12 @@ async function check() {
     )
         .trim()
         .split(" ")
-    const deadline = AbortSignal.timeout(15_000)
     async function get(path) {
         const response = await fetch(
             `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/${path}`,
             {
                 headers: { Authorization: `Bearer ${process.env.GH_TOKEN}` },
-                signal: deadline,
+                signal: AbortSignal.timeout(10_000),
                 redirect: "error"
             }
         )
@@ -134,7 +163,23 @@ async function check() {
         }
         return response.json()
     }
-    return passed(push, { sha, tree, parents }, get)
+    return passed(push, { sha, tree, parents }, patient(get))
+}
+
+// Asks GitHub again when it doesn't answer, a few seconds apart. A moment
+// it was down would otherwise cost a full run, which takes many minutes.
+// What it does answer is never asked twice.
+export function patient(get, wait = sleep) {
+    return async (path) => {
+        for (const seconds of [2, 5, 10]) {
+            try {
+                return await get(path)
+            } catch {
+                await wait(seconds * 1000)
+            }
+        }
+        return get(path)
+    }
 }
 
 if (fileURLToPath(import.meta.url) === process.argv[1]) {
